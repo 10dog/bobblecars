@@ -152,8 +152,9 @@ export function handleMsg(client, msg) {
 
   if (type === 'club' && r.phase === 'lobby') {
     const s = msg.side === 1 ? 1 : 0;
-    if (client.seat === s || client.id === r.host) {
-      r.clubs[s] = String(msg.club || r.clubs[s]);
+    const want = String(msg.club || r.clubs[s]);
+    if ((client.seat === s || client.id === r.host) && want !== r.clubs[1 - s]) {
+      r.clubs[s] = want;
       broadcast(r, roomView(r));
     }
     return;
@@ -225,7 +226,11 @@ export function handleMsg(client, msg) {
   if (type === 'power' && r.phase === 'match') {
     const s = msg.side === 0 || msg.side === 1 ? msg.side : client.seat;
     if (s !== 0 && s !== 1) return;
-    broadcast(r, { type: 'power', side: s, kind: msg.kind, at: msg.at || {} });
+    let unlocked = false;
+    for (const c of sidePlayers(r, 1 - s)) {
+      if (r.plans.delete(c.id)) unlocked = true;
+    }
+    broadcast(r, { type: 'power', side: s, kind: msg.kind, at: msg.at || {}, unlocked });
     return;
   }
 

@@ -15,8 +15,8 @@ const BOLT = [[4, 8], [-6.5, -1.2], [-.8, -1.2], [-4, -8], [6.5, 1.8], [.8, 1.8]
 
 const cache = {};
 const once = (key, make) => cache[key] ??= make();
-// Outlined main shapes, then flat details without ink.
-const model = (key, make) => { const [main, trim] = once(key, () => make().map(bake)), g = new THREE.Group(); g.add(solid(main, PAINT, 1.2), solid(trim, PAINT, 0)); return g; };
+// Outlined main shapes, then flat details without ink. Unified thin outline matching cars and ball.
+const model = (key, make) => { const [main, trim] = once(key, () => make().map(bake)), g = new THREE.Group(); g.add(solid(main, PAINT, .62), solid(trim, PAINT, 0)); return g; };
 
 const GLOW = new THREE.MeshBasicMaterial({ color: '#ffc83d' });
 const BLOBS = [[15, 9, 5.4], [-14, 11, 6.2], [-8, -15, 4.8], [13, -11, 4], [1, 2, 3.4]]; // x, z, radius
@@ -25,11 +25,11 @@ const puddle = r => Array.from({ length: 28 }, (_, i) => { const a = i / 28 * TA
 
 const build = {
   boost() {
-    const { r } = PIECE.boost, bolts = Array.from({ length: 6 }, (_, i) => ({ geo: drum(1.9, 1, 6), color: C.cream, at: [Math.cos(i / 6 * TAU) * (r - 2.3), 1.7, Math.sin(i / 6 * TAU) * (r - 2.3)] }));
+    const { r } = PIECE.boost, bolts = Array.from({ length: 6 }, (_, i) => ({ geo: drum(1.8, 1, 6), color: C.cream, at: [Math.cos(i / 6 * TAU) * (r - 2.3), 1.7, Math.sin(i / 6 * TAU) * (r - 2.3)] }));
     return [
       [{ geo: drum(r, 1.4, 24), color: C.steel, at: [0, .7, 0] }],
-      [{ geo: drum(r - 4.6, 1, 24), color: C.dark, at: [0, 1.3, 0] }, ...bolts,
-        ...[-11, 0, 11].map(x => ({ geo: flat(chevron(9, 5, 7), .8), color: C.dull, at: [x, 1.4, 0] }))],
+      [{ geo: drum(r - 4.4, 1, 24), color: C.dark, at: [0, 1.3, 0] }, ...bolts,
+        ...[-10, 0, 10].map(x => ({ geo: flat(chevron(8.5, 4.6, 6.5), .8), color: C.dull, at: [x, 1.4, 0] }))],
     ];
   },
   goo() {
@@ -37,28 +37,28 @@ const build = {
     return [
       [{ geo: flat(puddle(r), 1.4), color: '#3f5a22' }],
       [{ geo: flat(puddle(r * .85), 2), color: '#6d8f35' },
-        { geo: flat(puddle(7), 2.5), color: '#a3bf55', at: [-6, 0, -5], scale: [1.5, 1, .7] }, { geo: flat(puddle(4), 2.5), color: '#a3bf55', at: [7, 0, 11], scale: [1.5, 1, .7] }],
+        { geo: flat(puddle(6.5), 2.5), color: '#a3bf55', at: [-6, 0, -5], scale: [1.5, 1, .7] }, { geo: flat(puddle(3.8), 2.5), color: '#a3bf55', at: [7, 0, 10], scale: [1.5, 1, .7] }],
     ];
   },
   ramp() {
-    const { hx, hy, h } = PIECE.ramp, top = h - 1.6, tilt = Math.atan2(top, hx * 2), long = Math.hypot(top, hx * 2);
-    const up = s => [Math.cos(tilt) * s, top / 2 + Math.sin(tilt) * s, 0], cheek = slab([[-hx, 0], [hx, 0], [hx, h], [-hx, 1.6]], 3);
+    const { hx, hy, h } = PIECE.ramp, top = h - 1.4, tilt = Math.atan2(top, hx * 2), long = Math.hypot(top, hx * 2);
+    const up = s => [Math.cos(tilt) * s, top / 2 + Math.sin(tilt) * s, 0], cheek = slab([[-hx, 0], [hx, 0], [hx, h], [-hx, 1.4]], 2.6);
     return [
-      [{ geo: slab([[-hx, 0], [hx, 0], [hx, top]], hy * 2 - 6), color: C.steel, at: [0, 0, 3 - hy] },
-        { geo: cheek, color: C.dark, at: [0, 0, -hy] }, { geo: cheek, color: C.dark, at: [0, 0, hy - 3] }],
-      [{ geo: box(long - 5, .8, hy * 2 - 10), color: C.cream, at: up(0), rot: [0, 0, tilt] },
-        ...[-.6, 0, .6].map(n => n * hx).map(s => ({ geo: flat(chevron(hy - 5, 8, 9), .9), color: C.red, at: up(s), rot: [0, 0, tilt] })),
+      [{ geo: slab([[-hx, 0], [hx, 0], [hx, top]], hy * 2 - 5.2), color: C.steel, at: [0, 0, 2.6 - hy] },
+        { geo: cheek, color: C.dark, at: [0, 0, -hy] }, { geo: cheek, color: C.dark, at: [0, 0, hy - 2.6] }],
+      [{ geo: box(long - 4, .8, hy * 2 - 8.5), color: C.cream, at: up(0), rot: [0, 0, tilt] },
+        ...[-.58, 0, .58].map(n => n * hx).map(s => ({ geo: flat(chevron(hy - 4.8, 6.5, 7.5), .9), color: C.red, at: up(s), rot: [0, 0, tilt] })),
         { geo: box(1, h * .5, hy * 1.4), color: C.dark, at: [hx, h * .45, 0] }],
     ];
   },
   block() {
-    const { hx, hy, h } = PIECE.block, row = (h - 5) / 3, wide = hy * 2 / 3;
+    const { hx, hy, h } = PIECE.block, row = (h - 4.5) / 3, wide = hy * 2 / 3;
     return [
-      [{ geo: box(hx * 2 - 1.4, h - 3, hy * 2 - 1.4), color: C.deep, at: [0, (h - 3) / 2, 0] },
+      [{ geo: box(hx * 2 - 1.2, h - 2.6, hy * 2 - 1.2), color: C.deep, at: [0, (h - 2.6) / 2, 0] },
         ...[0, 1, 2].map(i => ({ geo: box(hx * 2, row, hy * 2), color: i % 2 ? C.pale : C.wood, at: [0, row / 2 + i * (row + 1), 0] })),
-        ...[-1, 0, 1].map(i => ({ geo: box(hx * 2, 2, wide - 1), color: i ? C.wood : C.pale, at: [0, h - 2, i * wide] })),
-        ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, z]) => ({ geo: box(6, h - .6, 6), color: C.dark, at: [x * (hx - 2.7), (h - .6) / 2, z * (hy - 2.7)] }))],
-      [-1, 1].map(s => ({ geo: box(Math.hypot(hx, hy) * 2 - 8, 1.4, 5), color: C.steel, at: [0, h - .7 + s * .2, 0], rot: [0, s * Math.atan2(hy, hx), 0] })),
+        ...[-1, 0, 1].map(i => ({ geo: box(hx * 2, 1.8, wide - .8), color: i ? C.wood : C.pale, at: [0, h - 1.8, i * wide] })),
+        ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, z]) => ({ geo: box(4.8, h - .6, 4.8), color: C.dark, at: [x * (hx - 2.2), (h - .6) / 2, z * (hy - 2.2)] }))],
+      [-1, 1].map(s => ({ geo: box(Math.hypot(hx, hy) * 2 - 6.5, 1.3, 4.2), color: C.steel, at: [0, h - .65 + s * .2, 0], rot: [0, s * Math.atan2(hy, hx), 0] })),
     ];
   },
   crate() {
@@ -75,8 +75,8 @@ const build = {
 // Built on y = 0, centred on the origin, pointing along +X.
 export function makePiece(kind) {
   const g = model(kind, build[kind]); g.userData.kind = kind;
-  if (kind === 'boost') g.userData.glow = [-11, 0, 11].map(x => { const m = solid(once('glow', () => flat(chevron(9, 5, 7), .8)), GLOW, 0); m.castShadow = m.receiveShadow = false; m.position.set(x, 1.7, 0); g.add(m); return m; });
-  if (kind === 'goo') g.userData.blobs = BLOBS.map(([x, z, r]) => { const m = solid(once('blob', () => bake([{ geo: new THREE.SphereGeometry(1, 10, 5, 0, TAU, 0, QUARTER), color: '#84a83f' }])), PAINT, 1); m.position.set(x, 1.6, z); m.scale.set(r, r * .7, r); g.add(m); return m; });
+  if (kind === 'boost') g.userData.glow = [-10, 0, 10].map(x => { const m = solid(once('glow', () => flat(chevron(8.5, 4.6, 6.5), .8)), GLOW, 0); m.castShadow = m.receiveShadow = false; m.position.set(x, 1.7, 0); g.add(m); return m; });
+  if (kind === 'goo') g.userData.blobs = BLOBS.map(([x, z, r]) => { const m = solid(once('blob', () => bake([{ geo: new THREE.SphereGeometry(1, 10, 5, 0, TAU, 0, QUARTER), color: '#84a83f' }])), PAINT, .55); m.position.set(x, 1.6, z); m.scale.set(r, r * .7, r); g.add(m); return m; });
   return g;
 }
 // `now` is 0 for reduced motion: every chevron lit, every blob at mid size.
@@ -113,7 +113,7 @@ function bumperParts(p) {
 let last = {}; // all four corners share one build; the debug sliders replace it
 export function makeBumper(big) {
   const p = padOf(big), key = [p.half, p.face, p.h].join(); if (last.key !== key) last = { key, ...bumperParts(p) };
-  const g = new THREE.Group(), pop = new THREE.Group(); pop.add(solid(last.pad), solid(last.rings, PAINT, 0)); g.add(solid(last.body), pop); g.userData.pop = pop; return g;
+  const g = new THREE.Group(), pop = new THREE.Group(); pop.add(solid(last.pad, PAINT, .62), solid(last.rings, PAINT, 0)); g.add(solid(last.body, PAINT, .62), pop); g.userData.pop = pop; return g;
 }
 // The target springs out, swings back a touch too far, and settles within half a second.
 export function updateBumper(g, age) { g.userData.pop.position.x = age > 0 && age < .5 ? Math.min(1, age / .03) * (1 - age / .5) ** 3 * Math.cos(age * 20) * 9.5 : 0; }

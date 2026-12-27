@@ -1,5 +1,19 @@
 # Patch Notes
 
+## 2026-12-27 — Full design, HUD, placement, crates, and audio pass
+- Power-up crates now stack up to two on the pitch (one per halfway pad) instead of replacing an uncollected crate.
+- Ramp size: 46x38x18 -> 40x32x15; Block size: 30x30x27 -> 26x26x24.
+- Relaxed field power-up placement so pieces can be placed closer to the goal line and around cars using exact rotated bounds, while still blocking corner bumper zones.
+- Online, activating a power-up after an opponent has locked moves now unlocks their turn with at least 5 seconds to adjust.
+- Renamed Big Head to Big Lad and Move Player to Move Car.
+- Default match lighting switched to bright Afternoon (with Floodlit Night in Settings); widened car silhouettes slightly, added ground contact shadows, unified 3D outlines, raised car-to-turf contrast, and blocked picking identical clubs on both sides.
+- Rebuilt match HUD around the active phase: removed the reserved bottom bar on desktop, split the mobile scoreboard into the top corner, hid the empty power-up slot, hid Ready/Clock outside planning, defaulted solo vs CPU turn clock to Off, and replaced instant-quit Menu with a Pause/Settings overlay.
+- Stripped settings off the title screen into a shared Settings modal, seated solo players automatically on Home in the lobby, remembered Attack and Defence formations separately per side, added a kickoff callout, and alternated Local 2P aiming order each turn.
+- Renamed all seven clubs to place-style names with 3-letter codes and rebuilt pixel-art club shields and league crest at crisp integer scales.
+- Upgraded goal replays with letterbox overlay, smooth ball-tracking zoom, strike and goal-line slow-mo, and recorded match audio playback.
+- Replaced distorted UI/match tones with clean audio channels and compact sound effects (referee whistle, goal horn, hollow goalpost ping, metal crunches, and reactive crowd swells/gasps on big hits, post hits, near-misses, and goal-line saves), plus saved mute and volume control.
+- Reason: Cleared legacy HUD clutter that shrank the pitch, made cars much easier to read, fixed restrictive power-up placement and crate overwriting, and gave matches proper football feedback.
+
 ## 2026-12-26 — Stadium lighting, two new clubs, hidden enemy power-ups, and mobile polish
 - Added two new car clubs: Bypass Saloons (Saloon) and Greenlane 4x4s (4x4).
 - Opponent power-ups are now hidden until activated (both in the HUD and on crate pickup).

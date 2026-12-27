@@ -6,22 +6,24 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
   <meta name="theme-color" content="#14181c">
   <meta name="mobile-web-app-capable" content="yes">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jersey+10&family=Jersey+25&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jersey+25&family=Space+Grotesk:wght@500;600;700&display=swap">
   <link rel="stylesheet" href="./style.css">
   <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }</script>
 </head>
 <body>
   <canvas id="view" aria-label="The pitch. Press one of your cars and drag to aim it."></canvas>
+  <div id="letterbox" hidden aria-hidden="true">
+    <div class="lb-bar lb-top"></div>
+    <div class="lb-bar lb-bot"></div>
+  </div>
   <div id="ui">
     <div id="fps" title="Debug view (D)"></div>
     <div id="board">
-      <div class="team" style="--c:var(--a)"><canvas class="face" id="f0" role="img"></canvas><b id="s0">0</b></div>
-      <div id="mid"><b id="turn">1/90</b><small id="box">Turns</small></div>
-      <div class="team" style="--c:var(--b)"><b id="s1">0</b><canvas class="face" id="f1" role="img"></canvas></div>
+      <div class="team t0" style="--c:var(--a)"><span class="bwrap" id="b0"></span><span class="tcode" id="c0">ASH</span><b id="s0">0</b></div>
+      <div id="mid"><b id="turn">First to 3</b><small id="box"></small></div>
+      <div class="team t1" style="--c:var(--b)"><b id="s1">0</b><span class="tcode" id="c1">RNG</span><span class="bwrap" id="b1"></span></div>
     </div>
     <div id="corner">
-      <button id="aimode"></button>
-      <button id="turnit"></button>
       <button id="mute"></button>
       <button id="quit"></button>
     </div>
@@ -29,7 +31,7 @@
       <button id="p0" class="power" style="--c:var(--a)"></button>
       <button id="p1" class="power" style="--c:var(--b)"></button>
       <button id="nextcar" hidden aria-label="Select next car"></button>
-      <div id="start"><span id="clock" role="timer" aria-label="Seconds left to aim">15</span><button id="go" class="main">Ready</button></div>
+      <div id="start" hidden><span id="clock" role="timer" aria-label="Seconds left to aim" hidden>15</span><button id="go" class="main">Ready</button></div>
     </div>
     <div id="hint" aria-live="polite" hidden></div>
     <div id="shout" aria-live="polite"></div>

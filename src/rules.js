@@ -50,16 +50,16 @@ export const POWERS = {
   goo: { name: 'Sticky Goo', use: 'field', text: 'Stops whatever touches it dead.' },
   ramp: { name: 'Ramp', use: 'field', aim: true, text: 'Launches whatever runs up it. Drag to turn it.' },
   block: { name: 'Block', use: 'field', aim: true, text: 'A solid square block. Drag to turn it.' },
-  bighead: { name: 'Big Head', use: 'bobble', text: 'One player gets slower but kicks harder.' },
-  ghost: { name: 'Ghosted', use: 'bobble', text: 'One player passes through other players.' },
-  moveplayer: { name: 'Move Player', use: 'bobble', resets: true, text: 'Any player, yours or theirs, goes to the middle. Clock restarts.' },
+  bighead: { name: 'Big Lad', use: 'bobble', text: 'One car gets slower, heavier, and kicks harder.' },
+  ghost: { name: 'Ghosted', use: 'bobble', text: 'One car passes straight through other cars.' },
+  moveplayer: { name: 'Move Car', use: 'bobble', resets: true, text: 'Any car, yours or theirs, goes to the middle. Clock restarts.' },
 };
 
 export const PIECE = {
-  boost: { r: 24 },
-  goo: { r: 27 },
-  ramp: { hx: 23, hy: 19, r: 25, h: 18 },
-  block: { hx: 15, hy: 15, r: 22, h: 27 },
+  boost: { r: 23 },
+  goo: { r: 26 },
+  ramp: { hx: 20, hy: 16, r: 21, h: 15 },
+  block: { hx: 13, hy: 13, r: 18.5, h: 24 },
 };
 
 export const HALF = Math.SQRT1_2;
@@ -75,13 +75,14 @@ export function speedToRoll(q, far) { const k = Math.exp(q.drag * STEP); let v =
 
 export class Match {
   constructor(mode = 'qualifier', seed = 1) {
-    this.mode = mode; this.seed = seed >>> 0; this.score = [0, 0]; this.turn = 0; this.hand = [null, null]; this.box = null;
+    this.mode = mode; this.seed = seed >>> 0; this.score = [0, 0]; this.turn = 0; this.hand = [null, null]; this.boxes = []; this.boxId = 0;
     this.t = 0; this.untilBox = 1; this.boxNo = 0; this.fields = []; this.fx = {}; this.home = [-1, 1]; this.golden = false; this.winner = null; this.bobbles = []; this.ball = null; this.say = null;
   }
   rnd() { let t = this.seed = this.seed + 0x6D2B79F5 >>> 0; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }
   // Rebuilds a match from its plain data, e.g. after a trip through postMessage.
   static from(data) { return Object.assign(Object.create(Match.prototype), data); }
-  clone() { const m = Match.from(this); m.say = null; m.score = [...this.score]; m.hand = [...this.hand]; m.box = this.box && { ...this.box }; m.fields = this.fields.map(f => ({ ...f })); m.fx = { ...this.fx }; m.home = [...this.home]; m.bobbles = this.bobbles.map(b => ({ ...b })); m.ball = { ...this.ball }; return m; }
+  clone() { const m = Match.from(this); m.say = null; m.score = [...this.score]; m.hand = [...this.hand]; m.boxes = this.boxes.map(b => ({ ...b })); m.fields = this.fields.map(f => ({ ...f })); m.fx = { ...this.fx }; m.home = [...this.home]; m.bobbles = this.bobbles.map(b => ({ ...b })); m.ball = { ...this.ball }; return m; }
+  get box() { return this.boxes[0] || null; }
   get all() { return [...this.bobbles, this.ball]; }
 
   kickoff(f0, f1) {
@@ -99,17 +100,49 @@ export class Match {
   }
   clearTurn() { this.fields = []; this.fx = {}; this.home = [-1, 1]; for (const b of this.bobbles) b.big = b.ghost = false; this.resize(); }
   startTurn() {
-    this.clearTurn(); this.turn++; this.fresh = false;
-    if (--this.untilBox <= 0) {
-      const kinds = Object.keys(POWERS); this.box = { y: this.rnd() < .5 ? -BOX_Y : BOX_Y, x: 0, kind: kinds[Math.floor(this.rnd() * kinds.length)] };
-      this.boxNo++; this.untilBox = TUNE.boxEvery[this.boxNo % TUNE.boxEvery.length]; this.fresh = true;
+    this.clearTurn(); this.turn++; this.fresh = [];
+    if (this.boxes.length < 2 && --this.untilBox <= 0) {
+      const taken = new Set(this.boxes.map(b => Math.sign(b.y)));
+      const open = [-1, 1].filter(s => !taken.has(s));
+      if (open.length) {
+        const side = open.length === 1 ? open[0] : (this.rnd() < .5 ? -1 : 1);
+        const kinds = Object.keys(POWERS);
+        const b = { id: ++this.boxId, x: 0, y: side * BOX_Y, kind: kinds[Math.floor(this.rnd() * kinds.length)] };
+        this.boxes.push(b); this.fresh.push(b.id); this.boxNo++;
+      }
+      this.untilBox = TUNE.boxEvery[this.boxNo % TUNE.boxEvery.length];
     }
   }
-  canPlace(kind, x, y) { const r = PIECE[kind].r; return Math.abs(x) < AX - 70 && Math.abs(y) < AY - 22 && this.all.every(b => Math.hypot(b.x - x, b.y - y) > r + b.r + 2) && this.fields.every(f => Math.hypot(f.x - x, f.y - y) > r + PIECE[f.kind].r); }
+  canPlace(kind, x, y, a = 0) {
+    const p = PIECE[kind], c = Math.cos(a), s = Math.sin(a);
+    const ex = p.hx ? Math.abs(c) * p.hx + Math.abs(s) * p.hy : p.r;
+    const ey = p.hx ? Math.abs(s) * p.hx + Math.abs(c) * p.hy : p.r;
+    if (Math.abs(x) > AX - ex - 8 || Math.abs(y) > AY - ey - 8) return false;
+    // Stay clear of corner bumpers (using Big Bumpers size so growing pads never swallow a piece).
+    const bp = padOf(true), u = Math.abs(x) - AX + ROUND, w = Math.abs(y) - AY + ROUND;
+    const d = (u + w) * HALF, along = (u - w) * HALF, bound = p.hx ? Math.hypot(p.hx, p.hy) : p.r;
+    if (Math.abs(along) < bp.half + bound && d > bp.face - bound - 2) return false;
+    for (const b of this.all) {
+      const dx = b.x - x, dy = b.y - y;
+      if (p.hx) {
+        const lx = dx * c + dy * s, ly = -dx * s + dy * c;
+        const qx = clamp(lx, -p.hx, p.hx), qy = clamp(ly, -p.hy, p.hy);
+        if (Math.hypot(lx - qx, ly - qy) <= b.r + 2) return false;
+      } else {
+        if (Math.hypot(dx, dy) <= p.r + b.r * .4 + 3) return false;
+      }
+    }
+    const rA = p.hx ? Math.max(p.hx, p.hy) : p.r;
+    for (const f of this.fields) {
+      const q = PIECE[f.kind], rB = q.hx ? Math.max(q.hx, q.hy) : q.r;
+      if (Math.hypot(f.x - x, f.y - y) <= rA + rB + 2) return false;
+    }
+    return true;
+  }
   freeSpot(b) { for (let d = 0; d < 200; d += 6) for (let k = 0; k < 12; k++) { const x = Math.cos(k * Math.PI / 6) * d, y = Math.sin(k * Math.PI / 6) * d; if (Math.abs(y) < AY - 20 && this.all.every(o => o === b || Math.hypot(o.x - x, o.y - y) > o.r + b.r + 1) && this.fields.every(f => Math.hypot(f.x - x, f.y - y) > PIECE[f.kind].r + b.r + 1)) return [x, y]; } return [b.x, b.y]; }
   use(team, at = {}) {
     const k = this.hand[team], p = POWERS[k]; if (!p) return false;
-    if (p.use === 'field') { if (!this.canPlace(k, at.x, at.y)) return false; this.fields.push({ kind: k, x: at.x, y: at.y, a: at.a ?? (team ? Math.PI : 0), team }); }
+    if (p.use === 'field') { const a = at.a ?? (team ? Math.PI : 0); if (!this.canPlace(k, at.x, at.y, a)) return false; this.fields.push({ kind: k, x: at.x, y: at.y, a, team }); }
     else if (p.use === 'bobble') {
       const side = k === 'moveplayer' ? at.team ?? team : team, b = this.bobbles.find(q => q.team === side && q.i === at.i); if (!b) return false;
       if (k === 'bighead') { b.big = true; this.resize(); } else if (k === 'ghost') b.ghost = true; else [b.x, b.y] = this.freeSpot(b);
@@ -155,8 +188,8 @@ export class Match {
     if (b.ball) { const S = TUNE.spin, most = hit * .08; b.spin = clamp(b.spin + clamp((slide / b.r - b.spin) * S.grip, -most, most), -S.top, S.top); }
     this.say?.('knock', { x: a.x + nx * a.r, y: a.y + ny * a.r, hit, nx, ny, off, ball: !!b.ball, a, b });
   }
-  // Pushes a body out of something solid along (nx, ny) and turns it round. spring(speed in) gives the speed out; corner marks a bumper.
-  bounce(b, nx, ny, gap, spring, corner = null) {
+  // Pushes a body out of something solid along (nx, ny) and turns it round. spring(speed in) gives the speed out; corner marks a bumper; kind overrides event name.
+  bounce(b, nx, ny, gap, spring, corner = null, kind = null) {
     b.x += nx * gap; b.y += ny * gap; if (gap > .01) this.busy = true; const v = b.vx * nx + b.vy * ny; if (v >= 0) return;
     const out = spring(-v); b.vx += nx * (out - v); b.vy += ny * (out - v);
     if (b.spin) {
@@ -165,9 +198,9 @@ export class Match {
       const now = Math.hypot(b.vx, b.vy);
       if (now > cap && now > .01) { const k = cap / now; b.vx *= k; b.vy *= k; }
     }
-    this.say?.(corner ? 'bumper' : 'wall', { x: b.x - nx * b.r, y: b.y - ny * b.r, hit: -v, b, corner });
+    this.say?.(kind || (corner ? 'bumper' : 'wall'), { x: b.x - nx * b.r, y: b.y - ny * b.r, hit: -v, b, corner });
   }
-  round(b, x, y, r, e) { const dx = b.x - x, dy = b.y - y, d = Math.hypot(dx, dy) || .01, gap = r + b.r - d; if (gap > 0) this.bounce(b, dx / d, dy / d, gap, v => v * e); }
+  round(b, x, y, r, e, kind = null) { const dx = b.x - x, dy = b.y - y, d = Math.hypot(dx, dy) || .01, gap = r + b.r - d; if (gap > 0) this.bounce(b, dx / d, dy / d, gap, v => v * e, null, kind); }
   // The corner bumper is a flat face across the corner. d runs out towards the corner, along runs across it.
   pad(b, e) {
     const p = padOf(this.fx.bumpers); if (b.z >= p.h) return; const sx = Math.sign(b.x) || 1, sy = Math.sign(b.y) || 1, u = Math.abs(b.x) - AX + ROUND, w = Math.abs(b.y) - AY + ROUND, d = (u + w) * HALF, along = (u - w) * HALF;
@@ -178,9 +211,19 @@ export class Match {
     const ready = b.hop <= 0, spring = v => ready ? Math.min(p.top, Math.hypot(v * p.back, speedToRoll(b.ball ? TUNE.ball : TUNE.bobble, p.pop))) : v * e, into = (b.vx * sx * (out + side) + b.vy * sy * (out - side)) < 0;
     this.bounce(b, sx * (out + side) * HALF, sy * (out - side) * HALF, ease(gap, Math.hypot(b.vx, b.vy)), spring, ready ? [sx, sy] : null); if (into && ready) b.hop = .15;
   }
-  // Things that act on whatever touches them, once per step: the box and the field power-ups.
+  // Things that act on whatever touches them, once per step: boxes and field power-ups.
   touch(b) {
-    const box = this.box; if (box && !b.ball && this.scored === null && b.z < 30 && Math.hypot(b.x - box.x, b.y - box.y) < b.r + 19) { this.hand[b.team] = this.picked[b.team] = box.kind; this.box = null; this.say?.('box', { ...box, b }); }
+    if (!b.ball && this.scored === null && b.z < 30 && this.boxes.length) {
+      for (let i = this.boxes.length - 1; i >= 0; i--) {
+        const box = this.boxes[i];
+        if (Math.hypot(b.x - box.x, b.y - box.y) < b.r + 19) {
+          this.hand[b.team] = this.picked[b.team] = box.kind;
+          this.boxes.splice(i, 1);
+          this.say?.('box', { ...box, b });
+          break;
+        }
+      }
+    }
     for (const f of this.fields) {
       const p = PIECE[f.kind], dx = b.x - f.x, dy = b.y - f.y;
       if (f.kind === 'boost') { const v = Math.hypot(b.vx, b.vy); if (b.zip <= 0 && b.z < 4 && v > 12 && Math.hypot(dx, dy) < p.r + b.r * .4) { const n = Math.min(TUNE.boost.top, Math.max(v * TUNE.boost.times, TUNE.boost.least)), c = Math.cos(f.a), s = Math.sin(f.a); b.vx = c * n; b.vy = s * n; b.zip = .4; this.say?.('boost', b); } }
@@ -189,7 +232,9 @@ export class Match {
   }
   // A ramp is a plain slope. Whatever is on it follows the surface, so it only ever trades speed for height.
   climb(b, p, c, s, top) {
-    const e = b.vx ** 2 + b.vy ** 2 + b.vz ** 2, pay = e ? Math.sqrt(Math.max(0, 1 - 2 * TUNE.grav * Math.max(0, top - b.z - .05) / e)) : 0; b.z = top; b.vx *= pay; b.vy *= pay; b.vz *= pay;
+    const e = b.vx ** 2 + b.vy ** 2 + b.vz ** 2;
+    const capTop = Math.min(top, b.z + e / (2 * TUNE.grav));
+    const pay = e ? Math.sqrt(Math.max(0, 1 - 2 * TUNE.grav * Math.max(0, capTop - b.z - .05) / e)) : 0; b.z = capTop; b.vx *= pay; b.vy *= pay; b.vz *= pay;
     const on = b.vx * c + b.vy * s, k = p.h / (p.hx * 2), len = Math.hypot(1, k), into = b.vz - on * k; if (into >= 0) return;
     if (on > 120 && b.skip <= 0) { b.skip = .35; this.say?.('ramp', b); }
     const along = (on + b.vz * k) / len, flat = along / len - on; b.vx += c * flat; b.vy += s * flat; b.vz = along * k / len;
@@ -209,13 +254,13 @@ export class Match {
     const e = (b.ball ? TUNE.ball : TUNE.bobble).bounce, back = v => v * e; this.pad(b, e);
     const u = Math.abs(b.x) - AX + ROUND, w = Math.abs(b.y) - AY + ROUND, far = Math.hypot(u, w);
     if (u > 0 && w > 0 && far > ROUND - b.r) this.bounce(b, -Math.sign(b.x) * u / far, -Math.sign(b.y) * w / far, far - ROUND + b.r, back);
-    if (b.z < GOAL_H) for (const [x, y] of POSTS) this.round(b, x, y, 4, .8);
+    if (b.z < GOAL_H) for (const [x, y] of POSTS) this.round(b, x, y, 4, .8, 'post');
     if (Math.abs(b.y) > AY - b.r) this.bounce(b, 0, -Math.sign(b.y), Math.abs(b.y) - AY + b.r, back);
     const ax = Math.abs(b.x), ay = Math.abs(b.y);
     if (ax > AX + 2 || ax > AX - b.r && ay < GOAL_W && b.z < GOAL_H) {
       if (ax > AX && ay > GOAL_W - b.r) this.bounce(b, 0, -Math.sign(b.y), ay - GOAL_W + b.r, back);
       if (ax > AX + DEEP - b.r) this.bounce(b, -Math.sign(b.x), 0, ax - AX - DEEP + b.r, b.ball ? v => v * .25 : back);
-    } else if (ax > AX - b.r) this.bounce(b, -Math.sign(b.x), 0, ax - AX + b.r, back);
+    } else if (ax > AX - b.r) this.bounce(b, -Math.sign(b.x), 0, ax - AX + b.r, back, null, ay < GOAL_W && b.z >= GOAL_H && b.z < GOAL_H + 18 ? 'post' : null);
   }
   settle() {
     if (this.scored === null) for (const b of this.all) b.vx = b.vy = b.vz = b.z = b.skip = b.zip = b.hop = 0;

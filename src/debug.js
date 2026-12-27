@@ -34,7 +34,7 @@ export function debugDraw(g, m, plans, phase, who, sel, colour) {
       }
     }
     for (const [x, y] of POSTS) circle(x, y, 4, '#e8c170');
-    if (m.box) circle(m.box.x, m.box.y, 19, '#e8c170');
+    for (const bx of m.boxes) circle(bx.x, bx.y, 19, '#e8c170');
     for (const f of m.fields) {
       const q = PIECE[f.kind], c = Math.cos(f.a || 0), s = Math.sin(f.a || 0);
       if (q.hx) loop([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [f.x + i * q.hx * c - j * q.hy * s, f.y + i * q.hx * s + j * q.hy * c]), '#e8c170');
@@ -90,10 +90,10 @@ const SLIDERS = {
     ['Big pads: pop', 'pad.bigPop', 0, 500, 5, 'Big Bumpers: how far a gentle touch rolls back out.'],
     ['Big pads: bounce', 'pad.bigBack', 0, 1.5, .05, 'Big Bumpers: how much of a hard hit comes back, on top of the pop.'],
     ['Big pads: top speed', 'pad.bigTop', 100, 1400, 10, 'Big Bumpers: the fastest a corner pad can throw anything out.'],
-    ['Big Head: size', 'bighead.r', 15, 45, .5, 'Big Head: how big that robot is for hitting things.'],
-    ['Big Head: weight', 'bighead.mass', .5, 5, .1, 'Big Head: heavier shoves everything harder.'],
-    ['Big Head: speed', 'bighead.launch', .2, 1.5, .05, 'Big Head: its launch speed compared with a normal robot. 1 is the same.'],
-    ['Big Head: kick', 'bighead.kick', 1, 3, .05, 'Big Head: extra speed on the ball when it hits it. 1 is none.'],
+    ['Big Lad: size', 'bighead.r', 15, 45, .5, 'Big Lad: how big that car is for hitting things.'],
+    ['Big Lad: weight', 'bighead.mass', .5, 5, .1, 'Big Lad: heavier shoves everything harder.'],
+    ['Big Lad: speed', 'bighead.launch', .2, 1.5, .05, 'Big Lad: its launch speed compared with a normal car. 1 is the same.'],
+    ['Big Lad: kick', 'bighead.kick', 1, 3, .05, 'Big Lad: extra speed on the ball when it hits it. 1 is none.'],
     ['Beach Ball: size', 'beach.r', 10, 50, .5, 'Beach Ball: how big the ball gets.'],
     ['Beach Ball: weight', 'beach.mass', .1, 2, .05, 'Beach Ball: lighter gets knocked further by every touch.'],
     ['Gravity', 'grav', 100, 1200, 10, 'How fast things fall after a Ramp or a Beach Ball bounce. Lower means longer, higher jumps.']],

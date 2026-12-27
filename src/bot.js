@@ -20,7 +20,7 @@ function idea(m, team) {
     if (q < .42) return shot(m, b, R(GOAL_W * .8));
     if (q < .57) return towards(b, own * .86, k.y * .35 + R(20));
     if (q < .67) return towards(b, (own + k.x) / 2, k.y / 2 + R(30));
-    if (q < .8 && m.box) return towards(b, m.box.x, m.box.y);
+    if (q < .8 && m.boxes.length) { const box = m.boxes.reduce((a, c) => Math.hypot(c.x - b.x, c.y - b.y) < Math.hypot(a.x - b.x, a.y - b.y) ? c : a); return towards(b, box.x, box.y); }
     if (q < .92) return unit(R(), R(), Math.random());
     return [0, 0];
   });

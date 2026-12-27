@@ -246,10 +246,10 @@ test('Move Ball and Move Player never land on a placed piece', () => {
   }
 });
 
-test('Block is a square a little smaller than a robot, and solid', () => {
+test('Block is a compact square smaller than a car, and solid', () => {
   const { hx, hy } = PIECE.block;
   assert.equal(hx, hy);
-  assert.ok(hx < TUNE.bobble.r && hx > TUNE.bobble.r * .75);
+  assert.ok(hx < TUNE.bobble.r && hx > TUNE.bobble.r * .65);
   const m = lab(), b = m.bobbles[0];
   m.fields.push({ kind: 'block', x: 0, y: 110, a: 0, team: 0 });
   Object.assign(b, { x: -100, y: 110, vx: 600 });
@@ -273,7 +273,46 @@ test('Ramp carries a fast ball up and over, and a slow one rolls back down', () 
   const run = v => { const m = lab(), b = m.ball; m.bobbles.forEach((o, i) => { o.x = -300; o.y = -150 + i * 40; }); m.fields.push({ kind: 'ramp', x: 0, y: 0, a: 0, team: 0 }); Object.assign(b, { x: -60, y: 0, vx: v }); let high = 0; for (let i = 0; i < 240; i++) { m.step(); high = Math.max(high, b.z); } return { x: b.x, high }; };
   const fast = run(400), slow = run(110);
   assert.ok(fast.x > 60 && fast.high > PIECE.ramp.h, JSON.stringify(fast));
-  assert.ok(slow.x < -23 && slow.high < PIECE.ramp.h, JSON.stringify(slow));
+  assert.ok(slow.x < -PIECE.ramp.hx && slow.high < PIECE.ramp.h, JSON.stringify(slow));
+});
+
+test('power-up boxes stack up to two on opposite halfway pads without deleting the first', () => {
+  const m = new Match('qualifier', 12);
+  m.kickoff('forward', 'zone');
+  m.startTurn(); // turn 1 -> 1st box
+  assert.equal(m.boxes.length, 1);
+  const first = { ...m.boxes[0] };
+  m.startTurn(); // turn 2 -> countdown
+  assert.equal(m.boxes.length, 1);
+  m.startTurn(); // turn 3 -> 2nd box on opposite pad
+  assert.equal(m.boxes.length, 2);
+  assert.equal(m.boxes[0].id, first.id);
+  assert.equal(m.boxes[0].y, -m.boxes[1].y);
+  m.startTurn(); m.startTurn(); m.startTurn();
+  assert.equal(m.boxes.length, 2); // never exceeds two
+});
+
+test('relaxed placement allows near-goal placement while blocking corners and overlaps', () => {
+  const m = lab();
+  m.bobbles.forEach((b, i) => { b.x = -120 + i * 32; b.y = -130; });
+  m.ball.x = 0; m.ball.y = 0;
+  // Near goal line (previously blocked at AX - 70) is now valid
+  assert.equal(m.canPlace('block', AX - 35, 0, 0), true);
+  assert.equal(m.canPlace('ramp', AX - 40, 40, 0), true);
+  // Corner bumper zone is blocked (even against Big Bumpers)
+  assert.equal(m.canPlace('block', AX - 30, AY - 30, 0), false);
+  // Flat pads cannot sit inside trigger distance of a car, but can sit right outside it
+  const car = m.bobbles[0];
+  assert.equal(m.canPlace('goo', car.x, car.y + 25, 0), false);
+  assert.equal(m.canPlace('goo', car.x, car.y + 42, 0), true);
+});
+
+test('hitting a goalpost emits a post event', () => {
+  const m = lab(), events = [];
+  m.say = k => events.push(k);
+  Object.assign(m.ball, { x: AX - 30, y: 105, vx: 400, vy: 0 });
+  for (let i = 0; i < 20; i++) m.step();
+  assert.ok(events.includes('post'));
 });
 
 test('the bot sends away an opponent on the ball near its goal, and thinks without a Worker', async () => {

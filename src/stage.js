@@ -28,11 +28,11 @@ function paintGround() {
       const mouth = ay < GOAL_W && ax > AX - 30, trim = e < TRIM && !mouth;
       const white = ax < AX && (on(x, 0) && !trim || on(r, 71) || r < 5) || on(ax, AX - 1) && ay < GOAL_W || !mouth && on(e, TRIM) || on(ax, 235) && ay < 136 || on(ay, 136) && ax > 235 && ax < AX || on(Math.hypot(x, ay - AY + TRIM), 29) && !trim;
       const n = vn(x * .05 + 40, y * .05 + 9) * .55 + vn(x * .3, y * .3) * .45, big = vn(x * .018 + 7, y * .018 + 3);
-      const worn = Math.max(1 - Math.hypot((ax - AX + 14) / 62, y / 100), .8 - r / 62, .42 - Math.abs(r - 71) / 40, (big - .62) * 1.6, 0);
-      c = col(Math.floor((x + AX) / 55) & 1 ? '#4a7a3a' : '#5a8c43'); m = 1 + (Math.floor((n - .5) * 5 + d) - .5) * .06; if (trim) m *= .84;
-      if (worn * (n + .35) > .3 + d * .14) c = col('#7c6a41'); if (worn * (n + .3) > .56 + d * .12) { c = col('#5f4d32'); m = 1 + (n - .5) * .3; }
-      if (ax > AX) { c = col('#6b5b3b'); m = .8 + n * .2; }
-      if (white && hash(i * 7.3 + j * 3.1) > .06 + worn * .45) { c = col('#e6e3d2'); m = 1; }
+      const worn = Math.max(1 - Math.hypot((ax - AX + 14) / 56, y / 92), .68 - r / 58, .35 - Math.abs(r - 71) / 36, (big - .68) * 1.4, 0);
+      c = col(Math.floor((x + AX) / 55) & 1 ? '#36612e' : '#417036'); m = 1 + (Math.floor((n - .5) * 4 + d) - .5) * .05; if (trim) m *= .84;
+      if (worn * (n + .32) > .38 + d * .14) c = col('#6c5c38'); if (worn * (n + .28) > .64 + d * .12) { c = col('#52432b'); m = 1 + (n - .5) * .24; }
+      if (ax > AX) { c = col('#5a4d32'); m = .8 + n * .2; }
+      if (white && hash(i * 7.3 + j * 3.1) > .05 + worn * .35) { c = col('#ede9d8'); m = 1; }
     } else { c = col('#4a4238'); m = .85 + .15 * d; }
     const q = (j * w + i) * 4; D[q] = c[0] * m; D[q + 1] = c[1] * m; D[q + 2] = c[2] * m; D[q + 3] = 255;
   }
@@ -72,11 +72,11 @@ function stands() {
 
 function goal(s) {
   const g = new THREE.Group(), h = GOAL_H, x = s * AX, b = s * (AX + DEEP), pole = (at, len, r, rot = [0, 0, 0], color = CHALK) => ({ geo: drum(r, len, 8), color, at, rot });
-  g.add(solid(bake([pole([x, h / 2, -GOAL_W], h, 4), pole([x, h / 2, GOAL_W], h, 4), pole([x, h, 0], GOAL_W * 2 + 8, 3.4, [Math.PI / 2, 0, 0]), ...[-1, 1].map(k => pole([b, h * .4, k * GOAL_W], h * .8, 1.8, [0, 0, 0], '#8b9290'))])));
+  g.add(solid(bake([pole([x, h / 2, -GOAL_W], h, 4), pole([x, h / 2, GOAL_W], h, 4), pole([x, h, 0], GOAL_W * 2 + 8, 3.4, [Math.PI / 2, 0, 0]), ...[-1, 1].map(k => pole([b, h * .4, k * GOAL_W], h * .8, 1.8, [0, 0, 0], '#8b9290'))]), undefined, .7));
   const L = [], seg = (...p) => L.push(...p), top = h * .8; for (let y = -GOAL_W; y <= GOAL_W + .1; y += 10.5) seg(x, h, y, b, top, y, b, top, y, b, 0, y); for (let k = 0; k <= 4; k++) seg(b, top * k / 4, -GOAL_W, b, top * k / 4, GOAL_W); for (let k = 1; k < 5; k++) { const u = x + (b - x) * k / 5, v = h + (top - h) * k / 5; seg(u, v, -GOAL_W, u, v, GOAL_W); for (const e of [-1, 1]) seg(u, 0, e * GOAL_W, u, v, e * GOAL_W); } for (const e of [-1, 1]) for (let k = 1; k < 4; k++) seg(x, h * k / 4, e * GOAL_W, b, top * k / 4, e * GOAL_W);
   const net = new THREE.BufferGeometry(); net.setAttribute('position', new THREE.Float32BufferAttribute(L, 3)); g.add(new THREE.LineSegments(net, new THREE.LineBasicMaterial({ color: '#efe8d5', transparent: true, opacity: .38, depthWrite: false })));
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(DEEP - 3, GOAL_W * 2 - 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: .4, depthWrite: false })); floor.rotation.x = -Math.PI / 2; floor.position.set(s * (AX + DEEP / 2 + 1), .5, 0); floor.renderOrder = -1;
-  const tag = solid(box(5, 5, GOAL_W * 1.1), toon('#ffffff'), 1); tag.position.set(x, h + 4, 0); g.add(floor, tag); g.userData = { floor, tag }; return g;
+  const tag = solid(box(5, 5, GOAL_W * 1.1), toon('#ffffff'), .65); tag.position.set(x, h + 4, 0); g.add(floor, tag); g.userData = { floor, tag }; return g;
 }
 
 export const BALLS = {
@@ -184,37 +184,59 @@ class Net {
 
 const PYLON = [470, 330, 250];
 function tower(sx, sz) {
-  const g = new THREE.Group(), [x, z, h] = PYLON; g.add(solid(bake([...[-1, 1].map(k => ({ geo: box(5, h, 5), color: '#3c4148', at: [k * 11, h / 2, 0] })), ...[.2, .4, .6, .8].map(k => ({ geo: box(24, 3, 3), color: '#3c4148', at: [0, h * k, 0] })), { geo: box(74, 40, 6), color: '#23272d', at: [0, h + 14, 0] }]), undefined, 2));
-  const l = new THREE.Mesh(bake([0, 1, 2].flatMap(j => [0, 1, 2, 3, 4].map(i => ({ geo: box(10, 9, 3), at: [(i - 2) * 14, h + 2 + j * 12, 4] })))), new THREE.MeshBasicMaterial({ color: '#fff2d0' })); g.add(l); g.children.forEach(m => { m.castShadow = false; }); g.position.set(sx * x, 0, sz * z); g.rotation.y = Math.atan2(-sx * x, -sz * z); return g;
+  const g = new THREE.Group(), [x, z, h] = PYLON; g.add(solid(bake([...[-1, 1].map(k => ({ geo: box(5, h, 5), color: '#3c4148', at: [k * 11, h / 2, 0] })), ...[.2, .4, .6, .8].map(k => ({ geo: box(24, 3, 3), color: '#3c4148', at: [0, h * k, 0] })), { geo: box(74, 40, 6), color: '#23272d', at: [0, h + 14, 0] }]), undefined, 1.2));
+  const lampMat = new THREE.MeshBasicMaterial({ color: '#c8ccd0' });
+  const l = new THREE.Mesh(bake([0, 1, 2].flatMap(j => [0, 1, 2, 3, 4].map(i => ({ geo: box(10, 9, 3), at: [(i - 2) * 14, h + 2 + j * 12, 4] })))), lampMat); g.add(l); g.children.forEach(m => { m.castShadow = false; }); g.position.set(sx * x, 0, sz * z); g.rotation.y = Math.atan2(-sx * x, -sz * z); g.userData.lampMat = lampMat; return g;
 }
+
+export const LIGHTS = {
+  day: { name: 'Afternoon', bg: '#1a221d', sky: ['#e4eeff', '#48543c', 1.24], sun: ['#fff4dc', 1.5], spots: 0, lamp: '#b6bcc2' },
+  night: { name: 'Floodlit', bg: '#0d0f16', sky: ['#8ea4cf', '#343a2e', .76], sun: ['#ede4cf', .92], spots: 1.75, lamp: '#fff2d0' },
+};
 
 export class Stage {
   constructor(canvas) {
-    this.canvas = canvas; const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); r.setPixelRatio(1); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
-    const s = this.scene = new THREE.Scene(); s.background = new THREE.Color('#0d0f16'); this.root = new THREE.Group(); s.add(this.root); Object.assign(this, lamps(this.root, { sky: ['#8094bd', '#2d3028', .56], sun: ['#e6e0cc', .74] }));
+    this.canvas = canvas; const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); r.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
+    const s = this.scene = new THREE.Scene(); s.background = new THREE.Color(LIGHTS.day.bg); this.root = new THREE.Group(); s.add(this.root); Object.assign(this, lamps(this.root, { sky: LIGHTS.day.sky, sun: LIGHTS.day.sun }));
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); Object.assign(this.sun.shadow.camera, { left: -440, right: 440, top: 440, bottom: -440, near: 100, far: 1400 }); this.sun.shadow.normalBias = 1.2;
-    this.spots = Array.from({ length: SPOTS }, () => { const l = new THREE.SpotLight('#ffe4aa', 1.85, 0, .3, .55, 0); this.root.add(l, l.target); return l; });
+    this.spots = Array.from({ length: SPOTS }, () => { const l = new THREE.SpotLight('#ffe4aa', 0, 0, .32, .55, 0); this.root.add(l, l.target); return l; });
+    this.lightMode = 'day'; this.baseSky = LIGHTS.day.sky[2];
     this.ground = canvasOf(GX * 2, GY * 2); this.img = paintGround(); this.clean = canvasOf(GX * 2, GY * 2); this.clean.putImageData(this.img, 0, 0); this.ground.putImageData(this.img, 0, 0); this.map = texture(this.ground.canvas);
     const turf = new THREE.Mesh(new THREE.PlaneGeometry(GX * 2, GY * 2).rotateX(-Math.PI / 2), toon('#ffffff', { map: this.map })); turf.receiveShadow = true; turf.renderOrder = -2;
     const cinder = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2000).rotateX(-Math.PI / 2), toon('#2b2c2f')); cinder.position.y = -3; cinder.renderOrder = -3;
     this.actors = new THREE.Group(); this.decals = new THREE.Group(); this.goals = [-1, 1].map(goal); this.nets = [-1, 1].map(s => new Net(s)); this.towers = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(k => tower(...k)); this.root.add(turf, cinder, boards(), ...this.goals, ...this.nets.map(n => n.mesh), ...this.towers, this.actors, this.decals);
     this.skins = { beach: ballSkin('beach') }; for (const k of Object.keys(BALLS)) this.skins[k] = ballSkin(k);
     this.ballKind = 'classic';
-    this.ball = solid(hull(new THREE.SphereGeometry(1, 24, 16)), toon('#ffffff', { map: this.skins.classic }), .6); this.ball.visible = false; this.turn = new THREE.Quaternion(); this.squash = { k: 0, v: 0, a: 0 }; this.holder = new THREE.Group(); this.holder.add(this.ball); this.crate = makeCrate(); this.crate.visible = false; this.root.add(this.holder, this.crate);
+    this.ball = solid(hull(new THREE.SphereGeometry(1, 24, 16)), toon('#ffffff', { map: this.skins.classic }), .62); this.ball.visible = false; this.turn = new THREE.Quaternion(); this.squash = { k: 0, v: 0, a: 0 }; this.holder = new THREE.Group(); this.holder.add(this.ball);
+    this.crates = new Map(); this.root.add(this.holder);
     this.dust = new THREE.InstancedMesh(box(1, 1, 1), toon(), MAX_BITS); this.dust.frustumCulled = false; this.dust.count = 0; this.root.add(this.dust);
     this.pool = { ring: [], arrow: [] }; this.used = { ring: 0, arrow: 0 }; this.pieces = []; this.pads = []; this.previews = {}; this.cars = []; this.castKey = ''; this.beat = 0; this.bodies = [];
+    this.zoom = { k: 1, x: 0, z: 0, on: false }; this.baseCam = null;
     this.over = Object.assign(document.createElement('canvas'), { className: 'over' }); this.over.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;image-rendering:pixelated'; canvas.after(this.over); this.g = this.over.getContext('2d');
     const tick = canvasOf(8, 1); tick.fillStyle = '#d2d2d2'; tick.fillRect(0, 0, 8, 1); tick.fillStyle = '#fff'; tick.fillRect(0, 0, 2, 1); this.tick = tick.canvas;
   }
+  setLight(mode) {
+    const L = LIGHTS[mode] || LIGHTS.day; this.lightMode = LIGHTS[mode] ? mode : 'day';
+    this.scene.background.set(L.bg);
+    this.sky.color.set(L.sky[0]); this.sky.groundColor.set(L.sky[1]); this.baseSky = L.sky[2]; this.sky.intensity = this.baseSky;
+    this.sun.color.set(L.sun[0]); this.sun.intensity = L.sun[1];
+    for (const l of this.spots) l.intensity = L.spots;
+    for (const t of this.towers) t.userData.lampMat.color.set(L.lamp);
+  }
+  // Smooth replay zoom layer on top of fit(). Always cleared outside replays.
+  setZoom(k = 1, x = 0, z = 0) {
+    this.zoom.on = k > 1.001; this.zoom.k = Math.min(1.65, Math.max(1, k)); this.zoom.x = x; this.zoom.z = z;
+  }
   // Sizes the picture and backs the camera off until the pitch fits between the HUD bars.
   fit(turned, top, bottom, mobile = false, side = 0) {
-    const cw = this.canvas.clientWidth, ch = this.canvas.clientHeight; if (!cw || !ch) return; const dpr = devicePixelRatio || 1, pr = mobile ? Math.min(dpr, 2) : 1, key = [cw, ch, pr, turned, top, bottom, mobile, side].join(); if (key === this.key) return; this.key = key; rot = turned ? 1 : 0; this.mobile = mobile;
+    const cw = this.canvas.clientWidth, ch = this.canvas.clientHeight; if (!cw || !ch) return; const dpr = devicePixelRatio || 1, pr = Math.min(dpr, 2), key = [cw, ch, pr, turned, top, bottom, mobile, side].join(); if (key === this.key) return; this.key = key; rot = turned ? 1 : 0; this.mobile = mobile;
     const chunk = 1; W = Math.ceil(cw / chunk); H = Math.ceil(ch / chunk); this.r.setPixelRatio(pr); this.r.setSize(W, H, false); this.over.width = W; this.over.height = H; this.over.style.width = cw + 'px'; this.over.style.height = ch + 'px';
-    const free = Math.max(80, ch - top - bottom), pad = mobile ? 6 : 20, padX = mobile ? Math.max(6, side) * 2 : 20, zCap = mobile ? 14 : 40, rise = mobile ? 56 * Math.PI / 180 : RISE;
+    const free = Math.max(80, ch - top - bottom), pad = mobile ? 4 : 14, padX = mobile ? Math.max(4, side) * 2 : 16, zCap = mobile ? 14 : 36, rise = mobile ? 56 * Math.PI / 180 : RISE;
     const pts = []; for (const s of [-1, 1]) for (const t of [-1, 1]) pts.push([s * (AX + DEEP + 10), t * GOAL_W, 0], [s * (AX + DEEP), t * GOAL_W, GOAL_H * .8], [s * (AX + 14), t * (AY + 14), 0], [s * (AX + 14), t * (AY + 14), zCap], [s * AX, t * GOAL_W, GOAL_H + 8]);
-    cam.aspect = cw / ch; cam.clearViewOffset(); const span = d => { const u = Math.cos(rise) * d; cam.position.set(rot ? -u : 0, Math.sin(rise) * d, rot ? 0 : u); cam.lookAt(0, 0, 0); cam.updateMatrixWorld(); cam.updateProjectionMatrix(); let x = 0, lo = 9, hi = -9; for (const [a, b, z] of pts) { V.set(a, z, b).project(cam); x = Math.max(x, Math.abs(V.x)); lo = Math.min(lo, V.y); hi = Math.max(hi, V.y); } return { x, lo, hi }; };
+    cam.aspect = cw / ch; cam.fov = 26; cam.clearViewOffset(); const span = d => { const u = Math.cos(rise) * d; cam.position.set(rot ? -u : 0, Math.sin(rise) * d, rot ? 0 : u); cam.lookAt(0, 0, 0); cam.updateMatrixWorld(); cam.updateProjectionMatrix(); let x = 0, lo = 9, hi = -9; for (const [a, b, z] of pts) { V.set(a, z, b).project(cam); x = Math.max(x, Math.abs(V.x)); lo = Math.min(lo, V.y); hi = Math.max(hi, V.y); } return { x, lo, hi }; };
     let a = 300, b = 6000; for (let i = 0; i < 30; i++) { const d = (a + b) / 2, s = span(d); if (s.x * cw > cw - padX || (s.hi - s.lo) / 2 * ch > free - pad) a = d; else b = d; }
-    const s = span(b), mid = (1 - (s.lo + s.hi) / 2) / 2 * ch; cam.far = b + 1500; cam.near = Math.max(20, b - 900); cam.setViewOffset(cw, ch, 0, mid - (top + free / 2), cw, ch); cam.updateProjectionMatrix();
+    const s = span(b), mid = (1 - (s.lo + s.hi) / 2) / 2 * ch, offY = mid - (top + free / 2); cam.far = b + 1500; cam.near = Math.max(20, b - 900); cam.setViewOffset(cw, ch, 0, offY, cw, ch); cam.updateProjectionMatrix();
+    this.baseCam = { pos: cam.position.clone(), cw, ch, offY };
     this.scale = Math.hypot(...[0, 1].map(i => P(50, 0)[i] - P(-50, 0)[i])) / 100 * chunk; this.sun.position.set(...(rot ? [-330, 560, -260] : [-260, 560, 330]));
     if (this.crowdRot !== rot) { this.crowdRot = rot; if (this.crowd) { this.root.remove(this.crowd); this.crowd.traverse(o => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose?.(); }); } this.crowd = stands(); this.root.add(this.crowd); }
   }
@@ -232,10 +254,20 @@ export class Stage {
   dent(i, b, yaw, x, y, hit) { const dx = x - b.x, dy = y - b.y, c = Math.cos(yaw), s = Math.sin(yaw); dentCar(this.cars[i], dx * c + dy * s, dy * c - dx * s, hit); }
   squeeze(a, hit) { this.squash.a = a; this.squash.v = Math.min(8, this.squash.v + hit / 70); }
   sync(m, looks, shown, T, o) {
-    const { dt, clock, calm, pops, boxAge } = o; this.ball.visible = !!m; this.crate.visible = !!m?.box; this.actors.visible = !!m;
+    const { dt, clock, calm, pops, boxAges } = o; this.ball.visible = !!m; this.actors.visible = !!m;
     this.goals.forEach((g, i) => { const own = m && m.home[1] === (i ? 1 : -1) ? 1 : m ? 0 : i, swapped = m && m.home[0] === 1; g.userData.floor.material.color.set(T(own).c); g.userData.floor.material.opacity = swapped ? .8 : .4; g.userData.tag.material.color.set(T(own).c); });
     const pad = padOf(m?.fx.bumpers), key = Object.values(pad).join(); if (key !== this.padKey) { this.padKey = key; this.pads.forEach(p => this.root.remove(p)); this.pads = CORNERS.map(([x, y]) => { const g = makeBumper(m?.fx.bumpers), d = pad.face * HALF; g.position.set(x * (AX - ROUND + d), 0, y * (AY - ROUND + d)); g.rotation.y = -Math.atan2(-y, -x); this.root.add(g); return g; }); }
     this.pads.forEach((g, i) => updateBumper(g, calm ? 9 : clock - (pops[CORNERS[i]] ?? -9)));
+    const activeBoxes = m?.boxes || [];
+    for (const [id, g] of this.crates) {
+      if (!activeBoxes.some(b => b.id === id)) { this.root.remove(g); this.crates.delete(id); }
+    }
+    for (const bx of activeBoxes) {
+      let g = this.crates.get(bx.id);
+      if (!g) { g = makeCrate(); this.root.add(g); this.crates.set(bx.id, g); }
+      g.position.x = bx.x; g.position.z = bx.y;
+      updateCrate(g, boxAges?.[bx.id] ?? 9, calm ? 0 : clock + bx.id * 1.1);
+    }
     this.bodies = m ? [...m.bobbles.slice(0, shown), m.ball] : []; if (!m) { this.pieces.forEach(p => this.root.remove(p.g)); this.pieces = []; return; }
     m.bobbles.forEach((b, i) => { const g = this.cars[i], l = looks[i]; if (!g) return; g.visible = i < shown; g.position.set(b.x, b.z, b.y); g.rotation.y = -l.yaw; g.scale.setScalar(b.r / 17.5); updateCar(g, l, dt); });
     const b = m.ball, beach = !!m.fx.beach, q = this.squash; for (let n = 3, h = Math.min(dt, .05) / 3; n--;) { q.v += (-520 * q.k - 12 * q.v) * h; q.k += q.v * h; }
@@ -244,14 +276,19 @@ export class Stage {
     this.ball.quaternion.setFromAxisAngle(V.set(0, 1, 0), q.a).multiply(this.turn);
     const skin = beach ? this.skins.beach : this.skins[this.ballKind] || this.skins.classic;
     if (this.ball.material.map !== skin) this.ball.material.map = skin;
-    if (m.box) { this.crate.position.x = m.box.x; this.crate.position.z = m.box.y; updateCrate(this.crate, boxAge, calm ? 0 : clock); }
     this.pieces = this.pieces.filter(p => m.fields.some(f => f.kind === p.kind && f.x === p.x && f.y === p.y && f.a === p.a) || (this.root.remove(p.g), false));
     for (const f of m.fields) { let p = this.pieces.find(p => f.kind === p.kind && f.x === p.x && f.y === p.y && f.a === p.a); if (!p) { p = { ...f, g: makePiece(f.kind) }; p.g.position.set(f.x, 0, f.y); p.g.rotation.y = -f.a; this.root.add(p.g); this.pieces.push(p); } updatePiece(p.g, calm ? 0 : clock); }
   }
   // Rolls the ball picture by a distance on the pitch, plus side-spin about its upright axis.
   roll(dx, dy, twist = 0) { const l = Math.hypot(dx, dy), q = new THREE.Quaternion(); if (l > .0001) { q.setFromAxisAngle(V.set(dy / l, 0, -dx / l), l / Math.max(1, this.holder.scale.y)); this.turn.premultiply(q); } if (twist) { q.setFromAxisAngle(V.set(0, 1, 0), -twist); this.turn.premultiply(q); } }
   // The see-through piece under the pointer while placing a power-up. Null hides it.
-  preview(kind, x, y, a, ok) { for (const [k, g] of Object.entries(this.previews)) g.visible = k === kind; if (!kind) return; let g = this.previews[kind]; if (!g) { g = this.previews[kind] = makePiece(kind); this.root.add(g); } g.visible = true; g.position.set(x, 0, y); g.rotation.y = -a; fade(g, ok ? .8 : .3); }
+  preview(kind, x, y, a, ok) {
+    for (const [k, g] of Object.entries(this.previews)) g.visible = k === kind;
+    if (!kind) return;
+    let g = this.previews[kind]; if (!g) { g = this.previews[kind] = makePiece(kind); this.root.add(g); }
+    g.visible = true; g.position.set(x, 0, y); g.rotation.y = -a; fade(g, ok ? .85 : .32);
+    this.ring(x, y, 28, ok ? '#8ef07a' : '#f24e42', 3.2, ok ? 0 : 10, .92);
+  }
 
   // Drawn afresh every frame, on the turf: begin(), then any number of ring() and arrow().
   begin() { for (const k in this.pool) { this.used[k] = 0; for (const d of this.pool[k]) d.visible = false; } this.g.clearRect(0, 0, W, H); }
@@ -266,7 +303,23 @@ export class Stage {
   bits(list) { const d = this.dust, c = this.tmp ??= new THREE.Color(); d.count = Math.min(MAX_BITS, list.length); for (let i = 0; i < d.count; i++) { const b = list[i], s = (b.s || 3) * Math.min(1, b.t * 4); Z.makeRotationY(b.t * 6).scale(V.set(s, s, s)).setPosition(b.x, Math.max(0, b.z) + s / 2, b.y); d.setMatrixAt(i, Z); d.setColorAt(i, c.set(b.c)); } d.instanceMatrix.needsUpdate = true; if (d.instanceColor) d.instanceColor.needsUpdate = true; }
 
   draw({ shake = 0, flash = 0, spots, clock, hype, dt = 0 }) {
-    const j = () => (Math.random() * 2 - 1) * shake; this.root.position.set(j(), 0, j()); this.sky.intensity = .56 + flash * 4.5;
+    const j = () => (Math.random() * 2 - 1) * shake; this.root.position.set(j(), 0, j()); this.sky.intensity = this.baseSky + flash * 3.8;
+    if (this.baseCam) {
+      const z = this.zoom;
+      if (z.on) {
+        const pull = 1 - 1 / z.k;
+        cam.fov = 26 / z.k;
+        cam.position.set(this.baseCam.pos.x + z.x * pull * .55, this.baseCam.pos.y, this.baseCam.pos.z + z.z * pull * .55);
+        cam.lookAt(z.x * pull * .85, 8 * pull, z.z * pull * .85);
+        cam.clearViewOffset();
+      } else {
+        cam.fov = 26;
+        cam.position.copy(this.baseCam.pos);
+        cam.lookAt(0, 0, 0);
+        cam.setViewOffset(this.baseCam.cw, this.baseCam.ch, 0, this.baseCam.offY, this.baseCam.cw, this.baseCam.ch);
+      }
+      cam.updateProjectionMatrix();
+    }
     this.spots.forEach((l, i) => { const [x, y] = spots[i]; l.position.set(x * 1.45, 390, y * 1.65); l.target.position.set(x, 0, y); });
     for (const n of this.nets) n.step(dt, this.bodies);
     if (this.crowd && (this.beat ^= 1)) { const { seats, bodies, heads, signs } = this.crowd, A = bodies.instanceMatrix.array, B = heads.instanceMatrix.array; seats.forEach((s, i) => { const active = s.h * 7 % 1 < .34 + hype * .66, wave = Math.sin(clock * (2.6 + s.h * 4.2 + hype * 3.5) + s.h * 40), up = active ? Math.max(0, wave) * (1.4 + hype * 4.8) : 0; A[i * 16 + 13] = s.y + 5.5 + up; B[i * 16 + 13] = s.y + 13.5 + up; }); bodies.instanceMatrix.needsUpdate = heads.instanceMatrix.needsUpdate = true;

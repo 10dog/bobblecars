@@ -1,15 +1,15 @@
-// The five car clubs: gritty low-poly Zomboid-inspired models, cosmetic juice, wear, and thumbnails.
+// The seven car clubs: gritty low-poly Zomboid-inspired models, cosmetic juice, wear, and thumbnails.
 // Looks only; never touches the rules.
 import { THREE, PAINT, toon, bake, solid, box, drum, fade, snapshot, renderThumb, refine } from './toon.js';
 
 export const CLUBS = {
-  beetle: { name: 'Beetle', club: 'Duckpond Beetles', note: 'Slow Sundays, fast corners', c: '#66b5cc', d: '#213f57' },
-  hatch: { name: 'Hatch', club: 'Ringroad Hatches', note: 'Loud exhaust, quiet cul-de-sac', c: '#d64536', d: '#591c26' },
-  saloon: { name: 'Saloon', club: 'Bypass Saloons', note: 'Minicab pace, league ambition', c: '#e3dfd3', d: '#39424e' },
-  van: { name: 'Van', club: 'Tradesmen Utd', note: 'Back by four, love', c: '#e8a838', d: '#73451c' },
-  pickup: { name: 'Pickup', club: 'Farm Track FC', note: 'Mud is a team colour', c: '#a8bf65', d: '#2f4c26' },
-  fourby: { name: '4x4', club: 'Greenlane 4x4s', note: 'Never seen a motorway', c: '#4d78c9', d: '#1c2d54' },
-  estate: { name: 'Estate', club: 'Boot Sale Rovers', note: 'Room for the dog and the cup', c: '#b8629e', d: '#452048' },
+  beetle: { name: 'Beetle', club: 'Ashby Vale', code: 'ASH', c: '#5cc4e8', d: '#1e4666' },
+  hatch: { name: 'Hatch', club: 'Ringway Town', code: 'RNG', c: '#ef4d3b', d: '#6e1c22' },
+  saloon: { name: 'Saloon', club: 'Millbrook Athletic', code: 'MBA', c: '#f0ece1', d: '#2c3a4d' },
+  van: { name: 'Van', club: 'Dock Street', code: 'DOC', c: '#f2b838', d: '#7a4a16' },
+  pickup: { name: 'Pickup', club: 'Fenside United', code: 'FEN', c: '#e38436', d: '#5e2e14' },
+  fourby: { name: '4x4', club: 'Moorside Albion', code: 'MOO', c: '#5e92f2', d: '#1f366e' },
+  estate: { name: 'Estate', club: 'Eastgate Rovers', code: 'EAS', c: '#df6bb8', d: '#521e4a' },
 };
 
 const PI = Math.PI;
@@ -94,11 +94,13 @@ const MODELS = {
         [-15.4, 3.0], [15.4, 3.0], [15.8, 5.2], [13.6, 7.4], [8.4, 9.0],
         [4.6, 12.6], [1.2, 14.0], [-3.2, 14.0], [-7.4, 12.7], [-11.6, 10.1], [-15.0, 7.4], [-15.8, 5.0],
       ], 12.2, .18, 3.0, 14.0), c, [0, 0, 0]),
-      // Windscreen, rear glass, and flush protruding side windows with B-pillar
+      // Windscreen, rear glass, and cleanly recessed side windows with B-pillar
       pane([4.5, 12.4], [8.3, 9.0], 9.2, WINDSHIELD),
       pane([-11.0, 10.3], [-7.2, 12.6], 8.4, GLASS),
-      part(side([[-6.8, 9.2], [-2.1, 9.2], [-2.1, 13.0], [-6.2, 11.9]], 12.7, .18, 3.0, 14.0), GLASS, [0, 0, 0]),
-      part(side([[-0.9, 9.2], [4.5, 9.2], [1.4, 13.1], [-0.9, 13.1]], 12.7, .18, 3.0, 14.0), GLASS, [0, 0, 0]),
+      part(side([[-6.8, 9.2], [-2.1, 9.2], [-2.1, 13.0], [-6.2, 11.9]], 12.45, .18, 3.0, 14.0), GLASS, [0, 0, 0]),
+      part(side([[-0.9, 9.2], [4.5, 9.2], [1.4, 13.1], [-0.9, 13.1]], 12.45, .18, 3.0, 14.0), GLASS, [0, 0, 0]),
+      // Contrasting cream roof stripe for top-down visibility
+      part(box(6.2, .35, 3.2), CREAM, [-1.0, 14.1, 0]),
       // Sleek Beetle fenders hugging the smaller wheels
       ...twin(side([[5.6, 3.0], [15.2, 3.0], [15.4, 5.6], [13.0, 7.5], [9.2, 7.6], [6.2, 5.6]], 1.8), d, [0, 0, 6.0]),
       ...twin(side([[-15.2, 3.0], [-5.4, 3.0], [-6.0, 5.7], [-9.2, 7.7], [-13.0, 7.4], [-15.2, 5.4]], 1.8), d, [0, 0, 6.0]),
@@ -246,9 +248,10 @@ const MODELS = {
       // Classic woodgrain side panels + cream trim
       ...twin(box(29.0, 2.8, .35), WOOD, [-1.4, 6.0, 7.25]),
       ...twin(box(29.6, .55, .4), CREAM, [-1.4, 7.6, 7.28]),
-      // Slim chrome roof rails + subtle roof stripe
+      // Slim chrome roof rails + readable cream roof band
       ...twin(box(17.5, .75, .75), TRIM, [-6.4, 14.6, 4.8]),
-      part(box(18.0, .3, 1.6), d, [-6.4, 14.15, 0]),
+      part(box(18.0, .35, 3.2), CREAM, [-6.4, 14.18, 0]),
+      part(box(18.0, .38, 1.2), d, [-6.4, 14.22, 0]),
       ...lights(17.9, -17.9, 6.3, 6.8, 7.2),
       ...underbody(36, 7.2, 11.6, -11.2),
     ],
@@ -274,12 +277,21 @@ const wheel = capped => bake([
 
 let shared = null;
 const cache = {};
+const shadowTex = () => {
+  const c = document.createElement('canvas'); c.width = 64; c.height = 64;
+  const ctx = c.getContext('2d'), g = ctx.createRadialGradient(32, 32, 6, 32, 32, 30);
+  g.addColorStop(0, 'rgba(10,14,12,0.52)'); g.addColorStop(.68, 'rgba(10,14,12,0.28)'); g.addColorStop(1, 'rgba(10,14,12,0)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+};
 const common = () => shared ??= {
   wheel: wheel(true),
   bare: wheel(false),
   cap: bake(CAP),
   puff: new THREE.IcosahedronGeometry(1, 1),
   smoke: toon('#8e8c84', { transparent: true, opacity: .78 }),
+  shadowGeo: new THREE.PlaneGeometry(40, 23).rotateX(-PI / 2),
+  shadowMat: new THREE.MeshBasicMaterial({ map: shadowTex(), transparent: true, depthWrite: false }),
 };
 
 const shapes = (kind, c, d) => cache[kind + c + d] ??= (() => {
@@ -310,12 +322,15 @@ const shapes = (kind, c, d) => cache[kind + c + d] ??= (() => {
   };
 })();
 
-// Built facing +X, wheels on y = 0, centred on the origin, with a thin crisp silhouette edge on the main shell only.
+// Built facing +X, wheels on y = 0, centred on the origin, with a unified crisp silhouette outline and ground contact shadow.
+const SCALE_X = 1.04, SCALE_Y = 1.08, SCALE_Z = 1.2;
 export function makeCar(kind, color, dark) {
   const g = new THREE.Group(), pivot = new THREE.Group(), body = new THREE.Group(), G = shapes(kind, color, dark), K = common();
+  const shadow = new THREE.Mesh(K.shadowGeo, K.shadowMat);
+  shadow.position.y = .28; shadow.renderOrder = -1.5; shadow.userData.shadow = true; g.add(shadow);
   pivot.position.y = MID; body.position.y = REST - MID; g.add(pivot); pivot.add(body);
   const add = (geo, t, x, y, z) => { const m = solid(geo, PAINT, t); m.position.set(x, y - REST, z); body.add(m); return m; };
-  const shell = add(G.body, .42, 0, 0, 0);
+  const shell = add(G.body, .62, 0, 0, 0);
   const front = add(G.bumper, 0, G.fx, 4.1, -G.bw / 2);
   const rear = add(G.bumper, 0, G.rx, 4.1, -G.bw / 2);
   const lid = add(G.lid, 0, ...G.at, 0); lid.rotation.z = G.slope;
@@ -327,8 +342,8 @@ export function makeCar(kind, color, dark) {
     pivot.add(m);
     return m;
   }));
-  pivot.scale.setScalar(1.07);
-  g.userData = { shapes: G, shell, sq: 0, sv: 0, sx: 0, sz: 0, steer: 0, kind, pivot, body, front, rear, lid, wheels, slope: G.slope, bumper: G.bumper, wear: 0, t: Math.random() * 20, rpm: .82 + Math.random() * .36, tum: 0, phase: '', burst: 0, since: 9, next: 1.2 + Math.random() * 3.5, wasPow: 0, puffs: [], drops: [] };
+  pivot.scale.set(SCALE_X, SCALE_Y, SCALE_Z);
+  g.userData = { shapes: G, shell, shadow, sq: 0, sv: 0, sx: 0, sz: 0, steer: 0, kind, pivot, body, front, rear, lid, wheels, slope: G.slope, bumper: G.bumper, wear: 0, t: Math.random() * 20, rpm: .82 + Math.random() * .36, tum: 0, phase: '', burst: 0, since: 9, next: 1.2 + Math.random() * 3.5, wasPow: 0, puffs: [], drops: [] };
   return g;
 }
 
@@ -374,7 +389,8 @@ export function updateCar(g, s, dt) {
   const rx = lr * .7, rz = -lf * .7 - u.tum, sit = s.tum ? 0 : Math.abs(Math.sin(rz)) * 10 + (1 - Math.cos(rz)) * 6 + Math.abs(Math.sin(rx)) * 7;
   pivot.rotation.set(rx, 0, rz); pivot.position.y = MID + sit;
   for (let n = 3, h = Math.min(dt, .05) / 3; n--;) { u.sv += (-560 * u.sq - 13 * u.sv) * h; u.sq += u.sv * h; }
-  pivot.scale.set(1.07 * (1 - u.sq * u.sx), 1.07 * (1 + u.sq * .55), 1.07 * (1 - u.sq * u.sz));
+  pivot.scale.set(SCALE_X * (1 - u.sq * u.sx), SCALE_Y * (1 + u.sq * .55), SCALE_Z * (1 - u.sq * u.sz));
+  if (u.shadow) u.shadow.visible = !s.air && s.phase !== 'lobby';
 
   // Engine idle rumble (varied per car) and stronger rev + wheelspin during launch countdown.
   const pow = s.power || 0, revving = s.phase === 'show' && pow > .04;
@@ -401,7 +417,7 @@ export function updateCar(g, s, dt) {
   u.wasPow = pow;
   drift(u, dt); settle(u, dt);
 
-  const o = s.ghost ? .45 : 1; if ((u.fade ?? 1) !== o) { fade(g, o); g.traverse(m => { if (m.userData.ink) m.visible = o === 1; }); }
+  const o = s.ghost ? .45 : 1; if ((u.fade ?? 1) !== o) { fade(g, o); g.traverse(m => { if (m.userData.ink) m.visible = o === 1; }); if (u.shadow) u.shadow.material = common().shadowMat; }
 }
 
 export function damageCar(g, level) {
@@ -425,14 +441,15 @@ export function dentCar(g, x, z, hit) {
 }
 
 const thumbs = {};
-export const carThumb = (kind, color, dark) => thumbs[kind + color + dark] ??= snapshot(makeCar(kind, color, dark), 160, 110, 42);
+export const carThumb = (kind, color, dark) => thumbs[kind + color + dark] ??= (() => { const g = makeCar(kind, color, dark); if (g.userData.shadow) g.userData.shadow.visible = false; return snapshot(g, 160, 110, 44); })();
 export function makeIdlePreview(kind, color, dark) {
   const root = new THREE.Group(), car = makeCar(kind, color, dark);
+  if (car.userData.shadow) car.userData.shadow.visible = false;
   root.add(car);
   return {
     tick(canvas, dt, calm) {
       updateCar(car, { speed: 0, power: .15, lean: 0, prec: 0, tilt: 0, way: 0, arm: 0, yaw: 0, air: false, big: false, ghost: false, phase: 'lobby', calm }, dt);
-      renderThumb(root, canvas, 160, 110, 42);
+      renderThumb(root, canvas, 160, 110, 44);
     },
   };
 }
