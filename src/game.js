@@ -60,7 +60,17 @@ const carBtnMode = () => set.carBtn ?? (isTouch() ? 'left' : 'off');
 const isPhoneSize = () => Math.min(document.documentElement.clientWidth, document.documentElement.clientHeight) <= 560;
 const portraitLock = () => (isTouch() || isPhoneSize()) && document.documentElement.clientHeight > document.documentElement.clientWidth * 1.05;
 const turned = () => (isTouch() || isPhoneSize()) ? false : (set.turned ?? document.documentElement.clientHeight > document.documentElement.clientWidth * 1.1);
-const lockLandscape = () => { if (isTouch()) screen.orientation?.lock?.('landscape').catch(() => {}); };
+async function lockLandscape() {
+  if (!isTouch()) return;
+  try {
+    const el = document.documentElement;
+    if (!document.fullscreenElement && el.requestFullscreen) {
+      await el.requestFullscreen({ navigationUI: 'hide' }).catch(() => el.requestFullscreen());
+    }
+    await screen.orientation?.lock?.('landscape');
+  } catch {}
+  bars = null;
+}
 const aimedCount = () => { const list = phase === 'plan' ? plans[who] : pre, cars = online() ? myCars : [0, 1, 2, 3]; let n = 0; for (const i of cars) if (list[i] && Math.hypot(...list[i]) > .04) n++; return n; };
 
 const ICON = {
@@ -899,6 +909,11 @@ function cycleCar() {
 }
 
 $('#nextcar').onclick = e => { e.stopPropagation(); cycleCar(); };
+$('#goland').onclick = () => { snd.wake(); snd.ui('click'); lockLandscape(); };
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement) { try { screen.orientation?.unlock?.(); } catch {} }
+  bars = null;
+});
 $('#p0').onclick = () => who === 0 && usePower();
 $('#p1').onclick = () => who === 1 && usePower();
 $('#go').onclick = () => { snd.wake(); if (phase === 'plan') drop(); lock(); };

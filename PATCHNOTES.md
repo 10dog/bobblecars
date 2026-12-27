@@ -12,6 +12,7 @@
 - Renamed all seven clubs to place-style names with 3-letter codes and rebuilt pixel-art club shields and league crest at crisp integer scales.
 - Upgraded goal replays with letterbox overlay, smooth ball-tracking zoom, strike and goal-line slow-mo, and recorded match audio playback.
 - Replaced distorted UI/match tones with clean audio channels and compact sound effects (referee whistle, goal horn, hollow goalpost ping, metal crunches, and reactive crowd swells/gasps on big hits, post hits, near-misses, and goal-line saves), plus saved mute and volume control.
+- Added one-tap fullscreen landscape lock on Android ("Go sideways" on the upright screen and automatic on Play/Kick off), unlocking orientation automatically when exiting fullscreen.
 - Reason: Cleared legacy HUD clutter that shrank the pitch, made cars much easier to read, fixed restrictive power-up placement and crate overwriting, and gave matches proper football feedback.
 
 ## 2026-12-26 — Stadium lighting, two new clubs, hidden enemy power-ups, and mobile polish
