@@ -3,12 +3,12 @@
 import { THREE, PAINT, toon, bake, solid, box, drum, fade, snapshot, renderThumb, refine } from './toon.js';
 
 export const CLUBS = {
-  van: { name: 'White Van', club: 'Van United', code: 'VAN', c: '#d9be8c', d: '#6e5735', away: { c: '#f0ece1', d: '#5a6069' } },
+  van: { name: 'White Van', club: 'Van United', code: 'VAN', c: '#f2b838', d: '#7a4a16', away: { c: '#f0ece1', d: '#5a6069' } },
   bus: { name: 'Double Decker', club: 'Double Deckers', code: 'BUS', c: '#d9342b', d: '#6b1614', away: { c: '#2e7d4f', d: '#154028' } },
   cab: { name: 'Black Cab', club: 'Black Cabs', code: 'CAB', c: '#30353d', d: '#14171c', away: { c: '#8f2d45', d: '#3d121d' } },
   fourby: { name: '4x4', club: '4x4x2s', code: '442', c: '#4f86d9', d: '#1e3660', away: { c: '#d9b878', d: '#5c4520' } },
   mini: { name: 'Mini', club: 'The Minis', code: 'MIN', c: '#38b6d9', d: '#195470', away: { c: '#f0c430', d: '#755710' } },
-  robin: { name: 'Three-Wheeler', club: 'The Robins', code: 'ROB', c: '#f2c938', d: '#7a5314', away: { c: '#e05834', d: '#662010' } },
+  tractor: { name: 'Tractor', club: 'Tractor Boys', code: 'TRA', c: '#388c42', d: '#e8c238', away: { c: '#c9382b', d: '#e8dfc5' } },
   rally: { name: '90s Rally', club: 'The Boy Racers', code: 'BOY', c: '#2d62d9', d: '#e3b530', away: { c: '#dde3ea', d: '#c92a2a' } },
   muscle: { name: 'Muscle Car', club: 'Muscle Soccer Club', code: 'MSC', c: '#e6562e', d: '#691f10', away: { c: '#2b4c8c', d: '#142342' } },
   camper: { name: 'Camper', club: 'The Campers', code: 'CMP', c: '#3db89e', d: '#18574c', away: { c: '#e68a35', d: '#6e3810' } },
@@ -253,29 +253,6 @@ const MODELS = {
     ],
   }),
 
-  // Iconic three-wheeler (Reliant Robin): single centered front wheel, tapered wedge nose, sloping rear hatch.
-  robin: (c, d) => ({
-    axF: 10.6, axR: -9.8, halfW: 6.8, fx: 16.0, rx: -15.6, trike: true,
-    lid: [[5.2, 8.8], [15.4, 6.4], 7.4],
-    bumper: CHROME,
-    parts: [
-      // Tapered lower body: full width in back, pinched narrow wedge nose in front
-      part(side([[-15.2, 3.2], [5.4, 3.2], [5.4, 8.9], [-15.4, 8.9]], 13.6, .04, 3.2, 8.9), c, [0, 0, 0]),
-      // Narrowed tapered nose over the single front wheel
-      part(side([[4.6, 3.4], [15.6, 3.6], [16.0, 6.5], [5.0, 8.9]], 9.6, .16, 3.4, 8.9), c, [0, 0, 0]),
-      // Sloping fiberglass wedge greenhouse
-      ...cabin(c, [-14.8, -10.8, 1.2, 5.6], 8.8, 14.3, 12.6, .16, [[-10.2, -8.4, -3.4, -3.4], [-2.2, -2.2, .4, 4.2]]),
-      // Side trim & cheeky roof racing stripe
-      part(box(20.6, .8, 13.9), d, [-5.0, 5.4, 0]),
-      part(box(11.4, .35, 2.2), d, [-4.8, 14.38, 0]),
-      // Narrow-set headlights + grille on the pointed nose
-      ...twin(box(1.0, 1.8, 2.2), LAMP, [15.6, 5.9, 2.6]),
-      part(box(.9, 1.6, 3.2), TRIM, [15.8, 5.6, 0]),
-      ...twin(box(.9, 2.0, 2.2), RED, [-15.3, 6.8, 4.6]),
-      ...underbody(30.4, 6.8, 10.6, -9.8, true),
-    ],
-  }),
-
   // 90s Rally Saloon (Boy Racers): bonnet scoop, wide arches, tall rear rally wing, fog lamps, gold wheels on home kit.
   rally: (c, d) => ({
     axF: 10.8, axR: -10.6, halfW: 7.3, fx: 17.2, rx: -17.0,
@@ -301,6 +278,44 @@ const MODELS = {
       ...lights(16.9, -16.8, 6.4, 6.9, 7.3),
       ...twin(drum(1.15, 1.0, 10), TAXI, [17.0, 4.6, 3.8], [0, 0, PI / 2]),
       ...underbody(34, 7.3, 10.8, -10.6),
+    ],
+  }),
+
+  // Classic Farm Tractor: huge rear wheels, small exposed front wheels, narrow tall bonnet, upright exhaust stack, tall rear glass cab.
+  tractor: (c, d) => ({
+    axF: 11.4, axR: -8.6, halfW: 7.4, fx: 16.8, rx: -15.6,
+    wheelR: 1.62, wheelF: .95,
+    lid: [[1.8, 12.2], [15.4, 11.4], 6.4],
+    bumper: TRIM,
+    rimColor: d,
+    parts: [
+      // Narrow tall engine bonnet + dark chassis block
+      part(box(14.8, 6.2, 6.8), c, [8.2, 9.2, 0]),
+      part(box(16.0, 3.2, 5.2), DARK, [6.0, 5.0, 0]),
+      // Exposed front axle beam
+      part(box(2.2, 1.6, 13.4), TRIM, [11.4, 3.2, 0]),
+      // Accent bonnet side stripe + front radiator grille
+      ...twin(box(13.6, 1.2, .35), d, [8.2, 9.8, 3.45]),
+      part(box(.9, 4.8, 5.6), TRIM, [15.5, 9.0, 0]),
+      part(box(.95, 1.1, 4.8), d, [15.55, 10.6, 0]),
+      // Twin side-mounted round tractor headlights
+      ...twin(drum(1.25, 1.6, 10), DARK, [13.2, 8.6, 4.4], [0, 0, PI / 2]),
+      ...twin(drum(1.0, .45, 10), LAMP, [14.0, 8.6, 4.4], [0, 0, PI / 2]),
+      // Tall vertical exhaust stack on right side of bonnet
+      part(drum(.75, 8.4, 8), TRIM, [9.2, 14.8, 3.8]),
+      part(drum(.95, 2.2, 8), STEEL, [9.2, 14.2, 3.8]),
+      part(box(.9, 1.2, 1.4), TRIM, [8.8, 19.0, 3.8], [0, 0, .4]),
+      // Tall boxy glassed rear cab + overhanging roof
+      part(side([[-13.2, 6.4], [.8, 6.4], [.8, 12.6], [-13.2, 12.6]], 10.8, .04, 6.4, 12.6), c, [0, 0, 0]),
+      ...cabin(c, [-12.8, -12.4, -.4, .8], 12.4, 20.6, 10.6, .06, [[-11.2, -11.0, -1.6, -.6]]),
+      part(box(14.8, 1.2, 12.0), WHITE, [-6.2, 21.1, 0]),
+      // Big curved rear mudguards over the massive rear tyres
+      ...twin(box(10.4, 1.1, 3.4), c, [-8.6, 11.4, 6.4]),
+      ...twin(box(2.0, 4.2, 3.4), c, [-13.8, 9.6, 6.4], [0, 0, .28]),
+      ...twin(box(2.0, 3.4, 3.4), c, [-3.4, 9.9, 6.4], [0, 0, -.25]),
+      // Rear hitch + taillights
+      part(box(2.2, 2.6, 4.6), TRIM, [-14.2, 5.2, 0]),
+      ...twin(box(.9, 2.0, 1.8), RED, [-13.3, 11.2, 5.6]),
     ],
   }),
 
@@ -440,6 +455,8 @@ const shapes = (kind, c, d) => cache[kind + c + d] ??= (() => {
     fx: spec.fx,
     rx: spec.rx,
     trike: !!spec.trike,
+    wheelR: spec.wheelR || 1,
+    wheelF: spec.wheelF || 1,
     rimColor: spec.rimColor || null,
   };
 })();
@@ -460,10 +477,12 @@ export function makeCar(kind, color, dark) {
   const positions = G.trike
     ? [[G.axR, -wz], [G.axR, wz], [G.axF, 0]]
     : [[G.axR, -wz], [G.axR, wz], [G.axF, -wz], [G.axF, wz]];
-  const wheels = positions.map(([x, z]) => {
+  const wheels = positions.map(([x, z], i) => {
+    const sc = i < 2 ? G.wheelR : G.wheelF;
     const m = solid(wGeo, PAINT, 0);
     m.rotation.order = 'YXZ';
-    m.position.set(x, WHEEL - MID, z);
+    m.scale.setScalar(sc);
+    m.position.set(x, WHEEL * sc - MID, z);
     pivot.add(m);
     return m;
   });

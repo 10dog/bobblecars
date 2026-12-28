@@ -163,16 +163,19 @@ const PATTERNS = {
     if (dx <= 1.1 || dy <= 1.1) return 'W';
     return 'C';
   },
-  // The Robins: bold triangle / 3-point chevron representing three wheels
-  robin(x, y, w, h) {
-    const cx = w / 2 - .5, dx = Math.abs(x - cx);
+  // Tractor Boys: chunky tractor tyre treads + gold hub emblem
+  tractor(x, y, w, h) {
+    const cx = w / 2 - .5, cy = h * .48, r = Math.hypot(x - cx, y - cy);
     if (w > 20) {
-      if (Math.hypot(x - cx, y - 9.5) <= 2.3) return 'K';
-      if (Math.hypot(x - (cx - 5.5), y - 21) <= 2.3 || Math.hypot(x - (cx + 5.5), y - 21) <= 2.3) return 'K';
-      if (y >= 11 && y <= 21 && dx <= (y - 9) * .55) return 'D';
+      if (r >= 5.2 && r <= 7.8) return 'K';
+      if (r < 5.2 && r >= 2.2) return 'D';
+      if (r < 2.2) return 'K';
+      if (Math.abs(y - cy) <= 1.2 && r <= 9.2) return 'K';
+      if (Math.abs(x - cx) <= 1.2 && r <= 9.2) return 'K';
       return 'C';
     }
-    if (y >= 5 && y <= 11 && dx <= (y - 4) * .55) return 'D';
+    if (r >= 2.2 && r <= 4.0) return 'K';
+    if (r < 2.2) return 'D';
     return 'C';
   },
   // The Boy Racers: diagonal rally flash + gold stars

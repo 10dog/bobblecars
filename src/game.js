@@ -667,7 +667,7 @@ async function exportGoalGif(clip, btn) {
     const blob = new Blob([bytes], { type: 'image/gif' });
     const fname = `proper-car-football-goal-${clip.score?.join('-') || 'clip'}.gif`;
     const file = new File([blob], fname, { type: 'image/gif' });
-    if (navigator.canShare?.({ files: [file] })) {
+    if (isTouch() && navigator.canShare?.({ files: [file] })) {
       await navigator.share({ files: [file], title: 'Proper Car Football Goal' }).catch(() => {});
     } else {
       const url = URL.createObjectURL(blob);
@@ -805,7 +805,14 @@ function onNet(msg) {
   if (msg.type === 'err') { netNotice = msg.text; if (phase === 'menu') { if (online()) lobby(); else onlineMenu(); } else shout(msg.text, undefined, true); return; }
   if (msg.type === 'disconnected') { netNotice = 'Disconnected from room'; m = null; snd.setAmbient(false); stage.setZoom(1); $('#letterbox').hidden = true; title(); return; }
   if (msg.type === 'opp_left') { netNotice = 'Opponent left the room'; phase = 'menu'; then = null; snd.setAmbient(false); stage.setZoom(1); $('#letterbox').hidden = true; lobby(); return; }
-  if (msg.type === 'room') { netNotice = ''; if (phase === 'menu' || phase === 'end') lobby(); return; }
+  if (msg.type === 'room') {
+    netNotice = '';
+    if (msg.phase === 'lobby' && phase !== 'menu') {
+      paused = false; then = null; snd.setAmbient(false); stage.setZoom(1); $('#letterbox').hidden = true;
+      lobby();
+    } else if (phase === 'menu' || phase === 'end') lobby();
+    return;
+  }
   if (msg.type === 'match_start') { startOnline(msg); return; }
   if (msg.type === 'opp_form') { oppFormReady = true; hud(); return; }
   if (msg.type === 'kickoff') { forms = msg.forms; kickoffPlay(); return; }
@@ -966,19 +973,26 @@ function pauseMenu() {
   if (!m || phase === 'menu') return;
   paused = true; modalBack = resumeMatch;
   const restartBtn = !online() ? `<button id="prestart">Restart match</button>` : '';
+  const leaveRoomBtn = online() ? `<button class="danger" id="pleaveroom">Leave room</button>` : '';
   menu(`<h2>Match Paused</h2>
     <div class="stack">
       <button class="main" id="presume">Resume</button>
       <button id="psettings">Settings</button>
       <button id="prules">How to Play</button>
       ${restartBtn}
-      <button class="danger" id="pleave">${online() ? 'Leave room' : 'Leave match'}</button>
+      <button id="pleave">Back to lobby</button>
+      ${leaveRoomBtn}
     </div>`, 'pause');
   $('#presume').onclick = () => { snd.ui('click'); resumeMatch(); };
   $('#psettings').onclick = () => { snd.ui('click'); settingsModal(pauseMenu); };
   $('#prules').onclick = () => { snd.ui('click'); rulesModal(pauseMenu); };
   if ($('#prestart')) $('#prestart').onclick = () => { snd.ui('click'); paused = false; start(); };
-  $('#pleave').onclick = () => { snd.ui('click'); paused = false; if (online()) net.leave(); title(); };
+  $('#pleave').onclick = () => {
+    snd.ui('click'); paused = false; then = null; snd.setAmbient(false); stage.setZoom(1); $('#letterbox').hidden = true;
+    if (online()) net.send({ type: 'lobby' });
+    else lobby();
+  };
+  if ($('#pleaveroom')) $('#pleaveroom').onclick = () => { snd.ui('click'); paused = false; net.leave(); title(); };
 }
 
 function resumeMatch() {
