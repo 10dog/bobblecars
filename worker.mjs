@@ -31,7 +31,7 @@ export class Rooms extends DurableObject {
 
 export default {
   fetch(req, env) {
-    if (new URL(req.url).pathname !== '/games/proper-car-footy/ws') return env.ASSETS.fetch(req);
+    if (new URL(req.url).pathname !== '/proper-car-footy/ws') return env.ASSETS.fetch(req);
     if (req.headers.get('Upgrade') !== 'websocket') return new Response('Not found', { status: 404 });
     // Named after the published version, so an update never lands on a server still running old code.
     return env.ROOMS.get(env.ROOMS.idFromName(env.VERSION.id)).fetch(req);
