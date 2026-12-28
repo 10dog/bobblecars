@@ -34,7 +34,8 @@ button[aria-pressed=true] small{color:var(--soft)}
 body:not(.tuning) #fps{display:none}
 
 /* Slim top scoreboard */
-#board{position:absolute;top:6px;left:50%;transform:translateX(-50%);display:flex;align-items:stretch;height:48px;background:var(--green);border:3px solid var(--brass);box-shadow:0 0 0 3px var(--ink),4px 5px 0 var(--ink)}
+#board{position:absolute;top:6px;left:50%;transform:translateX(-50%);display:flex;align-items:stretch;height:48px;background:var(--green);border:3px solid var(--brass);box-shadow:0 0 0 3px var(--ink),4px 5px 0 var(--ink);transition:opacity .15s ease}
+#board.ghosted,#actions.ghosted,#opp-pow.ghosted,#nextcar.ghosted{opacity:.2!important;pointer-events:none!important}
 .team{display:flex;align-items:center;gap:7px;padding:0 8px;border-bottom:5px solid var(--c)}
 .team .bwrap{width:32px;height:36px;display:grid;place-items:center;flex:none}
 .team .badge.mini{width:32px;height:36px}
@@ -53,40 +54,39 @@ body:not(.tuning) #fps{display:none}
 #corner svg{width:18px;height:18px;flex:none}
 @container (width < 1180px){#corner span{display:none}#corner button{width:42px;padding:0}}
 
-/* Phase-based match dock: power-up only when held, Ready floated bottom-right over lower stands */
+/* Phase-based match dock: Ready + compact held power-up grouped bottom-right over lower stands */
 #dock{position:absolute;inset:0;pointer-events:none}
 #dock>*{pointer-events:auto}
-#start{position:absolute;right:12px;bottom:10px;display:flex;height:52px;box-shadow:4px 4px 0 var(--ink)}
+#actions{position:absolute;right:12px;bottom:10px;display:flex;align-items:stretch;gap:8px;pointer-events:none;transition:opacity .15s ease}
+#actions>*{pointer-events:auto}
+#start{display:flex;height:52px;box-shadow:4px 4px 0 var(--ink)}
 #clock{width:54px;display:grid;place-items:center;font:400 36px/1 var(--disp);background:var(--ink);color:var(--cream);border:3px solid var(--brass);border-right:0}
 #clock.low{background:var(--red)}
 #go{min-width:138px;height:100%;font-size:30px;padding:4px 16px;border-color:var(--ink);box-shadow:none}
 #go.all:not(:disabled){background:var(--glow);box-shadow:inset 0 0 0 3px var(--green)}
 #go:disabled{background:#8d8463;color:#2b2a22;opacity:1}
 #go:active:not(:disabled){transform:none;background:var(--cream)}
-#nextcar{position:absolute;bottom:10px;display:flex;align-items:center;justify-content:center;gap:7px;height:46px;padding:0 14px;background:var(--green);color:var(--cream);font:600 14px/1 var(--ui);box-shadow:3px 3px 0 var(--ink)}
+#nextcar{position:absolute;bottom:10px;display:flex;align-items:center;justify-content:center;gap:7px;height:46px;padding:0 14px;background:var(--green);color:var(--cream);font:600 14px/1 var(--ui);box-shadow:3px 3px 0 var(--ink);transition:opacity .15s ease}
 #nextcar:hover{background:var(--felt)}
 #nextcar svg{width:16px;height:16px;flex:none;color:var(--glow)}
 #ui.cb-left #nextcar{left:12px}
-#ui.cb-right #nextcar{right:216px}
+#ui.cb-right #nextcar{right:12px;bottom:70px}
 
-/* Power-up pill: completely hidden when empty, bright & clear when held */
-.power{position:absolute;display:grid;grid-template-columns:34px minmax(0,1fr);gap:8px;align-items:center;text-align:left;overflow:hidden;border-left:8px solid var(--c)}
-.power:not(.has){display:none}
-.power.mine{top:8px;left:10px;width:min(270px,31cqw);min-height:52px;padding:5px 10px 5px 8px;background:var(--glow);color:var(--ink);animation:ready 1.4s steps(2) infinite}
+/* Compact held power-up button beside Ready, completely hidden when empty */
+.power{display:grid;grid-template-columns:30px minmax(0,1fr);gap:8px;align-items:center;text-align:left;overflow:hidden;border-left:7px solid var(--c);transition:opacity .15s ease}
+.power.mine{position:relative;height:52px;min-height:52px;max-width:210px;padding:4px 10px 4px 7px;background:var(--glow);color:var(--ink);box-shadow:4px 4px 0 var(--ink);animation:ready 1.4s steps(2) infinite}
 .power.mine:hover:not(:disabled){background:#fffaf0}
 .power.mine[aria-pressed=true]{background:var(--green);color:var(--cream);animation:none}
 .power.mine[aria-pressed=true] small{color:var(--soft)}
-.power.alt{top:56px;right:10px;width:auto;height:34px;min-height:34px;grid-template-columns:20px auto;gap:6px;padding:2px 10px 2px 6px;border-left-width:6px;pointer-events:none;background:rgba(20,24,28,.9);color:var(--cream);box-shadow:2px 2px 0 var(--ink)}
-.power.alt svg{width:20px;height:20px;padding:2px;background:var(--green);color:var(--glow)}
-.power.alt b{font:600 13px/1 var(--ui)}
+.power.alt{position:absolute;top:56px;right:10px;width:auto;height:32px;min-height:32px;grid-template-columns:20px auto;gap:6px;padding:2px 9px 2px 6px;border:2px solid var(--ink);border-left:6px solid var(--c);pointer-events:none;background:rgba(20,24,28,.9);color:var(--cream);box-shadow:2px 2px 0 var(--ink)}
+.power.alt svg{width:18px;height:18px;padding:2px;background:var(--green);color:var(--glow)}
+.power.alt b{font:600 12px/1 var(--ui)}
 .power.alt small{display:none}
-.power svg{width:34px;height:34px;padding:4px;background:var(--green);color:var(--glow)}
-.power b{display:block;font:400 22px/1 var(--disp);letter-spacing:.3px}
-.power small{font:500 12px/1.15 var(--ui);color:#3a3324;margin-top:2px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
-.power em{position:absolute;right:6px;top:5px;font:700 11px/1 var(--ui);text-transform:uppercase;letter-spacing:.4px;background:var(--red);color:#fff;padding:3px 6px}
-.power em i{font-style:normal}
-@keyframes ready{50%{box-shadow:inset 0 0 0 3px var(--red),3px 3px 0 var(--ink)}}
-@media(pointer:coarse){.power em i{display:none}}
+.power svg{width:30px;height:30px;padding:4px;background:var(--green);color:var(--glow)}
+.power b{display:block;font:400 21px/1 var(--disp);letter-spacing:.3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.power small{display:block;font:600 11px/1.1 var(--ui);color:#3a3324;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.power em{display:none}
+@keyframes ready{50%{box-shadow:inset 0 0 0 3px var(--red),4px 4px 0 var(--ink)}}
 
 /* Non-blocking contextual phase/action hint under scoreboard */
 #hint{position:absolute;top:60px;left:50%;transform:translateX(-50%);z-index:1;max-width:min(540px,90%);padding:5px 14px;background:rgba(20,24,28,.9);color:var(--cream);border:2px solid var(--brass);font:600 13px/1.2 var(--ui);text-align:center;pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -104,9 +104,12 @@ body:not(.tuning) #fps{display:none}
 #shout{position:absolute;inset:0;display:grid;pointer-events:none;place-items:start center;padding-top:64px;z-index:2}
 #shout.small span{font:400 26px/1 var(--disp);letter-spacing:.5px;background:var(--ink);color:var(--cream);border:2px solid var(--brass);border-left:10px solid var(--c);padding:6px 16px;box-shadow:4px 4px 0 rgba(0,0,0,.45);animation:note 1.6s steps(8) both}
 #shout.replay{place-items:end center;padding:0 0 14px}
-#shout.replay .rbar{display:flex;align-items:center;gap:12px;background:rgba(20,24,28,.94);color:var(--cream);border:2px solid var(--brass);border-left:8px solid var(--c);padding:6px 16px;box-shadow:4px 4px 0 var(--ink)}
+#shout.replay .rbar{display:flex;align-items:center;gap:12px;background:rgba(20,24,28,.94);color:var(--cream);border:2px solid var(--brass);border-left:8px solid var(--c);padding:6px 14px;box-shadow:4px 4px 0 var(--ink)}
 #shout.replay .rtag{font:400 24px/1 var(--disp);color:var(--glow);letter-spacing:2px;text-transform:uppercase}
 #shout.replay .rsub{font:600 13px/1 var(--ui);color:var(--soft)}
+#shout.replay .rbtn{pointer-events:auto;min-height:30px;height:30px;padding:2px 10px;font:600 12px/1 var(--ui);background:var(--brass);color:var(--ink);border:2px solid var(--ink);box-shadow:2px 2px 0 var(--ink)}
+#shout.replay .rbtn:hover:not(:disabled){background:var(--glow)}
+#shout.replay .rbtn:disabled{opacity:.7}
 @keyframes note{0%{transform:translateY(-12px);opacity:0}12%{transform:none;opacity:1}86%{opacity:1}100%{opacity:0}}
 #shout.goal{place-items:center;padding:0}
 .goal>div{min-width:min(420px,92cqw);padding:14px 26px 18px;text-align:center;background:var(--cream);color:var(--ink);border:4px solid var(--ink);border-top:14px solid var(--c);box-shadow:0 0 0 4px var(--brass),0 0 0 8px var(--ink),12px 14px 0 var(--ink);animation:board 2.15s both}
@@ -153,10 +156,14 @@ legend{padding:0;margin-bottom:6px;font:700 12px/1 var(--ui);letter-spacing:.8px
 /* Settings & Rules modals */
 #menu.settings>div{width:min(560px,100%)}
 #menu.rules>div{width:min(640px,100%)}
-.volrow{display:grid;grid-template-columns:auto 1fr 44px;gap:12px;align-items:center;padding:8px 12px;background:var(--shade);border:3px solid var(--ink)}
+.volrow{display:grid;grid-template-columns:84px 1fr 44px;gap:10px;align-items:center;padding:7px 12px;background:var(--shade);border:3px solid var(--ink)}
+.volrow+.volrow{border-top:0}
 .volrow input[type=range]{width:100%;accent-color:var(--green);cursor:pointer}
-.volrow output{font:700 14px/1 var(--ui);text-align:right;color:var(--green)}
-.volrow button{min-height:36px;padding:4px 12px;font-size:13px}
+.volrow output{font:700 13px/1 var(--ui);text-align:right;color:var(--green)}
+.volrow button{min-height:32px;padding:3px 8px;font-size:13px}
+.hlbar{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;justify-content:center}
+.hlbar button{min-height:38px;font-size:13px;padding:4px 12px;background:var(--shade)}
+.hlbar button:hover:not(:disabled){background:#fffaf0}
 .notice{background:var(--red);color:#fff;padding:8px 12px;border:3px solid var(--ink);margin:0 0 12px!important;font-weight:600}
 .lead{color:var(--faded)!important;margin:4px 0 14px!important}
 
@@ -273,18 +280,18 @@ dd{margin:2px 0 0;color:var(--faded);font-size:13px;line-height:1.25}
   #shout.replay .rbar{padding:4px 12px;gap:8px}
   #shout.replay .rtag{font-size:18px}
   #shout.replay .rsub{font-size:11px}
-  #start{right:max(6px,var(--sar));bottom:max(5px,var(--sab));height:42px;box-shadow:3px 3px 0 var(--ink)}
+  #actions{right:max(6px,var(--sar));bottom:max(5px,var(--sab));gap:6px}
+  #start{height:42px;box-shadow:3px 3px 0 var(--ink)}
   #clock{width:40px;font-size:26px;border-width:2px;border-right:0}
   #go{min-width:104px;font-size:24px;padding:2px 10px;border-width:2px}
   #nextcar{bottom:max(5px,var(--sab));height:42px;min-height:42px;padding:0 10px;font-size:13px;border-width:2px;box-shadow:2px 2px 0 var(--ink)}
   #nextcar svg{width:14px;height:14px}
   &.cb-left #nextcar{left:max(6px,var(--sal));right:auto}
-  &.cb-right #nextcar{left:auto;right:calc(max(6px,var(--sar)) + 154px)}
-  .power.mine{top:calc(max(3px,var(--sat)) + 38px);left:max(6px,var(--sal));width:auto;max-width:210px;min-height:36px;height:36px;grid-template-columns:24px minmax(0,1fr);gap:6px;padding:2px 8px 2px 4px;border-width:2px;border-left-width:6px;box-shadow:2px 2px 0 var(--ink)}
+  &.cb-right #nextcar{left:auto;right:max(6px,var(--sar));bottom:calc(max(5px,var(--sab)) + 48px)}
+  .power.mine{height:42px;min-height:42px;max-width:168px;grid-template-columns:24px minmax(0,1fr);gap:6px;padding:2px 8px 2px 5px;border-width:2px;border-left-width:6px;box-shadow:3px 3px 0 var(--ink)}
   .power.mine svg{width:24px;height:24px;padding:3px}
-  .power.mine b{font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:36px}
-  .power.mine small{display:none}
-  .power.mine em{font-size:10px;padding:2px 5px;top:4px;right:4px}
+  .power.mine b{font-size:17px}
+  .power.mine small{font-size:10px;margin-top:1px}
   .power.alt{top:calc(max(3px,var(--sat)) + 38px);right:max(6px,var(--sar));height:26px;min-height:26px;padding:1px 7px 1px 4px;border-width:2px;border-left-width:5px}
   .power.alt svg{width:18px;height:18px;padding:2px}
   .power.alt b{font-size:11px}

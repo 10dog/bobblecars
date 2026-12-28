@@ -1,4 +1,4 @@
-// Small maths helpers and hybrid WebAudio engine (clean UI/synth + compact stadium WAV samples).
+// Small maths helpers and hybrid WebAudio engine (clean UI/SFX/Crowd channels + physical WAV clips).
 export const TAU = Math.PI * 2;
 export const rnd = (a = 1, b) => b === undefined ? Math.random() * a : a + Math.random() * (b - a);
 export const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
@@ -6,17 +6,15 @@ export const hash = n => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; r
 export const vn = (x, y) => { const i = Math.floor(x), j = Math.floor(y), s = v => v * v * (3 - 2 * v), fx = s(x - i), fy = s(y - j), q = (a, b) => hash(a * 57.3 + b * 131.7); return (q(i, j) * (1 - fx) + q(i + 1, j) * fx) * (1 - fy) + (q(i, j + 1) * (1 - fx) + q(i + 1, j + 1) * fx) * fy; };
 export const BAY = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 
-const CLIPS = ['whistle', 'post', 'crunch', 'horn', 'roar', 'gasp', 'ambient'];
+const CLIPS = ['whistle', 'post', 'crunch', 'horn'];
 
 export class Noise {
   constructor() {
     this.on = true;
     this._vol = .75;
+    this.ch = { sfx: 1, crowd: 1, ui: 1 };
     this.clips = {};
     this.loading = false;
-    this.ambSrc = null;
-    this.ambGain = null;
-    this.ambTarget = 0;
   }
 
   get volume() { return this._vol; }
@@ -30,6 +28,16 @@ export class Noise {
     if (this.out) this.out.gain.value = this.on ? this._vol * .72 : 0;
   }
 
+  setChannels(ch) {
+    if (!ch) return;
+    for (const k of ['sfx', 'crowd', 'ui']) {
+      if (typeof ch[k] === 'number' && Number.isFinite(ch[k])) this.ch[k] = Math.max(0, Math.min(1, ch[k]));
+    }
+    if (this.bus) {
+      for (const k of ['sfx', 'crowd', 'ui']) this.bus[k].gain.value = this.ch[k];
+    }
+  }
+
   wake() {
     if (!this.ctx) {
       const C = this.ctx = new AudioContext(), comp = C.createDynamicsCompressor();
@@ -37,6 +45,13 @@ export class Noise {
       this.out = C.createGain();
       this.out.gain.value = this.on ? this._vol * .72 : 0;
       this.out.connect(comp).connect(C.destination);
+      this.bus = {};
+      for (const k of ['sfx', 'crowd', 'ui']) {
+        const g = C.createGain();
+        g.gain.value = this.ch[k];
+        g.connect(this.out);
+        this.bus[k] = g;
+      }
       const b = this.buf = C.createBuffer(1, C.sampleRate * 2, C.sampleRate), d = b.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
       this.loadClips();
@@ -51,61 +66,40 @@ export class Noise {
       fetch(new URL(`./sfx/${name}.wav`, import.meta.url))
         .then(r => r.ok ? r.arrayBuffer() : null)
         .then(buf => buf ? this.ctx.decodeAudioData(buf) : null)
-        .then(decoded => {
-          if (!decoded) return;
-          this.clips[name] = decoded;
-          if (name === 'ambient' && this.ambTarget > 0) this.startAmbient();
-        })
+        .then(decoded => { if (decoded) this.clips[name] = decoded; })
         .catch(() => {});
     }
   }
 
-  startAmbient() {
-    if (!this.ctx || !this.clips.ambient || this.ambSrc) return;
-    const C = this.ctx, src = C.createBufferSource(), g = C.createGain();
-    src.buffer = this.clips.ambient; src.loop = true;
-    g.gain.setValueAtTime(.0001, C.currentTime);
-    g.gain.linearRampToValueAtTime(this.ambTarget, C.currentTime + .8);
-    src.connect(g).connect(this.out);
-    src.start();
-    this.ambSrc = src; this.ambGain = g;
-  }
-
-  setAmbient(active) {
-    this.ambTarget = active ? .07 : 0;
-    if (!this.ctx) return;
-    if (active && !this.ambSrc && this.clips.ambient) { this.startAmbient(); return; }
-    if (this.ambGain) {
-      const t = this.ctx.currentTime;
-      this.ambGain.gain.cancelScheduledValues(t);
-      this.ambGain.gain.setTargetAtTime(this.ambTarget, t, .25);
-    }
-  }
+  // Constant ambient noise removed — kept as a no-op for callers.
+  setAmbient() {}
 
   get live() { return this.ctx && this.on && this._vol > .001; }
+  liveBus(bus = 'sfx') { return this.live && (this.ch[bus] ?? 1) > .001; }
+  dest(bus = 'sfx') { return this.bus?.[bus] || this.out; }
 
-  env(v, dur, at = .003) {
+  env(v, dur, at = .003, bus = 'sfx') {
     const g = this.ctx.createGain(), t = this.ctx.currentTime;
     g.gain.setValueAtTime(.0001, t);
     g.gain.exponentialRampToValueAtTime(Math.max(.0002, v), t + at);
     g.gain.exponentialRampToValueAtTime(.0001, t + dur);
-    g.connect(this.out);
+    g.connect(this.dest(bus));
     return g;
   }
 
-  clip(name, vol = .7, rate = 1, delay = 0) {
-    if (!this.live || !this.clips[name]) return false;
+  clip(name, vol = .7, rate = 1, delay = 0, bus = 'sfx') {
+    if (!this.liveBus(bus) || !this.clips[name]) return false;
     const C = this.ctx, s = C.createBufferSource(), g = C.createGain();
     s.buffer = this.clips[name];
     s.playbackRate.value = rate;
     g.gain.value = vol;
-    s.connect(g).connect(this.out);
+    s.connect(g).connect(this.dest(bus));
     s.start(C.currentTime + delay);
     return true;
   }
 
-  tone(f, to, v, dur, type = 'sine', delay = 0) {
-    if (!this.live) return;
+  tone(f, to, v, dur, type = 'sine', delay = 0, bus = 'sfx') {
+    if (!this.liveBus(bus)) return;
     const C = this.ctx, o = C.createOscillator(), t = C.currentTime + delay;
     const g = C.createGain();
     g.gain.setValueAtTime(.0001, t);
@@ -114,123 +108,123 @@ export class Noise {
     o.type = type;
     o.frequency.setValueAtTime(f, t);
     o.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + dur);
-    o.connect(g).connect(this.out);
+    o.connect(g).connect(this.dest(bus));
     o.start(t); o.stop(t + dur + .01);
   }
 
-  hiss(f, q, v, dur, type = 'bandpass', at = .003) {
-    if (!this.live) return;
+  hiss(f, q, v, dur, type = 'bandpass', at = .003, bus = 'sfx') {
+    if (!this.liveBus(bus)) return;
     const s = this.ctx.createBufferSource(), b = this.ctx.createBiquadFilter();
     s.buffer = this.buf; s.loop = true; b.type = type; b.frequency.value = f; b.Q.value = q;
-    s.connect(b).connect(this.env(v, dur, at));
+    s.connect(b).connect(this.env(v, dur, at, bus));
     s.start(0, Math.random()); s.stop(this.ctx.currentTime + dur);
   }
 
-  // Clean UI feedback channel (never distorted)
+  // Clean UI feedback channel
   ui(kind) {
-    if (!this.live) return;
-    if (kind === 'click') { this.tone(540, 620, .09, .045, 'triangle'); }
-    else if (kind === 'select') { this.tone(440, 580, .1, .055, 'triangle'); }
-    else if (kind === 'lock') { this.tone(440, 440, .12, .06, 'triangle'); this.tone(660, 660, .14, .09, 'triangle', .05); }
-    else if (kind === 'cancel') { this.tone(360, 220, .12, .09, 'triangle'); }
-    else if (kind === 'tick') { this.tone(860, 820, .11, .045, 'sine'); }
-    else if (kind === 'box') { [523, 659, 784].forEach((f, i) => this.tone(f, f, .14, .11, 'triangle', i * .06)); }
-    else if (kind === 'drop') { this.tone(680, 260, .1, .22, 'sine'); }
-    else if (kind === 'power') { this.tone(420, 840, .14, .14, 'triangle'); }
+    if (!this.liveBus('ui')) return;
+    if (kind === 'click') { this.tone(540, 620, .09, .045, 'triangle', 0, 'ui'); }
+    else if (kind === 'select') { this.tone(440, 580, .1, .055, 'triangle', 0, 'ui'); }
+    else if (kind === 'lock') { this.tone(440, 440, .12, .06, 'triangle', 0, 'ui'); this.tone(660, 660, .14, .09, 'triangle', .05, 'ui'); }
+    else if (kind === 'cancel') { this.tone(360, 220, .12, .09, 'triangle', 0, 'ui'); }
+    else if (kind === 'tick') { this.tone(860, 820, .11, .045, 'sine', 0, 'ui'); }
+    else if (kind === 'box') { [523, 659, 784].forEach((f, i) => this.tone(f, f, .14, .11, 'triangle', i * .06, 'ui')); }
+    else if (kind === 'drop') { this.tone(680, 260, .1, .22, 'sine', 0, 'ui'); }
+    else if (kind === 'power') { this.tone(420, 840, .14, .14, 'triangle', 0, 'ui'); }
   }
 
   // Match referee whistle & goal horn
   whistle(kind = 'kickoff') {
-    if (!this.live) return;
+    if (!this.liveBus('sfx')) return;
     if (kind === 'fulltime') {
-      if (this.clip('whistle', .55, .98, 0)) {
-        this.clip('whistle', .45, 1.04, .34);
-        this.clip('whistle', .62, .94, .62);
+      if (this.clip('whistle', .55, .98, 0, 'sfx')) {
+        this.clip('whistle', .45, 1.04, .34, 'sfx');
+        this.clip('whistle', .62, .94, .62, 'sfx');
         return;
       }
-      this.tone(2650, 2750, .14, .22, 'sine', 0);
-      this.tone(2700, 2750, .12, .14, 'sine', .28);
-      this.tone(2600, 2550, .15, .42, 'sine', .48);
+      this.tone(2650, 2750, .14, .22, 'sine', 0, 'sfx');
+      this.tone(2700, 2750, .12, .14, 'sine', .28, 'sfx');
+      this.tone(2600, 2550, .15, .42, 'sine', .48, 'sfx');
       return;
     }
-    if (!this.clip('whistle', .52, rnd(.97, 1.04))) this.tone(2720, 2820, .14, .26, 'sine');
+    if (!this.clip('whistle', .52, rnd(.97, 1.04), 0, 'sfx')) this.tone(2720, 2820, .14, .26, 'sine', 0, 'sfx');
   }
 
   horn() {
-    if (!this.live) return;
-    if (!this.clip('horn', .55, rnd(.98, 1.02))) {
-      this.tone(233, 233, .18, .55, 'sawtooth');
-      this.tone(349, 349, .14, .55, 'sawtooth');
+    if (!this.liveBus('sfx')) return;
+    if (!this.clip('horn', .55, rnd(.98, 1.02), 0, 'sfx')) {
+      this.tone(233, 233, .18, .55, 'sawtooth', 0, 'sfx');
+      this.tone(349, 349, .14, .55, 'sawtooth', 0, 'sfx');
     }
   }
 
   whoosh() {
-    if (!this.live) return;
-    this.hiss(700, .9, .16, .28, 'bandpass', .06);
-    this.tone(180, 90, .09, .24, 'sine');
+    if (!this.liveBus('ui')) return;
+    this.tone(220, 110, .09, .2, 'triangle', 0, 'ui');
+    this.tone(330, 165, .05, .18, 'sine', .03, 'ui');
   }
 
   // Distinct leather ball kick vs metallic car crunch vs hollow steel post
   kick(p = .7) {
-    if (!this.live) return;
-    this.tone(195, 58, .58 * p, .11 + .08 * p, 'sine');
-    this.hiss(680, 1.1, .24 * p, .055, 'bandpass');
+    if (!this.liveBus('sfx')) return;
+    this.tone(195, 58, .58 * p, .11 + .08 * p, 'sine', 0, 'sfx');
+    this.hiss(680, 1.1, .24 * p, .055, 'bandpass', .003, 'sfx');
   }
 
   clang(p = .7) {
-    if (!this.live) return;
-    if (this.clip('crunch', Math.min(.75, .22 + p * .55), rnd(.88, 1.14))) return;
+    if (!this.liveBus('sfx')) return;
+    if (this.clip('crunch', Math.min(.75, .22 + p * .55), rnd(.88, 1.14), 0, 'sfx')) return;
     const f = rnd(130, 210);
-    [1, 1.48, 2.12, 3.25].forEach((m, i) => this.tone(f * m, f * m * .95, .12 * p / (i + 1), .1 + .22 * p / (i + 1), 'triangle'));
-    this.hiss(rnd(1400, 2400), .6, .35 * p, .08);
+    [1, 1.48, 2.12, 3.25].forEach((m, i) => this.tone(f * m, f * m * .95, .12 * p / (i + 1), .1 + .22 * p / (i + 1), 'triangle', 0, 'sfx'));
+    this.hiss(rnd(1400, 2400), .6, .35 * p, .08, 'bandpass', .003, 'sfx');
     this.thud(p * .9);
   }
 
   post(p = .8) {
-    if (!this.live) return;
-    if (this.clip('post', Math.min(.85, .3 + p * .55), rnd(.96, 1.05))) return;
-    this.tone(540, 535, .28 * p, .45, 'sine');
-    this.tone(1488, 1480, .15 * p, .28, 'sine');
+    if (!this.liveBus('sfx')) return;
+    if (this.clip('post', Math.min(.85, .3 + p * .55), rnd(.96, 1.05), 0, 'sfx')) return;
+    this.tone(540, 535, .28 * p, .45, 'sine', 0, 'sfx');
+    this.tone(1488, 1480, .15 * p, .28, 'sine', 0, 'sfx');
   }
 
   thud(p = .5) {
-    if (!this.live) return;
-    this.tone(155, 42, .52 * p, .13 + .11 * p, 'sine');
-    this.hiss(280, .7, .26 * p, .08, 'lowpass');
+    if (!this.liveBus('sfx')) return;
+    this.tone(155, 42, .52 * p, .13 + .11 * p, 'sine', 0, 'sfx');
+    this.hiss(280, .7, .26 * p, .08, 'lowpass', .003, 'sfx');
   }
 
   bumper(p = .8) {
-    if (!this.live) return;
-    this.tone(320, 740, .2 * p, .14, 'triangle');
-    this.tone(580, 960, .12 * p, .1, 'sine');
+    if (!this.liveBus('sfx')) return;
+    this.tone(320, 740, .2 * p, .14, 'triangle', 0, 'sfx');
+    this.tone(580, 960, .12 * p, .1, 'sine', 0, 'sfx');
     this.thud(.45 * p);
   }
 
   boost() {
-    if (!this.live) return;
-    this.tone(190, 760, .18, .28, 'sawtooth');
-    this.hiss(1400, 1.0, .14, .22, 'bandpass', .02);
+    if (!this.liveBus('sfx')) return;
+    this.tone(190, 760, .18, .28, 'sawtooth', 0, 'sfx');
+    this.hiss(1400, 1.0, .14, .22, 'bandpass', .02, 'sfx');
   }
 
   goo() {
-    if (!this.live) return;
-    this.tone(210, 75, .24, .22, 'sine');
-    this.hiss(420, 2.2, .16, .16, 'bandpass');
+    if (!this.liveBus('sfx')) return;
+    this.tone(210, 75, .24, .22, 'sine', 0, 'sfx');
+    this.hiss(420, 2.2, .16, .16, 'bandpass', .003, 'sfx');
   }
 
   ramp() {
-    if (!this.live) return;
-    this.tone(160, 440, .2, .24, 'triangle');
+    if (!this.liveBus('sfx')) return;
+    this.tone(160, 440, .2, .24, 'triangle', 0, 'sfx');
   }
 
   rev(p = 1) {
-    if (!this.live) return;
+    if (!this.liveBus('sfx')) return;
     const C = this.ctx, t = C.currentTime, low = C.createBiquadFilter();
     low.type = 'lowpass';
     low.frequency.setValueAtTime(190, t);
     low.frequency.linearRampToValueAtTime(540, t + .18);
     low.frequency.linearRampToValueAtTime(150, t + .6);
-    low.connect(this.env(.38 * p, .62, .04));
+    low.connect(this.env(.38 * p, .62, .04, 'sfx'));
     for (const [type, k] of [['sawtooth', 1], ['triangle', .5], ['sawtooth', 1.51]]) {
       const o = C.createOscillator();
       o.type = type;
@@ -241,15 +235,33 @@ export class Noise {
     }
   }
 
+  // Non-static formant swell for crowd cheer / groan (mutable independently via Crowd channel).
+  voices(freqs, endScale, f1, f2, vol, dur, attack) {
+    if (!this.liveBus('crowd')) return;
+    const C = this.ctx, t = C.currentTime, out = this.env(vol, dur, attack, 'crowd');
+    const b1 = C.createBiquadFilter(), b2 = C.createBiquadFilter();
+    b1.type = 'bandpass'; b1.frequency.setValueAtTime(f1, t); b1.Q.value = 3.2;
+    b2.type = 'bandpass'; b2.frequency.setValueAtTime(f2, t); b2.Q.value = 4.0;
+    b1.connect(out); b2.connect(out);
+    for (const f of freqs) {
+      const o = C.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(f * rnd(.98, 1.02), t);
+      o.frequency.exponentialRampToValueAtTime(Math.max(40, f * endScale), t + dur);
+      o.connect(b1); o.connect(b2);
+      o.start(t); o.stop(t + dur + .02);
+    }
+  }
+
   crowd(p = .8) {
-    if (!this.live) return;
-    if (this.clip('roar', Math.min(.85, .18 + p * .62), rnd(.95, 1.05))) return;
-    this.hiss(880, .7, .22 * p, 1.4, 'bandpass', .2);
+    if (!this.liveBus('crowd')) return;
+    // Warm low-register stadium cheer swell ("Yeeeah!") — zero white noise.
+    this.voices([110, 123, 138, 147, 165], 1.12, 620, 1180, .18 * p, .95, .14);
   }
 
   gasp(p = .7) {
-    if (!this.live) return;
-    if (this.clip('gasp', Math.min(.75, .22 + p * .5), rnd(.96, 1.04))) return;
-    this.hiss(680, 1.8, .18 * p, .7, 'bandpass', .08);
+    if (!this.liveBus('crowd')) return;
+    // Low downward terrace "Ooooh!" on post hits and near misses — zero white noise.
+    this.voices([146, 138, 128, 118], .76, 460, 880, .17 * p, .62, .06);
   }
 }

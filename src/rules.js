@@ -11,8 +11,8 @@ export const TUNE = {
   hit: 1.75,               // how springy knocks are: 1 dead, 2 perfectly bouncy
   // corner bumpers: half width, how far they stick out, height, how far a gentle touch pops out, how much of a hard hit comes back, fastest exit
   pad: { wide: 27, out: 10, tall: 38, pop: 108, back: .8, top: 480, bigWide: 37, bigOut: 23, bigTall: 46, bigPop: 200, bigBack: 1, bigTop: 660 },
-  bighead: { r: 25, mass: 1.9, launch: .7, kick: 1.45 },
-  beach: { r: 26, mass: .3 },
+  bighead: { r: 25, mass: 1.9, launch: .85, kick: 1.45 },
+  beach: { r: 19, mass: .34, grav: .68, bounce: .52, lift: .22 },
   grav: 420,
   longest: 7,
 };
@@ -42,18 +42,26 @@ export const padOf = big => {
 };
 
 export const POWERS = {
-  beach: { name: 'Beach Ball', use: 'now', text: 'Big, floaty ball that bounces high.' },
-  moveball: { name: 'Move Ball', use: 'now', resets: true, text: 'Ball back to the middle. Clock restarts.' },
-  swap: { name: 'Swap Goals', use: 'now', resets: true, text: 'The goals trade ends this turn. Clock restarts.' },
-  bumpers: { name: 'Big Bumpers', use: 'now', text: 'Corner bumpers grow and hit harder.' },
-  boost: { name: 'Boost', use: 'field', aim: true, text: 'Flings whatever crosses it the way it points. Drag to turn it.' },
-  goo: { name: 'Sticky Goo', use: 'field', text: 'Stops whatever touches it dead.' },
-  ramp: { name: 'Ramp', use: 'field', aim: true, text: 'Launches whatever runs up it. Drag to turn it.' },
-  block: { name: 'Block', use: 'field', aim: true, text: 'A solid square block. Drag to turn it.' },
-  bighead: { name: 'Big Lad', use: 'bobble', text: 'One car gets slower, heavier, and kicks harder.' },
-  ghost: { name: 'Ghosted', use: 'bobble', text: 'One car passes straight through other cars.' },
-  moveplayer: { name: 'Move Car', use: 'bobble', resets: true, text: 'Any car, yours or theirs, goes to the middle. Clock restarts.' },
+  beach: { name: 'Beach Ball', use: 'now', weight: 1.5, text: 'Floaty ball that pops up on contact.' },
+  moveball: { name: 'Move Ball', use: 'now', resets: true, weight: 1, text: 'Ball back to the middle. Clock restarts.' },
+  swap: { name: 'Swap Goals', use: 'now', resets: true, weight: 1, text: 'The goals trade ends this turn. Clock restarts.' },
+  bumpers: { name: 'Big Bumpers', use: 'now', weight: 3, text: 'Corner bumpers grow and hit harder.' },
+  boost: { name: 'Boost', use: 'field', aim: true, weight: 3, text: 'Flings whatever crosses it the way it points. Drag to turn it.' },
+  goo: { name: 'Sticky Goo', use: 'field', weight: 3, text: 'Stops whatever touches it dead.' },
+  ramp: { name: 'Ramp', use: 'field', aim: true, weight: 3, text: 'Launches whatever runs up it. Drag to turn it.' },
+  block: { name: 'Block', use: 'field', aim: true, weight: 3, text: 'A solid square block. Drag to turn it.' },
+  bighead: { name: 'Big Lad', use: 'bobble', weight: 3, text: 'One car gets bigger, heavier, and kicks harder.' },
+  ghost: { name: 'Ghosted', use: 'bobble', weight: 3, text: 'One car passes straight through other cars.' },
+  moveplayer: { name: 'Move Car', use: 'bobble', resets: true, weight: 1.5, text: 'Any car, yours or theirs, goes to the middle. Clock restarts.' },
 };
+
+const POWER_LIST = Object.entries(POWERS);
+const POWER_TOTAL = POWER_LIST.reduce((sum, [, p]) => sum + (p.weight || 1), 0);
+export function pickPower(roll) {
+  let at = roll * POWER_TOTAL;
+  for (const [k, p] of POWER_LIST) { at -= p.weight || 1; if (at <= 0) return k; }
+  return POWER_LIST[0][0];
+}
 
 export const PIECE = {
   boost: { r: 23 },
@@ -76,7 +84,7 @@ export function speedToRoll(q, far) { const k = Math.exp(q.drag * STEP); let v =
 export class Match {
   constructor(mode = 'qualifier', seed = 1) {
     this.mode = mode; this.seed = seed >>> 0; this.score = [0, 0]; this.turn = 0; this.hand = [null, null]; this.boxes = []; this.boxId = 0;
-    this.t = 0; this.untilBox = 1; this.boxNo = 0; this.fields = []; this.fx = {}; this.home = [-1, 1]; this.golden = false; this.winner = null; this.bobbles = []; this.ball = null; this.say = null;
+    this.t = 0; this.untilBox = 2; this.boxNo = 0; this.fields = []; this.fx = {}; this.home = [-1, 1]; this.golden = false; this.winner = null; this.bobbles = []; this.ball = null; this.say = null;
   }
   rnd() { let t = this.seed = this.seed + 0x6D2B79F5 >>> 0; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }
   // Rebuilds a match from its plain data, e.g. after a trip through postMessage.
@@ -106,8 +114,7 @@ export class Match {
       const open = [-1, 1].filter(s => !taken.has(s));
       if (open.length) {
         const side = open.length === 1 ? open[0] : (this.rnd() < .5 ? -1 : 1);
-        const kinds = Object.keys(POWERS);
-        const b = { id: ++this.boxId, x: 0, y: side * BOX_Y, kind: kinds[Math.floor(this.rnd() * kinds.length)] };
+        const b = { id: ++this.boxId, x: 0, y: side * BOX_Y, kind: pickPower(this.rnd()) };
         this.boxes.push(b); this.fresh.push(b.id); this.boxNo++;
       }
       this.untilBox = TUNE.boxEvery[this.boxNo % TUNE.boxEvery.length];
@@ -173,7 +180,7 @@ export class Match {
   }
   move(b, dt) {
     b.x += b.vx * dt; b.y += b.vy * dt; if (b.skip > 0) b.skip -= dt; if (b.zip > 0) b.zip -= dt; if (b.hop > 0) b.hop -= dt; if (b.spin) { b.spin *= Math.exp(-TUNE.spin.fade * dt); if (Math.abs(b.spin) < .05) b.spin = 0; } const q = b.ball ? TUNE.ball : TUNE.bobble, beach = b.ball && this.fx.beach;
-    if (b.z > 0 || b.vz > 0) { b.vz -= TUNE.grav * (beach ? .45 : 1) * dt; b.z += b.vz * dt; if (b.z <= 0) { b.z = 0; const up = -b.vz * (b.ball ? beach ? .75 : .5 : .15); b.vz = up > 25 ? up : 0; if (up > 25) this.say?.('land', b); } return; }
+    if (b.z > 0 || b.vz > 0) { b.vz -= TUNE.grav * (beach ? TUNE.beach.grav : 1) * dt; b.z += b.vz * dt; if (b.z <= 0) { b.z = 0; const up = -b.vz * (b.ball ? beach ? TUNE.beach.bounce : .5 : .15); b.vz = up > 25 ? up : 0; if (up > 25) this.say?.('land', b); } return; }
     const v = Math.hypot(b.vx, b.vy); if (!v) return; const n = Math.max(0, v * Math.exp(-q.drag * dt) - q.rub * dt) / v; b.vx *= n; b.vy *= n;
     if (b.spin) { const a = b.spin * TUNE.spin.curve * dt, c = Math.cos(a), s = Math.sin(a); [b.vx, b.vy] = [b.vx * c - b.vy * s, b.vx * s + b.vy * c]; }
   }
@@ -183,7 +190,7 @@ export class Match {
     a.x -= nx * part * ia; a.y -= ny * part * ia; b.x += nx * part * ib; b.y += ny * part * ib;
     const hit = rx * nx + ry * ny; if (hit <= 0) return; const slide = rx * ny - ry * nx, off = slide / speed * (a.r + b.r);
     const j = TUNE.hit * hit / (ia + ib), kick = b.ball && a.big ? TUNE.bighead.kick : 1;
-    a.vx -= nx * j * ia; a.vy -= ny * j * ia; b.vx += nx * j * ib * kick; b.vy += ny * j * ib * kick; if (b.ball && this.fx.beach) b.vz = Math.max(b.vz, hit * .45);
+    a.vx -= nx * j * ia; a.vy -= ny * j * ia; b.vx += nx * j * ib * kick; b.vy += ny * j * ib * kick; if (b.ball && this.fx.beach) b.vz = Math.max(b.vz, hit * TUNE.beach.lift);
     // A glancing hit drags the ball's skin round with it, but only as hard as the two are pressed together.
     if (b.ball) { const S = TUNE.spin, most = hit * .08; b.spin = clamp(b.spin + clamp((slide / b.r - b.spin) * S.grip, -most, most), -S.top, S.top); }
     this.say?.('knock', { x: a.x + nx * a.r, y: a.y + ny * a.r, hit, nx, ny, off, ball: !!b.ball, a, b });
@@ -256,11 +263,11 @@ export class Match {
     if (u > 0 && w > 0 && far > ROUND - b.r) this.bounce(b, -Math.sign(b.x) * u / far, -Math.sign(b.y) * w / far, far - ROUND + b.r, back);
     if (b.z < GOAL_H) for (const [x, y] of POSTS) this.round(b, x, y, 4, .8, 'post');
     if (Math.abs(b.y) > AY - b.r) this.bounce(b, 0, -Math.sign(b.y), Math.abs(b.y) - AY + b.r, back);
-    const ax = Math.abs(b.x), ay = Math.abs(b.y);
-    if (ax > AX + 2 || ax > AX - b.r && ay < GOAL_W && b.z < GOAL_H) {
+    const ax = Math.abs(b.x), ay = Math.abs(b.y), top = b.ball ? b.z + b.r * 1.6 : b.z;
+    if (ax > AX + 2 || ax > AX - b.r && ay < GOAL_W && top < GOAL_H) {
       if (ax > AX && ay > GOAL_W - b.r) this.bounce(b, 0, -Math.sign(b.y), ay - GOAL_W + b.r, back);
       if (ax > AX + DEEP - b.r) this.bounce(b, -Math.sign(b.x), 0, ax - AX - DEEP + b.r, b.ball ? v => v * .25 : back);
-    } else if (ax > AX - b.r) this.bounce(b, -Math.sign(b.x), 0, ax - AX + b.r, back, null, ay < GOAL_W && b.z >= GOAL_H && b.z < GOAL_H + 18 ? 'post' : null);
+    } else if (ax > AX - b.r) this.bounce(b, -Math.sign(b.x), 0, ax - AX + b.r, back, null, ay < GOAL_W && top >= GOAL_H && b.z < GOAL_H + 14 ? 'post' : null);
   }
   settle() {
     if (this.scored === null) for (const b of this.all) b.vx = b.vy = b.vz = b.z = b.skip = b.zip = b.hop = 0;

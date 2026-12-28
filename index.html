@@ -20,7 +20,7 @@
     <div id="fps" title="Debug view (D)"></div>
     <div id="board">
       <div class="team t0" style="--c:var(--a)"><span class="bwrap" id="b0"></span><span class="tcode" id="c0">ASH</span><b id="s0">0</b></div>
-      <div id="mid"><b id="turn">First to 3</b><small id="box"></small></div>
+      <div id="mid"><b id="turn">First to 3</b></div>
       <div class="team t1" style="--c:var(--b)"><b id="s1">0</b><span class="tcode" id="c1">RNG</span><span class="bwrap" id="b1"></span></div>
     </div>
     <div id="corner">
@@ -28,10 +28,12 @@
       <button id="quit"></button>
     </div>
     <div id="dock">
-      <button id="p0" class="power" style="--c:var(--a)"></button>
-      <button id="p1" class="power" style="--c:var(--b)"></button>
+      <div id="opp-pow" class="power alt" hidden></div>
       <button id="nextcar" hidden aria-label="Select next car"></button>
-      <div id="start" hidden><span id="clock" role="timer" aria-label="Seconds left to aim" hidden>15</span><button id="go" class="main">Ready</button></div>
+      <div id="actions">
+        <button id="my-pow" class="power mine" hidden></button>
+        <div id="start" hidden><span id="clock" role="timer" aria-label="Seconds left to aim" hidden>15</span><button id="go" class="main">Ready</button></div>
+      </div>
     </div>
     <div id="hint" aria-live="polite" hidden></div>
     <div id="shout" aria-live="polite"></div>

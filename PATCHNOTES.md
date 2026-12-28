@@ -1,5 +1,18 @@
 # Patch Notes
 
+## 2026-12-28 — Controls, replays, tension, audio channels, and balance pass
+- First crate spawn: Turn 1 -> Turn 2 (then every 2 turns, up to 2 crates); removed crate countdown text from the scoreboard.
+- Dragging again while a car is selected now continues from its existing arrow distance and angle instead of resetting to zero.
+- Double-tapping anywhere on screen while a car is selected clears its arrow.
+- Moved your held power-up button next to Ready at the bottom-right, and faded overlapping HUD bars while dragging or when the ball or cars pass underneath.
+- Goal replays now keep a rolling multi-turn build-up buffer, play longer after the goal (`0.9s -> 1.7s`), slow down automatically around key moments, support online skip voting, and can be exported as GIFs or shared via highlight links at full time.
+- Added a shared tension lookahead for live dramatic slow-mo on close goal-line shots, saves, and post hits (toggleable in Settings, on by default).
+- Removed the looping white-noise ambient crowd track, replaced noise-based crowd cues with low formant swells, and added independent Effects, Crowd, and UI audio controls in Settings.
+- Beach Ball size: 26 -> 19; weight: 0.30 -> 0.34; upward pop on hit: 0.45 -> 0.22; gravity: 0.45 -> 0.68; floor bounce: 0.75 -> 0.52; crossbar check now uses the top of the ball.
+- Big Lad launch speed: 70% -> 85%.
+- Power-up crate odds now use rarity tiers instead of equal odds (tactical pieces are more common; Swap Goals, Move Ball, Move Car, and Beach Ball are rarer).
+- Reason: Fixed screen-edge thumb aiming, cleared HUD overlap, gave replays proper build-up and sharing, removed audio static, and rebalanced Beach Ball, Big Lad, and crate timing.
+
 ## 2026-12-27 — Full design, HUD, placement, crates, and audio pass
 - Power-up crates now stack up to two on the pitch (one per halfway pad) instead of replacing an uncollected crate.
 - Ramp size: 46x38x18 -> 40x32x15; Block size: 30x30x27 -> 26x26x24.

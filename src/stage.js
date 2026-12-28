@@ -242,6 +242,12 @@ export class Stage {
   }
   // Pointer to pitch, at a given height above the turf.
   world(e, up = 0) { const r = this.canvas.getBoundingClientRect(); ray.setFromCamera({ x: (e.clientX - r.left) / r.width * 2 - 1, y: 1 - (e.clientY - r.top) / r.height * 2 }, cam); const { origin: o, direction: d } = ray.ray, t = (up - o.y) / d.y; return [o.x + d.x * t, o.z + d.z * t]; }
+  // Pitch coordinates (x, y, height) to viewport CSS pixel coordinates.
+  project(x, y, z = 0) {
+    const r = this.canvas.getBoundingClientRect();
+    V.set(x, z, y).project(cam);
+    return [r.left + (V.x * .5 + .5) * r.width, r.top + (.5 - V.y * .5) * r.height];
+  }
 
   // Turf wear. wipe() mows it for a new match; heal() fades old tracks a little.
   wipe() { this.ground.putImageData(this.img, 0, 0); this.map.needsUpdate = true; }

@@ -6,6 +6,7 @@ import { Stage, BALLS, LIGHTS } from './stage.js';
 import { CLUBS, carThumb, makeIdlePreview, damageCar } from './cars.js';
 import { CREST, clubBadge } from './badges.js';
 import { Net } from './net.js';
+import { encodeGif } from './gif.js';
 import { DBG, debugReset, debugHit, debugTrail, debugDraw, tunePanel, tuned, $tip } from './debug.js';
 
 const $ = q => document.querySelector(q), canvas = $('#view'), calm = matchMedia('(prefers-reduced-motion:reduce)').matches, stage = new Stage(canvas), snd = new Noise();
@@ -13,7 +14,7 @@ const SIDES = CLUBS, CLUB_KEYS = Object.keys(SIDES), REVEAL = .8;
 const set = {
   mode: 'qualifier', foe: 'normal', side: 'beetle', oppSide: 'hatch', seat: 0, name: 'Player',
   turned: null, aim: 'drag', ball: 'classic', light: 'day', soloClock: 'off', carBtn: null,
-  muted: false, vol: .75,
+  slowmo: 'on', muted: false, vol: .75, ch: { sfx: 1, crowd: 1, ui: 1 },
   lastForms: [{ Attack: 'forward', Defence: 'zone' }, { Attack: 'forward', Defence: 'zone' }],
 };
 try { Object.assign(set, JSON.parse(localStorage.headknock || '{}')); } catch {}
@@ -26,21 +27,28 @@ if (set.aim !== 'click') set.aim = 'drag';
 if (!BALLS[set.ball]) set.ball = 'classic';
 if (!LIGHTS[set.light]) set.light = 'day';
 if (set.soloClock !== 'on') set.soloClock = 'off';
+if (set.slowmo !== 'off') set.slowmo = 'on';
 if (set.carBtn !== null && !['left', 'right', 'off'].includes(set.carBtn)) set.carBtn = null;
 if (typeof set.vol !== 'number' || !Number.isFinite(set.vol)) set.vol = .75;
+if (!set.ch || typeof set.ch !== 'object') set.ch = { sfx: 1, crowd: 1, ui: 1 };
+for (const k of ['sfx', 'crowd', 'ui']) if (typeof set.ch[k] !== 'number' || !Number.isFinite(set.ch[k])) set.ch[k] = 1;
 if (!Array.isArray(set.lastForms) || set.lastForms.length !== 2) set.lastForms = [{ Attack: 'forward', Defence: 'zone' }, { Attack: 'forward', Defence: 'zone' }];
 stage.setBall(set.ball);
 stage.setLight(set.light);
 snd.volume = set.vol;
 snd.setMute(!!set.muted);
+snd.setChannels(set.ch);
 const save = () => { try { localStorage.headknock = JSON.stringify(set); } catch {} }, choose = l => l[Math.floor(Math.random() * l.length)];
 
 let atk = 0, picking = 0, formSecond = null, turnFirst = 0, names = ['You', 'Normal CPU'];
 const formsFor = t => Object.entries(FORMATIONS).filter(([, f]) => f.side === (t === atk ? 'Attack' : 'Defence'));
-let m = null, kinds = [set.side, set.oppSide], phase = 'menu', who = 0, plans = [[], []], pre = [], left = 0, drag = null, sel = null, undo = null, placing = false, spot = null, wait = 0, then = null, acc = 0, looks = [], bits = [], waves = [], shake = 0, flash = 0, forms = [], wear = [], frameDt = 0, boxAges = {}, clock = 0, pops = {}, asked = 0, pace = 1, tape = [], sfxLog = [], film = null, reel = 0;
+let m = null, kinds = [set.side, set.oppSide], phase = 'menu', who = 0, plans = [[], []], pre = [], left = 0, drag = null, sel = null, undo = null, placing = false, spot = null, wait = 0, then = null, acc = 0, looks = [], bits = [], waves = [], shake = 0, flash = 0, forms = [], wear = [], frameDt = 0, boxAges = {}, clock = 0, pops = {}, asked = 0, pace = 1, tape = [], sfxLog = [], moments = [], film = null, reel = 0;
 let netNotice = '', oppReady = false, oppFormReady = false, myLocked = false, paused = false, modalBack = null, hintFlash = '', hintFlashT = 0;
 let netSeats = [[], []], netBot = 'normal', myCars = [0, 1, 2, 3], offSeat = set.seat, idleCars = [];
 let ballPre = null, pendingSave = null, lastStrikeT = 0, saveCooldown = 0, gaspCooldown = 0;
+let drama = { onTarget: false, eta: 9, side: 0, postSoon: false }, tension = 0;
+let matchGoals = [], matchLog = null, turnUses = [], skipVote = { count: 0, total: 0, voted: false };
+let lastTap = { t: 0, x: 0, y: 0 }, gifBusy = false;
 
 const net = new Net(onNet);
 const online = () => net.online;
@@ -104,6 +112,32 @@ function wave(x, y, w) { waves.unshift([x, y, 0, w]); waves.length = Math.min(6,
 const look = b => looks[m.all.indexOf(b)], twirl = (b, v, p = .3) => { const l = look(b); if (l && !b.ball) { l.w += clamp(v, -16, 16); l.lean = Math.min(.45, l.lean + .06 + p * .28); } }, SPARK = ['#ebede9', '#e8c170', '#de9e41'];
 
 function logSfx(fn, ...args) { if (phase === 'play' || (phase === 'rest' && m?.scored !== null)) sfxLog.push({ t: reel, fn, args }); }
+function tagMoment(kind, weight = 1) {
+  if (phase === 'play' || (phase === 'rest' && m?.scored !== null)) {
+    moments.push({ t: reel, kind, weight });
+    while (moments.length && moments[0].t < reel - 15) moments.shift();
+  }
+}
+
+// Deterministic short lookahead: shared tension driver for live dramatic slow-mo, crowd hype, and replay moments.
+function predictDrama() {
+  drama = { onTarget: false, eta: 9, side: 0, postSoon: false };
+  if (!m || m.scored !== null) return;
+  const spd = Math.hypot(m.ball.vx, m.ball.vy);
+  if (spd < 90 && Math.abs(m.ball.x) < AX - 140) return;
+  const sim = m.clone();
+  let hitPost = false;
+  sim.say = (k, d) => { if (k === 'post' && d.b?.ball) hitPost = true; };
+  for (let i = 1; i <= 78; i++) {
+    const done = sim.step();
+    if (sim.scored !== null) {
+      drama = { onTarget: true, eta: i * STEP, side: sim.scored, postSoon: hitPost };
+      return;
+    }
+    if (done) break;
+  }
+  if (hitPost) drama = { onTarget: false, eta: .45, side: 0, postSoon: true };
+}
 
 // Hidden deterministic check: would the ball have crossed the defender's goal line without this defender's touch?
 function checkGoalLineSave(defender) {
@@ -130,19 +164,21 @@ const HEAR = {
     if (d.hit > 220) cheer = Math.max(cheer, Math.min(.65, d.hit / 580));
     if (d.ball) {
       lastStrikeT = reel;
+      if (d.hit > 160) tagMoment('strike', p);
       snd.kick(.28 + p * .72); logSfx('kick', .28 + p * .72);
       stage.squeeze(Math.atan2(d.ny, d.nx), d.hit);
-      if (d.hit > 420) { wave(d.x, d.y, p * .35); hang(.32); }
+      if (d.hit > 420) { wave(d.x, d.y, p * .35); if (set.slowmo === 'on') hang(.32); }
       stage.dent(m.bobbles.indexOf(d.a), d.a, look(d.a).yaw, d.x, d.y, d.hit * .35);
       if (d.hit > 90) { look(d.a).arm = 1; look(d.a).lean = Math.min(.45, look(d.a).lean + p * .12); }
       checkGoalLineSave(d.a);
+      predictDrama();
     } else {
       snd.clang(.18 + p * .75); logSfx('clang', .18 + p * .75);
       puff(d.x, d.y, 12, SPARK, 3 + p * 12);
       twirl(d.a, rnd(-9, 9) * p, p); twirl(d.b, rnd(-14, 14) * p, p);
       if (d.hit > 260) wave(d.x, d.y, p * .7);
       if (d.hit > 340) { snd.crowd(.42); logSfx('crowd', .35); }
-      if (d.hit > 480) hang(.14);
+      if (d.hit > 480 && set.slowmo === 'on') hang(.14);
       crunch(d.a, d.x, d.y, d.hit); crunch(d.b, d.x, d.y, d.hit);
     }
     shake = Math.max(shake, p * 4.5);
@@ -156,8 +192,11 @@ const HEAR = {
     shake = Math.max(shake, 3 + p * 4);
     if (d.b.ball) {
       stage.squeeze(Math.atan2(d.y - d.b.y, d.x - d.b.x), d.hit);
+      tagMoment('post', 1);
+      if (set.slowmo === 'on') hang(.42);
       cheer = Math.max(cheer, .88);
       if (gaspCooldown <= 0) { snd.gasp(.82); logSfx('gasp', .8); gaspCooldown = 1.2; }
+      predictDrama();
     } else crunch(d.b, d.x, d.y, d.hit * .8);
   },
   wall: d => {
@@ -167,7 +206,6 @@ const HEAR = {
       crunch(d.b, d.x, d.y, d.hit * .7);
       if (d.b.ball) {
         stage.squeeze(Math.atan2(d.y - d.b.y, d.x - d.b.x), d.hit * .8);
-        // Near-miss off the back wall just outside the post -> subtle crowd gasp
         if (Math.abs(d.x) > AX - 10 && Math.abs(d.y) > GOAL_W && Math.abs(d.y) < GOAL_W + 48 && d.hit > 140 && gaspCooldown <= 0) {
           snd.gasp(.55); cheer = Math.max(cheer, .62); gaspCooldown = 1.3;
         }
@@ -178,7 +216,7 @@ const HEAR = {
     pops[d.corner] = clock;
     snd.bumper(.85); logSfx('bumper', .8);
     puff(d.x, d.y, 10, SPARK, 10); wave(d.x, d.y, .6);
-    if (d.b.ball) stage.squeeze(Math.atan2(d.y - d.b.y, d.x - d.b.x), d.hit);
+    if (d.b.ball) { stage.squeeze(Math.atan2(d.y - d.b.y, d.x - d.b.x), d.hit); predictDrama(); }
     else stage.dent(m.bobbles.indexOf(d.b), d.b, look(d.b).yaw, d.x, d.y, d.hit * .5);
     twirl(d.b, rnd(-14, 14), .8);
   },
@@ -223,6 +261,12 @@ function setupBoard() {
   $('#shout').replaceChildren();
 }
 
+function initLog() {
+  matchGoals = [];
+  turnUses = [];
+  matchLog = { v: 1, mode: m.mode, seed: m.seed, clubs: [...kinds], kicks: [] };
+}
+
 function start() {
   save();
   set.seat = offSeat;
@@ -232,6 +276,7 @@ function start() {
   atk = Math.random() < .5 ? 0 : 1;
   m = new Match(set.mode, Math.random() * 2 ** 32);
   paused = false; boxAges = {};
+  initLog();
   listen(); repair(); m.kickoff('zone', 'zone'); fresh(); setupBoard();
   snd.setAmbient(true);
   if (friend()) { formSecond = 1 - atk; pickForms(atk); }
@@ -248,6 +293,7 @@ function startOnline(msg) {
   atk = msg.atk;
   m = new Match(msg.mode, msg.seed);
   paused = false; boxAges = {};
+  initLog();
   listen(); repair(); m.kickoff('zone', 'zone'); fresh(); setupBoard();
   snd.setAmbient(true);
   oppFormReady = false; oppReady = false; myLocked = false; matePlans = {}; sentAim = '';
@@ -261,7 +307,8 @@ function startOnline(msg) {
 function repair() { wear = []; stage.cast(kinds, SIDES); stage.wipe(); }
 function listen() { m.say = (k, d) => { if (k === 'knock') debugHit(d, m); HEAR[k]?.(d); }; }
 function fresh() {
-  bits = []; tape = []; sfxLog = []; film = null; reel = 0; pace = 1; pre = []; pops = {}; pendingSave = null; lastStrikeT = 0;
+  bits = []; tape = []; sfxLog = []; moments = []; film = null; reel = 0; pace = 1; pre = []; pops = {}; pendingSave = null; lastStrikeT = 0;
+  drama = { onTarget: false, eta: 9, side: 0, postSoon: false }; tension = 0;
   stage.setZoom(1); $('#letterbox').hidden = true;
   looks = m.all.map(b => ({ yaw: b.team ? Math.PI : 0, w: 0, arm: 0, spin: 0, lean: 0, prec: 0, tilt: 0, way: 0, tum: 0, speed: 0, steer: 0, roll: 0, fwd: 1 }));
 }
@@ -310,6 +357,7 @@ function pickForms(t) {
 
 function kickoffPlay() {
   m.kickoff(...forms); fresh(); close();
+  if (matchLog) matchLog.kicks.push({ forms: [...forms], turns: [] });
   snd.whistle('kickoff');
   shout(`${T(atk).club} kick off`, atk, true);
   newTurn();
@@ -330,6 +378,7 @@ function sendAim() {
 
 function newTurn() {
   debugReset(); m.startTurn(); stage.heal(.08);
+  turnUses = [];
   const mine = mySide();
   plans = [[], []];
   if (!friend()) plans[mine] = pre;
@@ -337,7 +386,17 @@ function newTurn() {
   oppReady = false; myLocked = false;
   if (m.fresh?.length) { for (const id of m.fresh) boxAges[id] = 0; snd.ui('drop'); }
   const bs = botSide();
-  if (bs >= 0) { const k = botUse(m, bs); if (k) { shout(POWERS[k].name, bs, true); snd.ui('power'); } }
+  if (bs >= 0) {
+    const beforeFields = m.fields.length, beforeHand = m.hand[bs];
+    const k = botUse(m, bs);
+    if (k) {
+      const at = m.fields.length > beforeFields ? { x: m.fields.at(-1).x, y: m.fields.at(-1).y, a: m.fields.at(-1).a } : {};
+      if (beforeHand === 'bighead' || beforeHand === 'ghost') { const b = m.bobbles.find(q => q.team === bs && (q.big || q.ghost)); if (b) at.i = b.i; }
+      else if (beforeHand === 'moveplayer') { const b = m.bobbles.find(q => Math.hypot(q.x, q.y) < 80); if (b) { at.i = b.i; at.team = b.team; } }
+      turnUses.push({ t: bs, k, at });
+      shout(POWERS[k].name, bs, true); snd.ui('power');
+    }
+  }
   snap = m.clone(); foePlan = null;
   turnFirst = friend() ? (atk + m.turn - 1) & 1 : mine;
   aim(turnFirst, !!(drag && !drag.shift) || !!sel);
@@ -377,12 +436,34 @@ function lock() {
   }, 30);
 }
 
+const snapFrame = () => ({
+  t: reel,
+  at: m.all.map(({ x, y, z, vx, vy, r }) => ({ x, y, z, vx, vy, r })),
+  looks: looks.map(l => ({ ...l, phase: 'play' })),
+  fields: m.fields.map(f => ({ ...f })),
+  fx: { ...m.fx },
+  home: [...m.home],
+});
+
 function revealAndLaunch() {
   phase = 'show'; hud();
   later(REVEAL, () => {
-    m.launch(plans); phase = 'play'; acc = 0; tape = []; sfxLog = []; reel = 0; lastStrikeT = 0; pendingSave = null;
-    tape.push({ t: 0, at: m.all.map(({ x, y, z, vx, vy, r }) => ({ x, y, z, vx, vy, r })), looks: looks.map(l => ({ ...l, phase: 'play' })) });
-    snd.rev(); kickOff(); hud();
+    if (matchLog?.kicks.length) {
+      const round = n => Math.round(n * 1000) / 1000;
+      const cleanPlans = plans.map(side => [0, 1, 2, 3].map(i => side[i] ? [round(side[i][0]), round(side[i][1])] : null));
+      matchLog.kicks.at(-1).turns.push({ u: turnUses.length ? turnUses : undefined, p: cleanPlans });
+    }
+    // Keep the rolling buffer across turns so goal replays include build-up & a pre-launch beat.
+    if (!tape.length) { reel = 0; tape.push(snapFrame()); }
+    else { reel += .14; tape.push(snapFrame()); }
+    reel += .34;
+    m.launch(plans); phase = 'play'; acc = 0; pendingSave = null;
+    tape.push(snapFrame());
+    while (tape.length && tape[0].t < reel - 15) tape.shift();
+    while (sfxLog.length && sfxLog[0].t < reel - 15) sfxLog.shift();
+    while (moments.length && moments[0].t < reel - 15) moments.shift();
+    predictDrama();
+    snd.rev(); logSfx('rev', .8); kickOff(); hud();
   });
 }
 
@@ -391,13 +472,16 @@ function kickOff() { for (const b of m.bobbles) { const v = Math.hypot(b.vx, b.v
 
 function over() {
   const goal = m.scored, r = m.settle(); phase = 'rest'; pendingSave = null;
+  drama = { onTarget: false, eta: 9, side: 0, postSoon: false }; tension = 0;
   if (goal !== null || r === 'end') { pre = []; drag = sel = undo = null; }
   hud();
   if (goal !== null) {
     atk = 1 - goal;
-    film = { goal: reel, strike: lastStrikeT, scorer: goal };
+    tagMoment('goal', 1.4);
+    film = { goal: reel, strike: lastStrikeT, scorer: goal, score: [...m.score], turn: m.turn };
     goalBoard(goal);
     snd.horn(); snd.crowd(1); snd.thud(.9);
+    logSfx('horn'); logSfx('crowd', .85);
     shake = calm ? 0 : 9; flash = calm ? 0 : .32;
     wave(m.ball.x, m.ball.y, 1);
     puff(m.ball.x, m.ball.y, 20, [T(goal).c, '#ebede9', '#e8c170'], 60, 260);
@@ -418,23 +502,75 @@ function over() {
     }
     newTurn();
   };
-  later(goal !== null ? 2.15 : r === 'golden' ? 1.4 : .25, goal !== null && !calm && tape.length > 8 ? () => replay(next) : next);
+  const captureAndReplay = () => {
+    const startT = Math.max(tape[0].t, film.goal - 4.8);
+    const endT = Math.min(tape.at(-1).t, film.goal + 1.7);
+    const clip = {
+      start: startT, end: endT, goal: film.goal, strike: film.strike,
+      scorer: film.scorer, score: film.score, turn: film.turn,
+      tape: tape.filter(f => f.t >= startT - .2 && f.t <= endT + .1).map(f => ({ ...f })),
+      sfx: sfxLog.filter(e => e.t >= startT && e.t <= endT).map(e => ({ ...e })),
+      moments: moments.filter(e => e.t >= startT && e.t <= endT).map(e => ({ ...e })),
+      clubs: [...kinds],
+    };
+    matchGoals.push(clip);
+    replay(next, clip);
+  };
+  later(goal !== null ? 2.15 : r === 'golden' ? 1.4 : .25, goal !== null && !calm && tape.length > 8 ? captureAndReplay : next);
 }
 
-// Broadcast goal replay: letterbox overlay, smooth ball zoom, strike & line slow-mo, recorded match audio, clean Skip.
-function replay(next) {
-  phase = 'replay'; const end = tape.at(-1).t, startT = Math.max(tape[0].t, film.goal - 3.4);
-  const audio = sfxLog.filter(e => e.t >= startT).map(e => ({ ...e, done: false }));
-  film = { t: startT, start: startT, end: Math.min(end, film.goal + .9), goal: film.goal, strike: film.strike, scorer: film.scorer, m: m.clone(), looks: looks.map(l => ({ ...l })), audio, next, i: 0 };
-  film.m.say = null;
+function replayBarHtml(f) {
+  const tag = f.label || 'Goal Replay';
+  const skipText = f.onlineMatch
+    ? (skipVote.voted ? `Skip ${skipVote.count}/${skipVote.total}` : skipVote.count ? `Skip ${skipVote.count}/${skipVote.total} · Tap to skip` : 'Tap to skip')
+    : 'Tap or Space to skip';
+  return `<div class="rbar"><span class="rtag">${tag}</span><span class="rsub">${T(f.scorer).club} · ${skipText}</span><button class="rbtn" id="savegif">${gifBusy ? 'Saving...' : 'Save GIF'}</button></div>`;
+}
+function bindReplayBar() {
+  const btn = $('#savegif');
+  if (!btn || !film) return;
+  btn.onpointerdown = e => e.stopPropagation();
+  btn.onclick = e => { e.stopPropagation(); if (film) exportGoalGif(film.clip, btn); };
+}
+
+// Broadcast goal replay: letterbox overlay, smooth ball zoom, moment-driven slow-mo, recorded audio, Rocket League-style skip, GIF export.
+function replay(next, clip, labelText = null) {
+  phase = 'replay';
+  skipVote = { count: 0, total: online() ? (netSeats[0].length + netSeats[1].length) : 1, voted: false };
+  const clipTape = clip.tape;
+  const audio = clip.sfx.map(e => ({ ...e, done: false }));
+  const baseM = m ? m.clone() : new Match('qualifier', 1);
+  if (!baseM.bobbles.length) baseM.kickoff('zone', 'zone');
+  baseM.say = null;
+  const baseLooks = clipTape[0].looks.map(l => ({ ...l }));
+  film = {
+    t: clip.start, start: clip.start, end: clip.end, goal: clip.goal, strike: clip.strike,
+    scorer: clip.scorer, m: baseM, looks: baseLooks, tape: clipTape, audio,
+    moments: clip.moments || [], clip, label: labelText,
+    onlineMatch: online() && !labelText, next, i: 0,
+  };
   flash = .25; snd.whoosh();
   $('#letterbox').hidden = false;
   roll(0);
   const o = $('#shout');
   o.className = 'replay';
   o.style.setProperty('--c', T(film.scorer).c);
-  o.innerHTML = `<div class="rbar"><span class="rtag">Goal Replay</span><span class="rsub">${T(film.scorer).club} · Tap or Space to skip</span></div>`;
+  o.innerHTML = replayBarHtml(film);
+  bindReplayBar();
   hud();
+}
+function requestSkip() {
+  if (!film) return;
+  if (film.onlineMatch) {
+    if (!skipVote.voted) {
+      skipVote.voted = true;
+      net.send({ type: 'replay_skip' });
+      const o = $('#shout');
+      if (o.className === 'replay') { o.innerHTML = replayBarHtml(film); bindReplayBar(); }
+    }
+    return;
+  }
+  cutFilm();
 }
 function cutFilm() {
   if (!film) return;
@@ -443,31 +579,184 @@ function cutFilm() {
   stage.setZoom(1);
   film = null; f();
 }
-function roll(dt) {
-  const f = film, was = f.m.ball;
-  if (dt > 0) {
-    const atStrike = f.strike > f.start + .15 && Math.abs(f.t - f.strike) < .22;
-    const atLine = f.t > f.goal - .36 && f.t < f.goal + .18;
-    f.t += dt * (atLine ? .42 : atStrike ? .58 : 1);
-    if (f.t >= f.end) return cutFilm();
-    for (const ev of f.audio) {
-      if (!ev.done && ev.t <= f.t) { ev.done = true; snd[ev.fn]?.(...ev.args); }
-    }
-  }
-  while (f.i < tape.length - 2 && tape[f.i + 1].t <= f.t) f.i++;
-  const a = tape[f.i], b = tape[Math.min(tape.length - 1, f.i + 1)], k = clamp((f.t - a.t) / Math.max(.001, b.t - a.t), 0, 1), x = was.x, y = was.y, on = f.on; f.on = true;
+function applyTapeFrame(f, t) {
+  const src = f.tape;
+  while (f.i < src.length - 2 && src[f.i + 1].t <= t) f.i++;
+  const a = src[f.i], b = src[Math.min(src.length - 1, f.i + 1)], k = clamp((t - a.t) / Math.max(.001, b.t - a.t), 0, 1);
+  f.m.fields = a.fields || [];
+  if (a.fx) f.m.fx = a.fx;
+  if (a.home) f.m.home = a.home;
   f.m.all.forEach((q, i) => {
     for (const p of ['x', 'y', 'z', 'vx', 'vy', 'r']) q[p] = a.at[i][p] + (b.at[i][p] - a.at[i][p]) * k;
     const l = f.looks[i], A = a.looks[i], B = b.looks[i];
     Object.assign(l, A);
     l.yaw = A.yaw + Math.atan2(Math.sin(B.yaw - A.yaw), Math.cos(B.yaw - A.yaw)) * k;
   });
+}
+function roll(dt) {
+  const f = film, was = f.m.ball;
+  if (dt > 0) {
+    let rate = 1;
+    if (f.t > f.goal - .38 && f.t < f.goal + .22) rate = .42;
+    else {
+      for (const ev of f.moments) {
+        if (ev.kind === 'save' && Math.abs(f.t - ev.t) < .28) rate = Math.min(rate, .48);
+        else if (ev.kind === 'post' && Math.abs(f.t - ev.t) < .24) rate = Math.min(rate, .52);
+        else if (ev.kind === 'strike' && Math.abs(f.t - ev.t) < .2 && ev.weight > .45) rate = Math.min(rate, .62);
+      }
+    }
+    f.t += dt * rate;
+    if (f.t >= f.end) return cutFilm();
+    for (const ev of f.audio) {
+      if (!ev.done && ev.t <= f.t) { ev.done = true; snd[ev.fn]?.(...ev.args); }
+    }
+  }
+  const x = was.x, y = was.y, on = f.on; f.on = true;
+  applyTapeFrame(f, f.t);
   if (dt > 0 && on) stage.roll(f.m.ball.x - x, f.m.ball.y - y);
   if (!calm) {
     const prog = clamp((f.t - f.start) / Math.max(.2, f.goal - f.start), 0, 1);
-    const z = 1.08 + .48 * (prog * prog * (3 - 2 * prog));
+    const z = 1.06 + .48 * (prog * prog * (3 - 2 * prog));
     stage.setZoom(z, f.m.ball.x, f.m.ball.y);
   }
+}
+
+async function exportGoalGif(clip, btn) {
+  if (gifBusy || !clip?.tape?.length) return;
+  gifBusy = true;
+  const oldText = btn?.textContent;
+  if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
+  await new Promise(r => setTimeout(r, 20));
+  const m0 = m, looks0 = looks, z0 = { ...stage.zoom };
+  try {
+    const W = 480, H = Math.max(200, Math.round(W * canvas.height / Math.max(1, canvas.width)));
+    const off = document.createElement('canvas'); off.width = W; off.height = H;
+    const ctx = off.getContext('2d', { willReadFrequently: true });
+    const dur = Math.max(.8, clip.end - clip.start);
+    const fps = 15, count = Math.min(64, Math.max(16, Math.round(dur * fps)));
+    const simM = new Match('qualifier', 1); simM.kickoff('zone', 'zone'); simM.say = null;
+    const simLooks = clip.tape[0].looks.map(l => ({ ...l }));
+    const tmp = { m: simM, looks: simLooks, tape: clip.tape, i: 0 };
+    const frames = [];
+    for (let i = 0; i < count; i++) {
+      const t = clip.start + (i / (count - 1)) * dur;
+      applyTapeFrame(tmp, t);
+      const prog = clamp((t - clip.start) / Math.max(.2, clip.goal - clip.start), 0, 1);
+      stage.setZoom(1.06 + .44 * (prog * prog * (3 - 2 * prog)), tmp.m.ball.x, tmp.m.ball.y);
+      stage.begin();
+      stage.sync(tmp.m, tmp.looks, tmp.m.bobbles.length, T, { dt: 1 / fps, clock: t, calm: true, pops: {}, boxAges: {} });
+      stage.draw({ shake: 0, flash: 0, spots, clock: t, hype: t >= clip.goal ? 1 : .4, dt: 1 / fps });
+      ctx.drawImage(canvas, 0, 0, W, H);
+      frames.push({ rgba: ctx.getImageData(0, 0, W, H).data, delayCs: Math.round(100 / fps) });
+    }
+    const bytes = encodeGif(W, H, frames);
+    const blob = new Blob([bytes], { type: 'image/gif' });
+    const fname = `bobble-cars-goal-${clip.score?.join('-') || 'clip'}.gif`;
+    const file = new File([blob], fname, { type: 'image/gif' });
+    if (navigator.canShare?.({ files: [file] })) {
+      await navigator.share({ files: [file], title: 'Bobble Cars Goal' }).catch(() => {});
+    } else {
+      const url = URL.createObjectURL(blob);
+      const a = Object.assign(document.createElement('a'), { href: url, download: fname });
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    }
+  } finally {
+    m = m0; looks = looks0;
+    stage.setZoom(z0.on ? z0.k : 1, z0.x, z0.z);
+    gifBusy = false;
+    if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = oldText || 'Save GIF'; }
+  }
+}
+
+function encodeReplayLink(log) {
+  try {
+    const json = JSON.stringify(log);
+    const b64 = btoa(unescape(encodeURIComponent(json))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    if (b64.length > 6000) return null;
+    return `${location.origin}${location.pathname}?replay=${b64}`;
+  } catch { return null; }
+}
+function decodeReplayLink(str) {
+  try {
+    const b64 = str.replace(/-/g, '+').replace(/_/g, '/');
+    const pad = b64 + '==='.slice((b64.length + 3) % 4);
+    const data = JSON.parse(decodeURIComponent(escape(atob(pad))));
+    if (!data || data.v !== 1 || !Array.isArray(data.kicks) || !Array.isArray(data.clubs)) return null;
+    return data;
+  } catch { return null; }
+}
+
+function playHighlightReel(clips, done) {
+  let idx = 0;
+  const runNext = () => {
+    if (idx >= clips.length) return done();
+    const clip = clips[idx++];
+    replay(runNext, clip, `Highlight ${idx}/${clips.length}`);
+  };
+  close();
+  runNext();
+}
+
+function loadSharedReplay(log) {
+  kinds = log.clubs.map(k => SIDES[k] ? k : CLUB_KEYS[0]);
+  names = [T(0).club, T(1).club];
+  m = new Match(MODES[log.mode] ? log.mode : 'qualifier', log.seed >>> 0);
+  repair(); setupBoard();
+  const clips = [];
+  for (const kick of log.kicks) {
+    m.kickoff(kick.forms[0], kick.forms[1]);
+    looks = m.all.map(b => ({ yaw: b.team ? Math.PI : 0, w: 0, arm: 0, spin: 0, lean: 0, prec: 0, tilt: 0, way: 0, tum: 0, speed: 0, steer: 0, roll: 0, fwd: 1 }));
+    let r = 0; const tBuf = [], mBuf = [];
+    const cap = () => ({ t: r, at: m.all.map(({ x, y, z, vx, vy, r: rad }) => ({ x, y, z, vx, vy, r: rad })), looks: looks.map(l => ({ ...l, phase: 'play' })), fields: m.fields.map(f => ({ ...f })), fx: { ...m.fx }, home: [...m.home] });
+    for (const turn of kick.turns) {
+      m.startTurn();
+      if (turn.u) for (const u of turn.u) { m.hand[u.t] = u.k; m.use(u.t, u.at || {}); }
+      if (!tBuf.length) { tBuf.push(cap()); r += .34; } else { r += .42; tBuf.push(cap()); }
+      m.launch(turn.p.map(s => (s || []).map(v => v || undefined)));
+      tBuf.push(cap());
+      let goalT = null;
+      for (let i = 0; i < 900; i++) {
+        const end = m.step(); r += STEP;
+        for (let bi = 0; bi < m.bobbles.length; bi++) {
+          const b = m.bobbles[bi], v = Math.hypot(b.vx, b.vy);
+          if (v > 20) looks[bi].yaw = Math.atan2(b.vy, b.vx);
+          looks[bi].speed = v; looks[bi].big = !!b.big; looks[bi].ghost = !!b.ghost;
+        }
+        if (i % 2 === 0) tBuf.push(cap());
+        if (end) {
+          if (m.scored !== null && goalT === null) {
+            goalT = r; mBuf.push({ t: r, kind: 'goal', weight: 1.4 });
+            for (let j = 0; j < 200; j++) { m.step(); r += STEP; if (j % 2 === 0) tBuf.push(cap()); }
+          }
+          break;
+        }
+      }
+      const res = m.settle();
+      if (goalT !== null) {
+        const startT = Math.max(tBuf[0].t, goalT - 4.8), endT = Math.min(r, goalT + 1.7);
+        clips.push({
+          start: startT, end: endT, goal: goalT, strike: goalT - .5,
+          scorer: m.scored, score: [...m.score], turn: m.turn,
+          tape: tBuf.filter(f => f.t >= startT - .2 && f.t <= endT + .1),
+          sfx: [], moments: mBuf.filter(e => e.t >= startT && e.t <= endT), clubs: [...kinds],
+        });
+        break;
+      }
+      if (res === 'end') break;
+    }
+  }
+  if (!clips.length) { title(); return; }
+  matchGoals = clips;
+  matchLog = log;
+  const finishShared = () => {
+    phase = 'menu'; stage.setZoom(1); $('#letterbox').hidden = true;
+    menu(`<h2>Shared Highlights</h2><p class="lead">${T(0).club} ${m.score[0]} – ${m.score[1]} ${T(1).club}</p><div class="hlbar"><button id="hlwatch">Replay highlights (${clips.length})</button><button id="hlgif">Save GIF</button></div><div class="acts"><button class="main" id="playnow" style="width:100%">Play Bobble Cars</button></div>`, 'end');
+    $('#hlwatch').onclick = () => { snd.ui('click'); playHighlightReel(clips, finishShared); };
+    $('#hlgif').onclick = e => { snd.ui('click'); exportGoalGif(clips.at(-1), e.currentTarget); };
+    $('#playnow').onclick = () => { snd.ui('click'); history.replaceState(null, '', location.pathname); title(); };
+  };
+  playHighlightReel(clips, finishShared);
 }
 
 function ended() {
@@ -479,8 +768,19 @@ function ended() {
   const acts = online()
     ? `<button id="home">Leave room</button><button class="main" id="again">Back to lobby</button>`
     : `<button id="home">Match lobby</button><button class="main" id="again">Play again</button>`;
-  menu(`<h1>${heading}</h1><div class="final">${side(0)}${side(1)}</div><p>Full time after ${m.turn} turn${m.turn > 1 ? 's' : ''}</p><div class="acts">${acts}</div>`, 'end');
+  const shareUrl = matchGoals.length && matchLog ? encodeReplayLink(matchLog) : null;
+  const hlRow = matchGoals.length
+    ? `<div class="hlbar"><button id="hlwatch">Highlights (${matchGoals.length})</button><button id="hlgif">Save GIF</button>${shareUrl ? `<button id="hlshare">Share link</button>` : ''}</div>`
+    : '';
+  menu(`<h1>${heading}</h1><div class="final">${side(0)}${side(1)}</div><p>Full time after ${m.turn} turn${m.turn > 1 ? 's' : ''}</p>${hlRow}<div class="acts">${acts}</div>`, 'end');
   $('#menu').querySelectorAll('.face').forEach((c, t) => face(c, kinds[t]));
+  if ($('#hlwatch')) $('#hlwatch').onclick = () => { snd.ui('click'); playHighlightReel(matchGoals, ended); };
+  if ($('#hlgif')) $('#hlgif').onclick = e => { snd.ui('click'); exportGoalGif(matchGoals.at(-1), e.currentTarget); };
+  if ($('#hlshare')) $('#hlshare').onclick = () => {
+    snd.ui('click');
+    if (navigator.share) navigator.share({ title: 'Bobble Cars Highlights', url: shareUrl }).catch(() => {});
+    else navigator.clipboard?.writeText(shareUrl).then(() => { $('#hlshare').textContent = 'Copied!'; setTimeout(() => { if ($('#hlshare')) $('#hlshare').textContent = 'Share link'; }, 1400); }).catch(() => prompt('Share this highlight link:', shareUrl));
+  };
   $('#again').onclick = () => { snd.ui('click'); if (online()) net.send({ type: 'lobby' }); else start(); };
   $('#home').onclick = () => { snd.ui('click'); if (online()) { net.leave(); title(); } else lobby(); };
 }
@@ -496,6 +796,7 @@ function onNet(msg) {
   if (msg.type === 'kickoff') { forms = msg.forms; kickoffPlay(); return; }
   if (msg.type === 'power') {
     if (m && m.use(msg.side, msg.at)) {
+      turnUses.push({ t: msg.side, k: msg.kind, at: msg.at || {} });
       if (msg.kind === 'swap') shake = 6;
       if (msg.side !== mySide()) {
         shout(POWERS[msg.kind].name, msg.side, true);
@@ -506,6 +807,15 @@ function onNet(msg) {
       }
       spent(msg.kind);
     }
+    return;
+  }
+  if (msg.type === 'replay_skip') {
+    skipVote.count = msg.count || 0; skipVote.total = msg.total || skipVote.total;
+    if (phase === 'replay' && film) { const o = $('#shout'); o.innerHTML = replayBarHtml(film); bindReplayBar(); }
+    return;
+  }
+  if (msg.type === 'replay_done') {
+    if (phase === 'replay' && film) cutFilm();
     return;
   }
   if (msg.type === 'mate_plan') { matePlans[msg.id] = msg; if (m && (phase === 'plan' || phase === 'wait_net')) showMates(); return; }
@@ -567,14 +877,21 @@ function settingsModal(back) {
   modalBack = back;
   const curCarBtn = carBtnMode();
   const rotRow = isTouch() || isPhoneSize() ? '' : `<fieldset class="gap"><legend>Pitch angle</legend><div class="row"><button data-rot="0" aria-pressed="${!turned()}">Landscape</button><button data-rot="1" aria-pressed="${turned()}">Rotated</button></div></fieldset>`;
+  const chRow = (k, labelTxt) => `<div class="volrow"><button data-chbtn="${k}">${set.ch[k] > 0 ? labelTxt : `${labelTxt} off`}</button><input type="range" data-ch="${k}" min="0" max="100" value="${Math.round(set.ch[k] * 100)}" aria-label="${labelTxt} volume"><output data-chout="${k}">${Math.round(set.ch[k] * 100)}%</output></div>`;
   menu(`<h2>Settings</h2>
-    <fieldset class="gap"><legend>Aiming</legend>${opts('aim', [['drag', 'Drag', 'Pull arrow from car'], ['click', 'Click to aim', 'Pick car, then spot']])}</fieldset>
+    <fieldset class="gap"><legend>Aiming</legend>${opts('aim', [['drag', 'Drag', 'Pull arrow, double-tap to clear'], ['click', 'Click to aim', 'Pick car, then spot']])}</fieldset>
     <fieldset class="gap"><legend>Stadium lighting</legend>${opts('light', Object.entries(LIGHTS).map(([k, l]) => [k, l.name]))}</fieldset>
     <fieldset class="gap"><legend>Ball style</legend>${opts('ball', Object.entries(BALLS).map(([k, b]) => [k, b.name]))}</fieldset>
+    <fieldset class="gap"><legend>Dramatic slow-mo</legend>${opts('slowmo', [['on', 'On', 'Near-goal & big saves'], ['off', 'Off', 'Full speed']])}</fieldset>
     <fieldset class="gap"><legend>Solo turn clock (vs CPU)</legend>${opts('soloClock', [['off', 'Off', 'Take your time'], ['on', '15 seconds', 'Match clock']])}</fieldset>
     <fieldset class="gap"><legend>Next car button</legend>${opts('carBtn', [['off', 'Off'], ['left', 'Left thumb'], ['right', 'Right thumb']], curCarBtn)}</fieldset>
     ${rotRow}
-    <fieldset class="gap"><legend>Audio</legend><div class="volrow"><button id="smute">${snd.on ? 'Mute' : 'Unmute'}</button><input id="svol" type="range" min="0" max="100" value="${Math.round(set.vol * 100)}" aria-label="Volume"><output id="svolout">${Math.round(set.vol * 100)}%</output></div></fieldset>
+    <fieldset class="gap"><legend>Audio</legend>
+      <div class="volrow"><button id="smute">${snd.on ? 'Master' : 'Muted'}</button><input id="svol" type="range" min="0" max="100" value="${Math.round(set.vol * 100)}" aria-label="Master volume"><output id="svolout">${Math.round(set.vol * 100)}%</output></div>
+      ${chRow('sfx', 'Effects')}
+      ${chRow('crowd', 'Crowd')}
+      ${chRow('ui', 'UI')}
+    </fieldset>
     <div class="acts"><button class="main" id="done" style="width:100%">Done</button></div>`, 'settings');
   choices((s, k) => {
     if (s === 'ball') stage.setBall(k);
@@ -588,22 +905,41 @@ function settingsModal(back) {
   $('#svol').oninput = e => {
     const v = Number(e.target.value) / 100;
     set.vol = v; snd.volume = v;
-    if (v > 0 && set.muted) { set.muted = false; snd.setMute(false); $('#smute').textContent = 'Mute'; }
+    if (v > 0 && set.muted) { set.muted = false; snd.setMute(false); $('#smute').textContent = 'Master'; }
     $('#svolout').textContent = `${e.target.value}%`;
     save(); tools();
   };
   $('#smute').onclick = () => {
     snd.wake(); set.muted = !set.muted; snd.setMute(set.muted); save(); tools();
-    $('#smute').textContent = snd.on ? 'Mute' : 'Unmute';
+    $('#smute').textContent = snd.on ? 'Master' : 'Muted';
     if (snd.on) snd.ui('click');
   };
+  const chLabels = { sfx: 'Effects', crowd: 'Crowd', ui: 'UI' };
+  const syncCh = k => {
+    const pct = Math.round(set.ch[k] * 100);
+    const inp = $(`[data-ch="${k}"]`), out = $(`[data-chout="${k}"]`), btn = $(`[data-chbtn="${k}"]`);
+    if (inp) inp.value = pct;
+    if (out) out.textContent = `${pct}%`;
+    if (btn) btn.textContent = pct > 0 ? chLabels[k] : `${chLabels[k]} off`;
+  };
+  $('#menu').querySelectorAll('[data-ch]').forEach(inp => inp.oninput = e => {
+    const k = e.target.dataset.ch;
+    set.ch[k] = Number(e.target.value) / 100;
+    snd.setChannels(set.ch); save(); syncCh(k);
+  });
+  $('#menu').querySelectorAll('[data-chbtn]').forEach(btn => btn.onclick = () => {
+    snd.wake(); const k = btn.dataset.chbtn;
+    set.ch[k] = set.ch[k] > 0 ? 0 : 1;
+    snd.setChannels(set.ch); save(); syncCh(k);
+    if (set.ch[k] > 0) snd.ui('click');
+  });
   $('#done').onclick = () => { snd.ui('click'); back(); };
 }
 
 function rulesModal(back) {
   modalBack = back;
   menu(`<h2>How to Play</h2>
-    <p>Aim your cars, then both teams launch at once. Two grass stripes of pull is full power; bring an arrow back to the car to cancel. You can also pre-aim cars that stop moving during a turn.</p>
+    <p>Aim your cars, then both teams launch at once. Drag again to continue from your current arrow; double-tap anywhere or pull back to the car to clear it. You can also pre-aim cars that stop moving during a turn.</p>
     <p>Drive into a supply crate on the halfway line to win a power-up (up to two crates can sit on the pitch at once).</p>
     <dl>${Object.entries(POWERS).map(([k, p]) => `<div>${icon(k)}<dt>${p.name}</dt><dd>${p.text}</dd></div>`).join('')}</dl>
     <div class="acts"><button class="main" id="done" style="width:100%">Back</button></div>`, 'rules');
@@ -813,8 +1149,6 @@ function hud() {
   const maxTurns = MODES[m.mode].turns, remTurns = Math.max(0, maxTurns - m.turn);
   [0, 1].forEach(t => $('#s' + t).textContent = m.score[t]);
   $('#turn').textContent = m.golden ? 'Golden Goal' : remTurns <= 10 && m.turn > 0 ? `${remTurns} turns left` : `First to ${MODES[m.mode].goals}`;
-  const boxes = m.boxes?.length || 0;
-  $('#box').textContent = !m.turn ? '' : boxes >= 2 ? '2 crates out' : boxes === 1 ? `1 crate · next in ${m.untilBox}` : m.untilBox <= 1 ? 'Crate next turn' : `Crate in ${m.untilBox}`;
 
   // Ready + Clock only visible during planning / waiting
   const startEl = $('#start'), go = $('#go'), total = online() ? myCars.length : 4;
@@ -826,17 +1160,29 @@ function hud() {
   ticks();
 
   const bs = botSide();
-  [0, 1].forEach(t => {
-    const b = $('#p' + t), k = m.hand[t], p = POWERS[k];
-    const mine = t === who && t !== bs && (!online() || t === mySide());
-    const now = mine && on && p;
-    b.disabled = !now;
-    b.className = 'power' + (p ? ' has' : '') + (mine ? ' mine' : ' alt');
-    b.setAttribute('aria-pressed', !!(now && placing));
-    if (!p) { b.innerHTML = ''; return; }
-    if (!mine) { b.innerHTML = `${icon('mystery')}<span><b>Power-up</b><small>Hidden</small></span>`; return; }
-    b.innerHTML = `${icon(k)}<span><b>${now && placing ? (p.use === 'bobble' ? (k === 'moveplayer' ? 'Pick any car' : 'Pick your car') : p.aim ? 'Place & aim' : 'Tap pitch') : p.name}</b><small>${p.text}</small></span>${now ? (placing ? '<em>Cancel</em>' : '<em>Use<i> (P)</i></em>') : ''}`;
-  });
+  const mineTeam = online() ? mySide() : (friend() ? who : offSeat);
+  const myK = m.hand[mineTeam], myP = POWERS[myK];
+  const canUseMine = on && !paused && mineTeam === who && mineTeam !== bs && !!myP;
+  const mp = $('#my-pow');
+  mp.hidden = !myP || !canUseMine;
+  mp.disabled = !canUseMine;
+  mp.style.setProperty('--c', T(mineTeam).c);
+  mp.setAttribute('aria-pressed', !!(canUseMine && placing));
+  if (myP && canUseMine) {
+    const sub = placing
+      ? (myP.use === 'bobble' ? (myK === 'moveplayer' ? 'Pick any car' : 'Pick your car') : myP.aim ? 'Place & aim' : 'Tap pitch')
+      : 'Tap to use';
+    mp.title = `${myP.name}: ${myP.text}`;
+    mp.innerHTML = `${icon(myK)}<span><b>${myP.name}</b><small>${placing ? `${sub} · Cancel` : sub}</small></span>`;
+  } else {
+    mp.innerHTML = '';
+  }
+
+  const oppTeam = 1 - mineTeam, oppK = m.hand[oppTeam], oppP = POWERS[oppK];
+  const op = $('#opp-pow');
+  op.hidden = !oppP || paused || phase === 'replay';
+  op.style.setProperty('--c', T(oppTeam).c);
+  op.innerHTML = oppP ? `${icon('mystery')}<span><b>Power-up</b></span>` : '';
 
   const cb = carBtnMode();
   const hasPreCar = canPre() && m.bobbles.some(readyCar);
@@ -891,7 +1237,7 @@ const usePower = () => {
   if (undo) drop();
   if (POWERS[k].use === 'now') {
     if (online()) { net.send({ type: 'power', kind: k, at: {} }); return; }
-    if (m.use(who)) { if (k === 'swap') shake = 6; spent(k); }
+    if (m.use(who)) { turnUses.push({ t: who, k, at: {} }); if (k === 'swap') shake = 6; spent(k); }
   } else { placing = !placing; sel = spot = null; snd.ui(placing ? 'click' : 'cancel'); hud(); }
 };
 function cycleCar() {
@@ -914,8 +1260,7 @@ document.addEventListener('fullscreenchange', () => {
   if (!document.fullscreenElement) { try { screen.orientation?.unlock?.(); } catch {} }
   bars = null;
 });
-$('#p0').onclick = () => who === 0 && usePower();
-$('#p1').onclick = () => who === 1 && usePower();
+$('#my-pow').onclick = () => usePower();
 $('#go').onclick = () => { snd.wake(); if (phase === 'plan') drop(); lock(); };
 $('#mute').onclick = () => { snd.wake(); set.muted = !set.muted; snd.setMute(set.muted); save(); tools(); if (snd.on) snd.ui('click'); };
 $('#quit').onclick = () => { snd.wake(); snd.ui('click'); if (paused) resumeMatch(); else pauseMenu(); };
@@ -929,7 +1274,7 @@ $('#ui').addEventListener('click', e => { if (e.detail) document.activeElement?.
 addEventListener('keydown', e => {
   const on = e.target.tagName, go = e.key === 'Enter' || e.key === ' ';
   if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || on === 'SELECT' || go && /BUTTON|SUMMARY|INPUT|TEXTAREA/.test(on)) return;
-  if (go) { e.preventDefault(); snd.wake(); if (phase === 'replay') cutFilm(); else if ($('#menu').hidden) lock(); else $('#menu .main')?.click(); }
+  if (go) { e.preventDefault(); snd.wake(); if (phase === 'replay') requestSkip(); else if ($('#menu').hidden) lock(); else $('#menu .main')?.click(); }
   if (e.key === 'p' || e.key === 'P') usePower();
   if (e.key === 'd' || e.key === 'D') debugFlip();
   if (DBG.on && (e.key === 'r' || e.key === 'R')) again();
@@ -954,6 +1299,17 @@ function powerOf(b, d) {
   let lo = 0, hi = 1; for (let i = 0; i < 24; i++) { const q = (lo + hi) / 2; if (rollOf(v * q) < far) lo = q; else hi = q; } return hi;
 }
 function dragOf(b, l) { const v = top(b), part = Math.min(1, rollOf(v * l) / rollOf(v)), least = floorOf(b); return part >= .5 ? part * FULL : part > least ? DEAD + (part - least) / (.5 - least) * (HALFWAY - DEAD) : DEAD * part / least; }
+const setAimVec = (b, dx, dy) => {
+  const far = Math.hypot(dx, dy), l = powerOf(b, far), list = activePlans(), had = !!list[b.i];
+  list[b.i] = l ? [dx / far * l, dy / far * l] : undefined;
+  if (had !== !!list[b.i]) hud();
+};
+const dragVec = b => {
+  const p = activePlans()[b.i], l = p && Math.hypot(...p);
+  if (!l || l <= .04) return [0, 0];
+  const d = dragOf(b, l);
+  return [p[0] / l * d, p[1] / l * d];
+};
 const setAim = (b, e, direct, ox, oy) => {
   const [x, y] = stage.world(e);
   let dx = x - ox, dy = y - oy;
@@ -961,12 +1317,10 @@ const setAim = (b, e, direct, ox, oy) => {
     const k = m.ball, lift = k.r, [ux, uy] = stage.world(e, lift), over = clamp(2.5 - Math.hypot(ux - k.x, uy - k.y) / k.r * 1.5, 0, 1), [ax, ay] = stage.world(e, lift * over);
     dx = ax - b.x; dy = ay - b.y;
   }
-  const far = Math.hypot(dx, dy), l = powerOf(b, far), list = activePlans(), had = !!list[b.i];
-  list[b.i] = l ? [dx / far * l, dy / far * l] : undefined;
-  if (had !== !!list[b.i]) hud();
+  setAimVec(b, dx, dy);
 };
 canvas.onpointerdown = e => {
-  if (phase === 'replay') return cutFilm();
+  if (phase === 'replay') return requestSkip();
   snd.wake();
   if (paused) return;
   const preAim = canPre();
@@ -978,20 +1332,22 @@ canvas.onpointerdown = e => {
     if (POWERS[k].use === 'bobble') {
       const b = near(e, k === 'moveplayer');
       if (b) {
-        if (online()) net.send({ type: 'power', kind: k, at: { i: b.i, team: b.team } });
-        else if (m.use(who, { i: b.i, team: b.team })) spent(k);
+        const at = { i: b.i, team: b.team };
+        if (online()) net.send({ type: 'power', kind: k, at });
+        else if (m.use(who, at)) { turnUses.push({ t: who, k, at }); spent(k); }
       }
     } else spot = { x, y, a: who ? Math.PI : 0, down: true };
     return;
   }
   const on = set.aim === 'click' && sel ? null : near(e, false, preAim), b = on || (preAim ? (readyCar(sel) ? sel : null) : sel);
   if (!b) return;
-  if (b !== sel) snd.ui('select');
+  const switched = b !== sel;
+  if (switched) snd.ui('select');
   if (set.aim === 'click') { if (on) hold(b); else setAim(b, e, true); drag = { b, x, y, id: e.pointerId, moved: !on, direct: true, on: !!on, click: true }; return; }
   hold(b);
-  const tapAim = !on && e.pointerType === 'mouse';
-  drag = { b, x, y, id: e.pointerId, moved: tapAim, direct: !!on || e.pointerType === 'mouse', on: !!on };
-  if (tapAim) setAim(b, e, true, x, y);
+  // Continue smoothly from the selected car's existing arrow distance & direction (thumb ratchet).
+  const [bx, by] = dragVec(b), cont = Math.hypot(bx, by) > 1;
+  drag = { b, x, y, bx, by, cont, switched, id: e.pointerId, moved: false, direct: !cont && (!!on || e.pointerType === 'mouse'), on: !!on, type: e.pointerType };
 };
 canvas.onpointermove = e => {
   if (paused) return;
@@ -1007,21 +1363,36 @@ canvas.onpointermove = e => {
   if (!drag && sel && set.aim === 'click' && e.pointerType === 'mouse') setAim(sel, e, true);
   if (!drag || e.pointerId !== drag.id) return;
   if (drag.shift) { drag.b.x = clamp(x, -AX + 30, AX - 30); drag.b.y = clamp(y, -AY + 30, AY - 30); return; }
-  if (Math.hypot(x - drag.x, y - drag.y) > (drag.click ? 14 : 4)) drag.moved = true;
+  if (Math.hypot(x - drag.x, y - drag.y) > (drag.click ? 14 : 5)) drag.moved = true;
   if (!drag.moved) return;
-  setAim(drag.b, e, drag.direct, drag.x, drag.y);
+  if (drag.cont) setAimVec(drag.b, drag.bx + (x - drag.x), drag.by + (y - drag.y));
+  else setAim(drag.b, e, drag.direct, drag.x, drag.y);
 };
 canvas.onpointerup = e => {
   if (drag && e.pointerId !== drag.id) return;
   if (drag?.shift) snap = m.clone();
-  if (drag && !drag.shift && !drag.on && !drag.moved && (phase === 'plan' || canPre())) setAim(drag.b, e, true, drag.x, drag.y);
+  if (drag && !drag.shift && !drag.moved && (phase === 'plan' || canPre())) {
+    const now = performance.now();
+    // Double-tap anywhere on screen while a car is selected clears its arrow.
+    if (!drag.switched && sel && now - lastTap.t < 340) {
+      const list = activePlans();
+      if (list[sel.i]) { list[sel.i] = undefined; snd.ui('cancel'); hud(); }
+      lastTap.t = 0;
+    } else {
+      lastTap = { t: now, x: e.clientX, y: e.clientY };
+      if (!drag.click && drag.type === 'mouse' && !drag.on && !drag.cont) setAim(drag.b, e, true, drag.x, drag.y);
+    }
+  } else if (drag?.moved) {
+    lastTap.t = 0;
+  }
   if (drag && (!drag.click || drag.moved)) { undo = null; if (drag.click) sel = null; }
   drag = null;
   if (phase === 'plan' && placing && spot?.down) {
     const k = m.hand[who];
     if (m.canPlace(k, spot.x, spot.y, spot.a)) {
-      if (online()) { net.send({ type: 'power', kind: k, at: { x: spot.x, y: spot.y, a: spot.a } }); placing = false; spot = null; hud(); }
-      else if (m.use(who, spot)) spent(k);
+      const at = { x: spot.x, y: spot.y, a: spot.a };
+      if (online()) { net.send({ type: 'power', kind: k, at }); placing = false; spot = null; hud(); }
+      else if (m.use(who, at)) { turnUses.push({ t: who, k, at }); spent(k); }
     } else { spot = null; snd.ui('cancel'); }
   }
 };
@@ -1047,6 +1418,29 @@ function room() {
   return bars = { k, top, bottom, mob };
 }
 
+function updateHudFade() {
+  const hudEls = [$('#board'), $('#actions'), $('#opp-pow'), $('#nextcar')];
+  if (!m || paused || phase === 'menu' || phase === 'form' || phase === 'replay') {
+    for (const el of hudEls) el?.classList.remove('ghosted');
+    return;
+  }
+  const dragging = !!(drag && drag.moved);
+  const pts = [stage.project(m.ball.x, m.ball.y, m.ball.z + m.ball.r)];
+  if (phase === 'plan') {
+    for (const b of m.bobbles) pts.push(stage.project(b.x, b.y, b.z + 10));
+  }
+  const hitsRect = (el, pad) => {
+    if (!el || el.hidden) return false;
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height) return false;
+    return pts.some(([px, py]) => px >= r.left - pad && px <= r.right + pad && py >= r.top - pad && py <= r.bottom + pad);
+  };
+  $('#board')?.classList.toggle('ghosted', dragging || hitsRect($('#board'), 24));
+  $('#opp-pow')?.classList.toggle('ghosted', dragging || hitsRect($('#opp-pow'), 22));
+  $('#actions')?.classList.toggle('ghosted', dragging || (phase !== 'plan' && hitsRect($('#actions'), 24)));
+  $('#nextcar')?.classList.toggle('ghosted', dragging || (phase !== 'plan' && hitsRect($('#nextcar'), 20)));
+}
+
 function draw() {
   const { top, bottom, mob } = room(); stage.fit(turned(), top, bottom, mob); stage.begin();
   const film0 = phase === 'replay' && film?.m ? film : null, m0 = m, looks0 = looks;
@@ -1062,7 +1456,6 @@ function draw() {
         const aimed = !!(plans[who]?.[b.i] && Math.hypot(...plans[who][b.i]) > .04);
         const unAimed = phase === 'plan' && mine && !aimed;
         if (unAimed) {
-          // Clear bright pulse on cars still needing an aim
           stage.ring(b.x, b.y, b.r + 7 + beat * .6, '#f6e8a8', 3.2, 0, .92);
           stage.ring(b.x, b.y, b.r + 3.5, '#14181c', 1.6, 0, .65);
         } else if (mine) {
@@ -1086,6 +1479,7 @@ function draw() {
     stage.bits(bits);
     if (DBG.on && $('#dbg') && m && /plan|show|play|rest/.test(phase)) { debugDraw(stage.g, m, plans, phase, who, sel, t => T(t).c); if ($('#dbg').textContent !== DBG.text) $('#dbg').textContent = DBG.text; }
     stage.draw({ shake: calm ? 0 : shake, flash, spots, clock: calm ? 0 : clock % 1000, hype: calm ? 0 : cheer, dt: frameDt });
+    updateHudFade();
   } finally { m = m0; looks = looks0; }
 }
 
@@ -1133,16 +1527,28 @@ function tick(dt) {
     pendingSave.t -= dt;
     if (pendingSave.t <= 0) {
       if (m && m.scored === null) {
+        tagMoment('save', pendingSave.close ? 1.2 : .9);
         snd.crowd(pendingSave.close ? .85 : .68);
         logSfx('crowd', pendingSave.close ? .8 : .62);
         cheer = Math.max(cheer, .95);
-        if (pendingSave.close) hang(.4);
+        if (pendingSave.close && set.slowmo === 'on') hang(.38);
       }
       pendingSave = null;
     }
   }
   const live = () => phase === 'play' || (phase === 'rest' && m.scored !== null);
   if (live()) {
+    if (phase === 'play' && m.scored === null) {
+      if (drama.onTarget) drama.eta = Math.max(0, drama.eta - dt * pace);
+      const nearGoal = Math.max(0, (Math.abs(m.ball.x) - (AX - 155)) / 155);
+      tension = drama.onTarget && drama.eta < .52
+        ? clamp(1 - drama.eta / .52, nearGoal * .5, 1)
+        : Math.max(pendingSave ? .85 : 0, nearGoal * .55);
+      cheer = Math.max(cheer, tension * .9);
+      if (set.slowmo === 'on' && !calm && drama.onTarget && drama.eta < .38 && Math.abs(m.ball.x) > AX - 155) {
+        pace = Math.min(pace, .52);
+      }
+    }
     const go = dt * DBG.speed * pace; acc += go; reel += go; const hadBoxes = m.boxes.length, hadPre = canPre() && m.bobbles.some(readyCar);
     while (acc >= STEP && live()) {
       acc -= STEP; debugTrail(m);
@@ -1153,8 +1559,8 @@ function tick(dt) {
       if (end && phase === 'play') over();
     }
     if (hadBoxes !== m.boxes.length || (canPre() && m.bobbles.some(readyCar) !== hadPre)) hud();
-    if (phase === 'play' || (film && reel < film.goal + .95)) tape.push({ t: reel, at: m.all.map(({ x, y, z, vx, vy, r }) => ({ x, y, z, vx, vy, r })), looks: looks.map(l => ({ ...l, phase: 'play' })) });
-    while (tape.length && tape[0].t < reel - 10) tape.shift();
+    if (phase === 'play' || (film && reel < film.goal + 1.78)) tape.push(snapFrame());
+    while (tape.length && tape[0].t < reel - 15) tape.shift();
   }
   if (then && (wait -= dt) <= 0) { const f = then; then = null; f(); }
   if (m) m.bobbles.forEach((b, i) => {
@@ -1197,6 +1603,10 @@ function tick(dt) {
 window.headknock = { get m() { return m; }, get phase() { return phase; }, get plans() { return plans; }, get sel() { return sel; }, stage, hud, set left(v) { left = v; } };
 addEventListener('pointerdown', () => snd.wake(), { once: true, capture: true });
 tools();
-const joinCode = new URLSearchParams(location.search).get('room');
-if (joinCode) onlineMenu(joinCode); else title();
+const params = new URLSearchParams(location.search);
+const sharedReplay = params.get('replay') ? decodeReplayLink(params.get('replay')) : null;
+const joinCode = params.get('room');
+if (sharedReplay) loadSharedReplay(sharedReplay);
+else if (joinCode) onlineMenu(joinCode);
+else title();
 requestAnimationFrame(frame);

@@ -52,6 +52,7 @@ export function leaveRoom(client) {
     r.phase = 'lobby';
     r.forms = [null, null];
     r.plans = new Map();
+    r.skips = new Set();
     r.botPlan = null;
     for (const c of r.clients) c.ready = false;
     broadcast(r, { type: 'opp_left', name: client.name });
@@ -107,7 +108,7 @@ export function handleMsg(client, msg) {
     const r = {
       code, host: client.id, mode: msg.mode || 'qualifier', bot: 'normal',
       clubs: [club0, club1], phase: 'lobby', clients: new Set([client]),
-      forms: [null, null], plans: new Map(), planTurn: 0, botPlan: null,
+      forms: [null, null], plans: new Map(), skips: new Set(), planTurn: 0, botPlan: null,
     };
     rooms.set(code, r);
     client.room = r;
@@ -187,6 +188,7 @@ export function handleMsg(client, msg) {
     r.phase = 'match';
     r.forms = [null, null];
     r.plans = new Map();
+    r.skips = new Set();
     r.botPlan = null;
     r.planTurn = 0;
     const seed = new DataView(randomBytes(4).buffer).getUint32(0);
@@ -217,6 +219,7 @@ export function handleMsg(client, msg) {
       const forms = [...r.forms];
       r.forms = [null, null];
       r.plans = new Map();
+      r.skips = new Set();
       r.botPlan = null;
       broadcast(r, { type: 'kickoff', forms });
     }
@@ -258,10 +261,24 @@ export function handleMsg(client, msg) {
     return;
   }
 
+  if (type === 'replay_skip' && r.phase === 'match' && (client.seat === 0 || client.seat === 1)) {
+    if (!r.skips) r.skips = new Set();
+    r.skips.add(client.id);
+    const seated = seatedPlayers(r);
+    const count = seated.filter(c => r.skips.has(c.id)).length;
+    broadcast(r, { type: 'replay_skip', count, total: seated.length });
+    if (count >= seated.length) {
+      r.skips.clear();
+      broadcast(r, { type: 'replay_done' });
+    }
+    return;
+  }
+
   if (type === 'lobby') {
     r.phase = 'lobby';
     r.forms = [null, null];
     r.plans = new Map();
+    r.skips = new Set();
     r.botPlan = null;
     for (const c of r.clients) c.ready = false;
     broadcast(r, roomView(r));

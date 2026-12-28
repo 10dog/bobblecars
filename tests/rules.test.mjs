@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TUNE, Match, AX, AY, ROUND, HALF, STEP, CORNERS, PIECE, padOf, speedToRoll } from '../src/rules.js';
+import { TUNE, Match, AX, AY, GOAL_H, ROUND, HALF, STEP, CORNERS, PIECE, POWERS, pickPower, padOf, speedToRoll } from '../src/rules.js';
 import { think, thinkAsync, botUse } from '../src/bot.js';
 
 test('deterministic simulation: identical seeds and plans yield identical end state', () => {
@@ -276,20 +276,49 @@ test('Ramp carries a fast ball up and over, and a slow one rolls back down', () 
   assert.ok(slow.x < -PIECE.ramp.hx && slow.high < PIECE.ramp.h, JSON.stringify(slow));
 });
 
-test('power-up boxes stack up to two on opposite halfway pads without deleting the first', () => {
+test('power-up boxes start on turn 2 and stack up to two on opposite halfway pads', () => {
   const m = new Match('qualifier', 12);
   m.kickoff('forward', 'zone');
-  m.startTurn(); // turn 1 -> 1st box
+  m.startTurn(); // turn 1 -> no crate yet
+  assert.equal(m.boxes.length, 0);
+  m.startTurn(); // turn 2 -> 1st box
   assert.equal(m.boxes.length, 1);
   const first = { ...m.boxes[0] };
-  m.startTurn(); // turn 2 -> countdown
+  m.startTurn(); // turn 3 -> countdown
   assert.equal(m.boxes.length, 1);
-  m.startTurn(); // turn 3 -> 2nd box on opposite pad
+  m.startTurn(); // turn 4 -> 2nd box on opposite pad
   assert.equal(m.boxes.length, 2);
   assert.equal(m.boxes[0].id, first.id);
   assert.equal(m.boxes[0].y, -m.boxes[1].y);
   m.startTurn(); m.startTurn(); m.startTurn();
   assert.equal(m.boxes.length, 2); // never exceeds two
+});
+
+test('power-up drop tiers favour tactical pieces over rare disruptors', () => {
+  const counts = Object.fromEntries(Object.keys(POWERS).map(k => [k, 0]));
+  for (let i = 0; i < 2600; i++) counts[pickPower((i + .5) / 2600)]++;
+  assert.ok(counts.boost > counts.swap * 2.5);
+  assert.ok(counts.block > counts.moveball * 2.5);
+  assert.ok(counts.beach > counts.swap * 1.2);
+});
+
+test('Beach Ball stays below screen height on a full hit and hits the crossbar when high', () => {
+  const m = lab(), a = m.bobbles[0];
+  m.hand[0] = 'beach';
+  assert.ok(m.use(0));
+  Object.assign(m.ball, { x: 0, y: 110 });
+  Object.assign(a, { x: -60, y: 110, vx: 600 });
+  let peak = 0;
+  for (let i = 0; i < 240; i++) { m.step(); peak = Math.max(peak, m.ball.z); }
+  assert.ok(peak > 10 && peak < 60, `beach ball peak height ${peak}`);
+
+  const m2 = lab(), events = [];
+  m2.hand[0] = 'beach'; m2.use(0);
+  m2.say = k => events.push(k);
+  Object.assign(m2.ball, { x: AX - 35, y: 0, z: GOAL_H - m2.ball.r, vx: 420, vy: 0, vz: 0 });
+  for (let i = 0; i < 20; i++) m2.step();
+  assert.equal(m2.scored, null);
+  assert.ok(events.includes('post'));
 });
 
 test('relaxed placement allows near-goal placement while blocking corners and overlaps', () => {
