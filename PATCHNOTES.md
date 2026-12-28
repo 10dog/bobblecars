@@ -8,7 +8,7 @@
 - Dragging again while a car is selected now continues from its existing arrow distance and angle instead of resetting to zero.
 - Double-tapping anywhere on screen while a car is selected clears its arrow.
 - Moved your held power-up button next to Ready at the bottom-right, and faded overlapping HUD bars while dragging or when the ball or cars pass underneath.
-- Goal replays now keep a rolling multi-turn build-up buffer, play longer after the goal (`0.9s -> 1.7s`), slow down automatically around key moments, support online skip voting, and can be exported as GIFs or shared via highlight links at full time.
+- Goal replays show the scoring turn with a short pre-launch beat and longer post-goal tail (`0.9s -> 1.7s`), slow down automatically around key moments, support online skip voting, and can be exported as GIFs or shared via highlight links at full time.
 - Added a shared tension lookahead for live dramatic slow-mo on close goal-line shots, saves, and post hits (toggleable in Settings, on by default).
 - Removed the looping white-noise ambient crowd track, replaced noise-based crowd cues with low formant swells, and added independent Effects, Crowd, and UI audio controls in Settings.
 - Beach Ball size: 26 -> 19; weight: 0.30 -> 0.34; upward pop on hit: 0.45 -> 0.22; gravity: 0.45 -> 0.68; floor bounce: 0.75 -> 0.52; crossbar check now uses the top of the ball.

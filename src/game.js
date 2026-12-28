@@ -466,15 +466,12 @@ function revealAndLaunch() {
       const cleanPlans = plans.map(side => [0, 1, 2, 3].map(i => side[i] ? [round(side[i][0]), round(side[i][1])] : null));
       matchLog.kicks.at(-1).turns.push({ u: turnUses.length ? turnUses : undefined, p: cleanPlans });
     }
-    // Keep the rolling buffer across turns so goal replays include build-up & a pre-launch beat.
-    if (!tape.length) { reel = 0; tape.push(snapFrame()); }
-    else { reel += .14; tape.push(snapFrame()); }
-    reel += .34;
+    // Record only the scoring turn, starting with a short pre-launch anticipation beat (never stitching the previous turn).
+    tape = []; sfxLog = []; moments = []; reel = 0; lastStrikeT = 0;
+    tape.push(snapFrame());
+    reel = .45;
     m.launch(plans); phase = 'play'; acc = 0; pendingSave = null;
     tape.push(snapFrame());
-    while (tape.length && tape[0].t < reel - 15) tape.shift();
-    while (sfxLog.length && sfxLog[0].t < reel - 15) sfxLog.shift();
-    while (moments.length && moments[0].t < reel - 15) moments.shift();
     predictDrama();
     snd.rev(); logSfx('rev', .8); kickOff(); hud();
   });
@@ -516,7 +513,7 @@ function over() {
     newTurn();
   };
   const captureAndReplay = () => {
-    const startT = Math.max(tape[0].t, film.goal - 4.8);
+    const startT = Math.max(tape[0].t, film.goal - 5.5);
     const endT = Math.min(tape.at(-1).t, film.goal + 1.7);
     const clip = {
       start: startT, end: endT, goal: film.goal, strike: film.strike,
@@ -725,7 +722,8 @@ function loadSharedReplay(log) {
     for (const turn of kick.turns) {
       m.startTurn();
       if (turn.u) for (const u of turn.u) { m.hand[u.t] = u.k; m.use(u.t, u.at || {}); }
-      if (!tBuf.length) { tBuf.push(cap()); r += .34; } else { r += .42; tBuf.push(cap()); }
+      tBuf.length = 0; mBuf.length = 0; r = 0;
+      tBuf.push(cap()); r = .45;
       m.launch(turn.p.map(s => (s || []).map(v => v || undefined)));
       tBuf.push(cap());
       let goalT = null;
@@ -747,7 +745,7 @@ function loadSharedReplay(log) {
       }
       const res = m.settle();
       if (goalT !== null) {
-        const startT = Math.max(tBuf[0].t, goalT - 4.8), endT = Math.min(r, goalT + 1.7);
+        const startT = Math.max(tBuf[0].t, goalT - 5.5), endT = Math.min(r, goalT + 1.7);
         clips.push({
           start: startT, end: endT, goal: goalT, strike: goalT - .5,
           scorer: m.scored, score: [...m.score], turn: m.turn,

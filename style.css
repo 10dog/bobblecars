@@ -291,18 +291,18 @@ dd{margin:2px 0 0;color:var(--faded);font-size:13px;line-height:1.25}
   #shout.replay .rbar{padding:4px 12px;gap:8px}
   #shout.replay .rtag{font-size:18px}
   #shout.replay .rsub{font-size:11px}
-  #actions{right:max(6px,var(--sar));bottom:max(5px,var(--sab));gap:6px}
+  #actions{right:10px;bottom:max(5px,var(--sab));gap:6px}
   #start{height:42px;box-shadow:3px 3px 0 var(--ink)}
   #clock{width:40px;font-size:26px;border-width:2px;border-right:0}
   #go{min-width:104px;font-size:24px;padding:2px 10px;border-width:2px}
   #nextcar{bottom:max(5px,var(--sab));height:42px;min-height:42px;padding:0 10px;font-size:13px;border-width:2px;box-shadow:2px 2px 0 var(--ink)}
   #nextcar svg{width:14px;height:14px}
-  &.cb-left #nextcar{left:max(10px,var(--sal));right:auto}
-  &.cb-right #nextcar{left:auto;right:max(10px,var(--sar));bottom:calc(max(5px,var(--sab)) + 48px)}
-  &.btns-side #actions{top:70%;bottom:auto;right:max(10px,var(--sar));flex-direction:column-reverse;align-items:flex-end}
+  &.cb-left #nextcar{left:10px;right:auto}
+  &.cb-right #nextcar{left:auto;right:10px;bottom:calc(max(5px,var(--sab)) + 48px)}
+  &.btns-side #actions{top:70%;bottom:auto;right:10px;flex-direction:column-reverse;align-items:flex-end}
   &.btns-side #nextcar{top:70%;bottom:auto}
-  &.btns-side.cb-left #nextcar{left:max(10px,var(--sal));right:auto}
-  &.btns-side.cb-right #nextcar{left:auto;right:max(10px,var(--sar));top:calc(70% + 48px);bottom:auto}
+  &.btns-side.cb-left #nextcar{left:10px;right:auto}
+  &.btns-side.cb-right #nextcar{left:auto;right:10px;top:calc(70% + 48px);bottom:auto}
   #placebar{bottom:max(5px,var(--sab));gap:5px}
   #placebar button{min-height:38px;height:38px;padding:0 10px;font-size:13px;border-width:2px;box-shadow:2px 2px 0 var(--ink)}
   #placebar #rotl,#placebar #rotr{min-width:40px;font-size:18px}
