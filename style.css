@@ -71,6 +71,9 @@ body:not(.tuning) #fps{display:none}
 #nextcar svg{width:16px;height:16px;flex:none;color:var(--glow)}
 #ui.cb-left #nextcar{left:12px}
 #ui.cb-right #nextcar{right:12px;bottom:70px}
+#ui.btns-side #actions{top:25%;bottom:auto;flex-direction:column-reverse;align-items:flex-end}
+#ui.btns-side #nextcar{top:25%;bottom:auto}
+#ui.btns-side.cb-right #nextcar{left:auto;right:12px;top:calc(25% + 60px)}
 
 /* Compact held power-up button beside Ready, completely hidden when empty */
 .power{display:grid;grid-template-columns:30px minmax(0,1fr);gap:8px;align-items:center;text-align:left;overflow:hidden;border-left:7px solid var(--c);transition:opacity .15s ease}
@@ -288,6 +291,10 @@ dd{margin:2px 0 0;color:var(--faded);font-size:13px;line-height:1.25}
   #nextcar svg{width:14px;height:14px}
   &.cb-left #nextcar{left:max(6px,var(--sal));right:auto}
   &.cb-right #nextcar{left:auto;right:max(6px,var(--sar));bottom:calc(max(5px,var(--sab)) + 48px)}
+  &.btns-side #actions{top:25%;bottom:auto;right:max(6px,var(--sar));flex-direction:column-reverse;align-items:flex-end}
+  &.btns-side #nextcar{top:25%;bottom:auto}
+  &.btns-side.cb-left #nextcar{left:max(6px,var(--sal));right:auto}
+  &.btns-side.cb-right #nextcar{left:auto;right:max(6px,var(--sar));top:calc(25% + 48px);bottom:auto}
   .power.mine{height:42px;min-height:42px;max-width:168px;grid-template-columns:24px minmax(0,1fr);gap:6px;padding:2px 8px 2px 5px;border-width:2px;border-left-width:6px;box-shadow:3px 3px 0 var(--ink)}
   .power.mine svg{width:24px;height:24px;padding:3px}
   .power.mine b{font-size:17px}

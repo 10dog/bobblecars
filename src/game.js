@@ -13,7 +13,7 @@ const $ = q => document.querySelector(q), canvas = $('#view'), calm = matchMedia
 const SIDES = CLUBS, CLUB_KEYS = Object.keys(SIDES), REVEAL = .8;
 const set = {
   mode: 'qualifier', foe: 'normal', side: 'beetle', oppSide: 'hatch', seat: 0, name: 'Player',
-  turned: null, aim: 'drag', ball: 'classic', light: 'day', soloClock: 'off', carBtn: null,
+  turned: null, aim: 'drag', ball: 'classic', light: 'day', soloClock: 'off', carBtn: null, btnPos: null,
   slowmo: 'on', muted: false, vol: .75, ch: { sfx: 1, crowd: 1, ui: 1 },
   lastForms: [{ Attack: 'forward', Defence: 'zone' }, { Attack: 'forward', Defence: 'zone' }],
 };
@@ -29,6 +29,7 @@ if (!LIGHTS[set.light]) set.light = 'day';
 if (set.soloClock !== 'on') set.soloClock = 'off';
 if (set.slowmo !== 'off') set.slowmo = 'on';
 if (set.carBtn !== null && !['left', 'right', 'off'].includes(set.carBtn)) set.carBtn = null;
+if (set.btnPos !== null && !['side', 'bottom'].includes(set.btnPos)) set.btnPos = null;
 if (typeof set.vol !== 'number' || !Number.isFinite(set.vol)) set.vol = .75;
 if (!set.ch || typeof set.ch !== 'object') set.ch = { sfx: 1, crowd: 1, ui: 1 };
 for (const k of ['sfx', 'crowd', 'ui']) if (typeof set.ch[k] !== 'number' || !Number.isFinite(set.ch[k])) set.ch[k] = 1;
@@ -65,6 +66,7 @@ const clockActive = () => online() || friend() || set.soloClock === 'on';
 const T = t => SIDES[kinds[t]], later = (s, f) => { wait = s; then = f; };
 const isTouch = () => matchMedia('(pointer: coarse)').matches;
 const carBtnMode = () => set.carBtn ?? (isTouch() ? 'left' : 'off');
+const btnPosMode = () => set.btnPos ?? (isTouch() ? 'side' : 'bottom');
 const isPhoneSize = () => Math.min(document.documentElement.clientWidth, document.documentElement.clientHeight) <= 560;
 const portraitLock = () => (isTouch() || isPhoneSize()) && document.documentElement.clientHeight > document.documentElement.clientWidth * 1.05;
 const turned = () => (isTouch() || isPhoneSize()) ? false : (set.turned ?? document.documentElement.clientHeight > document.documentElement.clientWidth * 1.1);
@@ -875,7 +877,7 @@ function title() {
 
 function settingsModal(back) {
   modalBack = back;
-  const curCarBtn = carBtnMode();
+  const curCarBtn = carBtnMode(), curBtnPos = btnPosMode();
   const rotRow = isTouch() || isPhoneSize() ? '' : `<fieldset class="gap"><legend>Pitch angle</legend><div class="row"><button data-rot="0" aria-pressed="${!turned()}">Landscape</button><button data-rot="1" aria-pressed="${turned()}">Rotated</button></div></fieldset>`;
   const chRow = (k, labelTxt) => `<div class="volrow"><button data-chbtn="${k}">${set.ch[k] > 0 ? labelTxt : `${labelTxt} off`}</button><input type="range" data-ch="${k}" min="0" max="100" value="${Math.round(set.ch[k] * 100)}" aria-label="${labelTxt} volume"><output data-chout="${k}">${Math.round(set.ch[k] * 100)}%</output></div>`;
   menu(`<h2>Settings</h2>
@@ -884,6 +886,7 @@ function settingsModal(back) {
     <fieldset class="gap"><legend>Ball style</legend>${opts('ball', Object.entries(BALLS).map(([k, b]) => [k, b.name]))}</fieldset>
     <fieldset class="gap"><legend>Dramatic slow-mo</legend>${opts('slowmo', [['on', 'On', 'Near-goal & big saves'], ['off', 'Off', 'Full speed']])}</fieldset>
     <fieldset class="gap"><legend>Solo turn clock (vs CPU)</legend>${opts('soloClock', [['off', 'Off', 'Take your time'], ['on', '15 seconds', 'Match clock']])}</fieldset>
+    <fieldset class="gap"><legend>Action buttons</legend>${opts('btnPos', [['side', 'Sides (high)', 'Left & right near goals'], ['bottom', 'Bottom', 'Lower corners']], curBtnPos)}</fieldset>
     <fieldset class="gap"><legend>Next car button</legend>${opts('carBtn', [['off', 'Off'], ['left', 'Left thumb'], ['right', 'Right thumb']], curCarBtn)}</fieldset>
     ${rotRow}
     <fieldset class="gap"><legend>Audio</legend>
@@ -896,7 +899,7 @@ function settingsModal(back) {
   choices((s, k) => {
     if (s === 'ball') stage.setBall(k);
     if (s === 'light') stage.setLight(k);
-    if (s === 'carBtn' || s === 'soloClock') { bars = null; hud(); }
+    if (s === 'carBtn' || s === 'btnPos' || s === 'soloClock') { bars = null; hud(); }
   });
   $('#menu').querySelectorAll('[data-rot]').forEach(b => b.onclick = () => {
     snd.ui('click'); set.turned = b.dataset.rot === '1'; drop(); save();
@@ -1184,13 +1187,14 @@ function hud() {
   op.style.setProperty('--c', T(oppTeam).c);
   op.innerHTML = oppP ? `${icon('mystery')}<span><b>Power-up</b></span>` : '';
 
-  const cb = carBtnMode();
+  const cb = carBtnMode(), bp = btnPosMode();
   const hasPreCar = canPre() && m.bobbles.some(readyCar);
   const nc = $('#nextcar'), showNc = cb !== 'off' && (on || hasPreCar) && !placing && !paused;
   nc.hidden = !showNc;
   if (showNc) nc.innerHTML = `${icon('next')}<span>Next car</span>`;
   $('#ui').classList.toggle('cb-left', cb === 'left');
   $('#ui').classList.toggle('cb-right', cb === 'right');
+  $('#ui').classList.toggle('btns-side', bp === 'side');
 
   const h = $('#hint'); let msg = '';
   if (paused) msg = '';
