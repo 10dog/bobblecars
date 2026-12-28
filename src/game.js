@@ -3,7 +3,7 @@ import { TUNE, AX, AY, GOAL_W, BOX_Y, STEP, MODES, FORMATIONS, POWERS, clamp, Ma
 import { BOTS, thinkAsync, botUse } from './bot.js';
 import { TAU, rnd, Noise } from './bots.js';
 import { Stage, BALLS, LIGHTS } from './stage.js';
-import { CLUBS, resolveKits, carThumb, makeIdlePreview, damageCar } from './cars.js';
+import { CLUBS, resolveKits, kitsClash, carThumb, makeIdlePreview, damageCar } from './cars.js';
 import { CREST, clubBadge } from './badges.js';
 import { Net } from './net.js';
 import { encodeGif } from './gif.js';
@@ -45,7 +45,7 @@ const save = () => { try { localStorage.headknock = JSON.stringify(set); } catch
 
 let atk = 0, picking = 0, formSecond = null, turnFirst = 0, names = ['You', 'Normal CPU'];
 const formsFor = t => Object.entries(FORMATIONS).filter(([, f]) => f.side === (t === atk ? 'Attack' : 'Defence'));
-let m = null, kinds = [set.side, set.oppSide], kitPrefs = [set.kit, set.oppKit], kitLock = 0, kits = resolveKits(kinds[0], kinds[1], kitPrefs), phase = 'menu', who = 0, plans = [[], []], pre = [], left = 0, drag = null, sel = null, undo = null, placing = false, spot = null, wait = 0, then = null, acc = 0, looks = [], bits = [], waves = [], shake = 0, flash = 0, forms = [], wear = [], frameDt = 0, boxAges = {}, clock = 0, pops = {}, asked = 0, pace = 1, tape = [], sfxLog = [], moments = [], film = null, reel = 0;
+let m = null, kinds = [set.side, set.oppSide], kitPrefs = [set.kit, set.oppKit], kits = resolveKits(kinds[0], kinds[1], kitPrefs), phase = 'menu', who = 0, plans = [[], []], pre = [], left = 0, drag = null, sel = null, undo = null, placing = false, spot = null, wait = 0, then = null, acc = 0, looks = [], bits = [], waves = [], shake = 0, flash = 0, forms = [], wear = [], frameDt = 0, boxAges = {}, clock = 0, pops = {}, asked = 0, pace = 1, tape = [], sfxLog = [], moments = [], film = null, reel = 0;
 let netNotice = '', oppReady = false, oppFormReady = false, myLocked = false, paused = false, modalBack = null, hintFlash = '', hintFlashT = 0;
 let netSeats = [[], []], netBot = 'normal', myCars = [0, 1, 2, 3], offSeat = set.seat, idleCars = [];
 let ballPre = null, pendingSave = null, lastStrikeT = 0, saveCooldown = 0, gaspCooldown = 0;
@@ -291,7 +291,6 @@ function start() {
 function startOnline(msg) {
   kinds = [...msg.clubs];
   kitPrefs = Array.isArray(msg.kits) ? [msg.kits[0] ? 1 : 0, msg.kits[1] ? 1 : 0] : [0, 0];
-  kitLock = 0;
   netSeats = msg.seats || [[], []];
   netBot = msg.bot || 'normal';
   names = [0, 1].map(s => netSeats[s].length ? netSeats[s].map(p => p.name).join(' & ') : `${BOTS[netBot].name} CPU`);
@@ -311,7 +310,7 @@ function startOnline(msg) {
   else { phase = 'wait_form'; close(); hud(); }
 }
 
-function repair() { kits = resolveKits(kinds[0], kinds[1], kitPrefs, kitLock); wear = []; stage.cast(kinds, kits); stage.wipe(); }
+function repair() { kits = resolveKits(kinds[0], kinds[1], kitPrefs, true); wear = []; stage.cast(kinds, kits); stage.wipe(); }
 function listen() { m.say = (k, d) => { if (k === 'knock') debugHit(d, m); HEAR[k]?.(d); }; }
 function fresh() {
   bits = []; tape = []; sfxLog = []; moments = []; film = null; reel = 0; pace = 1; pre = []; pops = {}; pendingSave = null; lastStrikeT = 0;
@@ -1037,7 +1036,8 @@ function lobby() {
   const bench = isNet ? r.players.filter(p => p.seat === -1) : [];
   const hasCpu = isNet ? (pLeft.length === 0 || pRight.length === 0) : !friend();
 
-  const lobbyKits = resolveKits(clubs[0], clubs[1], wantKits, kitLock);
+  const lobbyKits = resolveKits(clubs[0], clubs[1], wantKits, false);
+  const clashNote = kitsClash(lobbyKits[0], lobbyKits[1]) ? `<p class="linfo">Kit clash — Away will switch kit at kick-off</p>` : '';
   const sidePanel = (s, club, list) => {
     const C = SIDES[club] || SIDES.van, kit = lobbyKits[s];
     const tag = s === 0 ? 'Home · Left' : 'Away · Right';
@@ -1099,7 +1099,7 @@ function lobby() {
         : `<button class="main" id="ready"${mySeat >= 0 ? '' : ' disabled'}>${me?.ready ? 'Not ready' : 'Ready up'}</button>`)
     : `<button class="main" id="play">Kick off</button>`;
 
-  menu(`${head}${note}<div class="split2">${sidePanel(0, clubs[0], pLeft)}${sidePanel(1, clubs[1], pRight)}</div>${playersBar}${modeRow}<div class="acts"><button id="back">${isNet ? 'Leave room' : 'Back'}</button>${mainBtn}</div>`, 'lobby');
+  menu(`${head}${note}<div class="split2">${sidePanel(0, clubs[0], pLeft)}${sidePanel(1, clubs[1], pRight)}</div>${clashNote}${playersBar}${modeRow}<div class="acts"><button id="back">${isNet ? 'Leave room' : 'Back'}</button>${mainBtn}</div>`, 'lobby');
 
   idleCars = [...$('#menu').querySelectorAll('canvas[data-club]')].map(c => {
     const k = c.dataset.club, p = makeIdlePreview(k, c.dataset.c || SIDES[k].c, c.dataset.d || SIDES[k].d);
@@ -1110,7 +1110,6 @@ function lobby() {
   $('#menu').querySelectorAll('[data-kit]').forEach(el => el.onclick = () => {
     snd.ui('click');
     const s = Number(el.dataset.kit), next = lobbyKits[s].isAway ? 0 : 1;
-    kitLock = s;
     if (isNet) { net.send({ type: 'kit', side: s, away: !!next }); return; }
     if ((offSeat === 1 && s === 1) || (offSeat !== 1 && s === 0)) set.kit = next; else set.oppKit = next;
     save(); lobby();
@@ -1120,7 +1119,6 @@ function lobby() {
     snd.ui('click');
     const s = Number(b.dataset.pick), next = b.dataset.club;
     if (next === clubs[1 - s]) return;
-    kitLock = 1 - s;
     if (isNet) { net.send({ type: 'club', side: s, club: next }); if (s === mySeat) { set.side = next; set.kit = 0; save(); } return; }
     if ((offSeat === 1 && s === 1) || (offSeat !== 1 && s === 0)) { set.side = next; set.kit = 0; } else { set.oppSide = next; set.oppKit = 0; }
     save(); lobby();

@@ -3,8 +3,8 @@
 import { THREE, PAINT, toon, bake, solid, box, drum, fade, snapshot, renderThumb, refine } from './toon.js';
 
 export const CLUBS = {
-  van: { name: 'White Van', club: 'Van United', code: 'VAN', c: '#f0ece1', d: '#5a6069', away: { c: '#2f4b7c', d: '#e8b931' } },
-  bus: { name: 'Double Decker', club: 'Double Deckers', code: 'BUS', c: '#d9342b', d: '#6b1614', away: { c: '#e8dfc5', d: '#243b59' } },
+  van: { name: 'White Van', club: 'Van United', code: 'VAN', c: '#d9be8c', d: '#6e5735', away: { c: '#f0ece1', d: '#5a6069' } },
+  bus: { name: 'Double Decker', club: 'Double Deckers', code: 'BUS', c: '#d9342b', d: '#6b1614', away: { c: '#2e7d4f', d: '#154028' } },
   cab: { name: 'Black Cab', club: 'Black Cabs', code: 'CAB', c: '#30353d', d: '#14171c', away: { c: '#8f2d45', d: '#3d121d' } },
   fourby: { name: '4x4', club: '4x4x2s', code: '442', c: '#4f86d9', d: '#1e3660', away: { c: '#d9b878', d: '#5c4520' } },
   mini: { name: 'Mini', club: 'The Minis', code: 'MIN', c: '#38b6d9', d: '#195470', away: { c: '#f0c430', d: '#755710' } },
@@ -24,15 +24,17 @@ function colorDist(a, b) {
   const rm = (r1 + r2) * .5;
   return Math.hypot((r1 - r2) * (1 + rm / 512), (g1 - g2) * 1.15, (b1 - b2) * (1 + (255 - rm) / 512));
 }
-// Returns [{ c, d, isAway }, { c, d, isAway }] — respects manual kit picks and flips the other side on colour clashes.
-export function resolveKits(k0, k1, want = [0, 0], locked = 0) {
+export function kitsClash(a, b) {
+  return colorDist(a.c, b.c) < 88;
+}
+// Returns [{ c, d, isAway }, { c, d, isAway }] — Home keeps its kit; Away only flips on clash when autoResolve is true (kick-off).
+export function resolveKits(k0, k1, want = [0, 0], autoResolve = true) {
   const c0 = CLUBS[k0] || CLUBS.van, c1 = CLUBS[k1] || CLUBS.bus;
   const pick = (club, away) => away && club.away ? { c: club.away.c, d: club.away.d, isAway: true } : { c: club.c, d: club.d, isAway: false };
   const out = [pick(c0, !!want[0]), pick(c1, !!want[1])];
-  if (colorDist(out[0].c, out[1].c) < 115) {
-    const flip = locked === 1 ? 0 : 1;
-    const alt = pick(flip ? c1 : c0, !out[flip].isAway);
-    if (colorDist(flip ? out[0].c : alt.c, flip ? alt.c : out[1].c) > colorDist(out[0].c, out[1].c)) out[flip] = alt;
+  if (autoResolve && kitsClash(out[0], out[1])) {
+    const alt = pick(c1, !out[1].isAway);
+    if (colorDist(out[0].c, alt.c) > colorDist(out[0].c, out[1].c)) out[1] = alt;
   }
   return out;
 }

@@ -3,7 +3,8 @@
 ## 2026-12-28 — Proper Car Football rebrand, 10-car roster, and home/away kits
 - Renamed the game to Proper Car Football.
 - Expanded the club roster: 7 -> 10 clubs — kept White Van (Van United), 4x4 (4x4x2s), and Pickup (Flatbed FC); replaced Beetle, Hatch, Saloon, and Estate with Double Decker (Double Deckers), Black Cab (Black Cabs), Mini (The Minis), Three-Wheeler (The Robins), 90s Rally (The Boy Racers), Muscle Car (Muscle Soccer Club), and Camper (The Campers).
-- Added home and away kit colours for every club: tap a car preview in the lobby to switch between its two kits, with automatic clash switching if both sides end up in similar colours.
+- Added home and away kit colours for every club: both sides default to Home in the lobby (tap your car to pick Away) without flipping the other side while browsing; if chosen kits still clash at kick-off, Away switches automatically.
+- Set Van United default to warm tan with white away, and Double Deckers away to classic green.
 - Replaced the lobby arrow carousel with a 2x5 club grid so all 10 teams are selectable without scrolling.
 - Updated pixel-art club shields for all 10 clubs.
 - Restricted drag-to-continue aiming (picking up from a selected car's existing arrow) to touch devices so mouse dragging on desktop always starts a fresh aim.
