@@ -255,8 +255,8 @@ export class Stage {
   mark(x, y, s, c = '#3a3322', a = .3) { const g = this.ground; g.globalAlpha = a; g.fillStyle = c; g.fillRect(Math.round(x + GX - s / 2), Math.round(y + GY - s / 2), s, s); g.globalAlpha = 1; this.map.needsUpdate = true; }
 
   setBall(kind) { if (this.skins[kind]) this.ballKind = kind; }
-  // Fresh, undamaged cars: kinds is [team 0, team 1], clubs has their colours.
-  cast(kinds, clubs) { this.cars.forEach(g => g.userData.own?.dispose()); this.actors.clear(); this.cars = Array.from({ length: 8 }, (_, i) => { const k = kinds[i >> 2], g = makeCar(k, clubs[k].c, clubs[k].d); g.visible = false; this.actors.add(g); return g; }); }
+  // Fresh, undamaged cars: kinds is [team 0, team 1], kits is [{ c, d }, { c, d }] (or club map).
+  cast(kinds, kits) { this.cars.forEach(g => g.userData.own?.dispose()); this.actors.clear(); this.cars = Array.from({ length: 8 }, (_, i) => { const team = i >> 2, k = kinds[team], kit = Array.isArray(kits) ? kits[team] : kits[k], g = makeCar(k, kit.c, kit.d); g.visible = false; this.actors.add(g); return g; }); }
   dent(i, b, yaw, x, y, hit) { const dx = x - b.x, dy = y - b.y, c = Math.cos(yaw), s = Math.sin(yaw); dentCar(this.cars[i], dx * c + dy * s, dy * c - dx * s, hit); }
   squeeze(a, hit) { this.squash.a = a; this.squash.v = Math.min(8, this.squash.v + hit / 70); }
   sync(m, looks, shown, T, o) {

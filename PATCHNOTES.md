@@ -1,5 +1,13 @@
 # Patch Notes
 
+## 2026-12-28 — Proper Car Football rebrand, 10-car roster, and home/away kits
+- Renamed the game to Proper Car Football.
+- Expanded the club roster: 7 -> 10 clubs — kept White Van (Van United), 4x4 (4x4x2s), and Pickup (Flatbed FC); replaced Beetle, Hatch, Saloon, and Estate with Double Decker (Double Deckers), Black Cab (Black Cabs), Mini (The Minis), Three-Wheeler (The Robins), 90s Rally (The Boy Racers), Muscle Car (Muscle Soccer Club), and Camper (The Campers).
+- Added home and away kit colours for every club: tap a car preview in the lobby to switch between its two kits, with automatic clash switching if both sides end up in similar colours.
+- Replaced the lobby arrow carousel with a 2x5 club grid so all 10 teams are selectable without scrolling.
+- Updated pixel-art club shields for all 10 clubs.
+- Reason: Gives the game a distinct British Sunday-league identity, clearer car silhouettes, and faster club selection.
+
 ## 2026-12-28 — Controls, replays, tension, audio channels, and balance pass
 - Auto-selects your closest unaimed car to the ball at the start of each turn.
 - Added an Action Buttons layout option in Settings (`Sides` default on touch, `Bottom` default on desktop) placing Next Car on the left and Ready + Power-up on the right below the goals (~1/4 up from the bottom).

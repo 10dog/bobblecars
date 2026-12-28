@@ -30,6 +30,7 @@ function roomView(r) {
     mode: r.mode,
     bot: r.bot,
     clubs: [...r.clubs],
+    kits: [...r.kits],
     phase: r.phase,
     players: [...r.clients].map(c => ({ id: c.id, name: c.name, seat: c.seat, ready: c.ready })),
   };
@@ -103,11 +104,11 @@ export function handleMsg(client, msg) {
     client.name = String(msg.name || 'Player 1').slice(0, 18);
     client.seat = -1;
     client.ready = false;
-    const club0 = String(msg.club || 'beetle');
-    const club1 = club0 === 'hatch' ? 'beetle' : 'hatch';
+    const club0 = String(msg.club || 'van');
+    const club1 = club0 === 'bus' ? 'van' : 'bus';
     const r = {
       code, host: client.id, mode: msg.mode || 'qualifier', bot: 'normal',
-      clubs: [club0, club1], phase: 'lobby', clients: new Set([client]),
+      clubs: [club0, club1], kits: [0, 0], phase: 'lobby', clients: new Set([client]),
       forms: [null, null], plans: new Map(), skips: new Set(), planTurn: 0, botPlan: null,
     };
     rooms.set(code, r);
@@ -156,6 +157,16 @@ export function handleMsg(client, msg) {
     const want = String(msg.club || r.clubs[s]);
     if ((client.seat === s || client.id === r.host) && want !== r.clubs[1 - s]) {
       r.clubs[s] = want;
+      r.kits[s] = 0;
+      broadcast(r, roomView(r));
+    }
+    return;
+  }
+
+  if (type === 'kit' && r.phase === 'lobby') {
+    const s = msg.side === 1 ? 1 : 0;
+    if (client.seat === s || client.id === r.host) {
+      r.kits[s] = msg.away ? 1 : 0;
       broadcast(r, roomView(r));
     }
     return;
@@ -205,6 +216,7 @@ export function handleMsg(client, msg) {
       mode: r.mode,
       bot: r.bot,
       clubs: [...r.clubs],
+      kits: [...r.kits],
       seats: [buildSeat(s0), buildSeat(s1)],
     });
     return;

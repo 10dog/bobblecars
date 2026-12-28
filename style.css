@@ -212,14 +212,19 @@ dd{margin:2px 0 0;color:var(--faded);font-size:13px;line-height:1.25}
 .pill{padding:3px 8px;background:var(--green);color:var(--cream);border:2px solid var(--ink);font:600 12px/1.1 var(--ui)}
 .pill.me{background:var(--brass);color:var(--ink)}
 .pill.empty{background:transparent;color:var(--faded);border-style:dashed}
-.carousel{display:grid;grid-template-columns:36px minmax(0,1fr) 36px;gap:8px;align-items:center}
-.arr{width:36px;min-width:36px;height:68px;min-height:42px;padding:0;font:400 22px/1 var(--disp);background:var(--cream);color:var(--green)}
-.arr:disabled{opacity:.3;box-shadow:none}
-.show{display:grid;grid-template-columns:64px 124px minmax(0,1fr);gap:8px;align-items:center;min-height:92px;padding:8px;background:rgba(255,250,240,.85);border:2px solid var(--ink)}
+.show{display:grid;grid-template-columns:64px 124px minmax(0,1fr);gap:8px;align-items:center;min-height:90px;padding:7px 9px;background:rgba(255,250,240,.85);border:2px solid var(--ink)}
 .show .badge{width:64px;height:72px}
 .show .face{width:124px;height:84px}
+.show .face.pickable{cursor:pointer;transition:transform .12s ease}
+.show .face.pickable:hover{transform:scale(1.06)}
+.show .face.pickable:active{transform:scale(.96)}
 .show b{display:block;font:400 26px/.95 var(--disp);color:var(--ink)}
 .show i{display:block;font:700 12px/1 var(--ui);font-style:normal;text-transform:uppercase;letter-spacing:.8px;color:var(--red);margin-top:5px}
+.show .kithint{display:block;font:600 11px/1.1 var(--ui);color:var(--faded);margin-top:4px}
+.clubgrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+.cpick{display:flex;align-items:center;justify-content:center;gap:4px;min-height:36px;padding:3px 4px;font:400 17px/1 var(--disp);letter-spacing:.5px;box-shadow:2px 2px 0 var(--ink)}
+.cpick .badge.mini{width:16px;height:18px;flex:none}
+.cpick:disabled{opacity:.32;box-shadow:none}
 .seatbtn{width:100%;min-height:38px;font-size:14px;background:var(--cream)}
 .bench{display:flex;align-items:center;gap:10px;padding:8px 12px;background:var(--shade);border:3px solid var(--ink);margin-bottom:12px}
 .bench>b{font:700 12px/1 var(--ui);color:var(--green);text-transform:uppercase;letter-spacing:.7px}

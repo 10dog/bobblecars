@@ -48,7 +48,7 @@ test('multiplayer room supports 1v1 and 2vCPU co-op with bench seats', async () 
     const p2 = await connectWs(port);
 
     // Players start on the bench (seat -1)
-    p1.send({ type: 'create', name: 'Alice', club: 'beetle', mode: 'scrimmage' });
+    p1.send({ type: 'create', name: 'Alice', club: 'van', mode: 'scrimmage' });
     const r1 = await p1.next(m => m.type === 'room');
     assert.equal(r1.code.length, 4);
     assert.equal(r1.players[0].seat, -1);
@@ -58,10 +58,10 @@ test('multiplayer room supports 1v1 and 2vCPU co-op with bench seats', async () 
     assert.equal(r2.players[1].seat, -1);
 
     // Same-club clash is blocked in lobby
-    p1.send({ type: 'club', side: 0, club: 'hatch' });
-    p1.send({ type: 'club', side: 1, club: 'van' });
-    const r3 = await p1.next(m => m.type === 'room' && m.clubs[1] === 'van');
-    assert.equal(r3.clubs[0], 'beetle'); // hatch was blocked while side 1 had hatch
+    p1.send({ type: 'club', side: 0, club: 'bus' });
+    p1.send({ type: 'club', side: 1, club: 'cab' });
+    const r3 = await p1.next(m => m.type === 'room' && m.clubs[1] === 'cab');
+    assert.equal(r3.clubs[0], 'van'); // bus was blocked while side 1 had bus
 
     // Both join Left (seat 0) for 2vCPU co-op
     p1.send({ type: 'seat', side: 0 });

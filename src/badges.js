@@ -102,68 +102,112 @@ function paintShield(mask, drawFn) {
 
 // Club-specific pixel heraldry (reads clearly at both 32x36 and 16x18!)
 const PATTERNS = {
-  // Ashby Vale: crisp sky/navy diagonal sash + star + pond waves at base
-  beetle(x, y, w, h) {
-    const u = x / w, v = y / h;
-    if (v > .66) {
-      const wave = ((Math.floor(x / (w > 20 ? 3 : 2)) + Math.floor(y / 2)) & 1);
-      return v > .72 ? (wave ? 'D' : 'C') : 'W';
-    }
-    const diag = (u - v * .85);
-    if (Math.abs(diag - .04) < .13) return 'W';
-    if (Math.abs(diag - .04) < .19) return 'D';
-    // Gold star top-right
-    if (w > 20 && ((x === 22 && y >= 7 && y <= 11) || (y === 9 && x >= 20 && x <= 24))) return 'G';
-    return diag < 0 ? 'D' : 'C';
-  },
-  // Ringway Town: classic bold vertical stripes + dark crossbar + gold wheel ring
-  hatch(x, y, w, h) {
-    const cx = w / 2, cy = h * .46;
-    const dist = Math.hypot(x - cx + .5, y - cy);
-    if (w > 20) {
-      if (y >= 12 && y <= 20) {
-        if (y === 12 || y === 20) return 'G';
-        if (dist >= 2.2 && dist <= 4.1) return 'G';
-        if (dist < 1.3) return 'W';
-        return 'K';
-      }
-      return (Math.floor((x - 4) / 4) & 1) ? 'W' : 'C';
-    }
-    if (y >= 6 && y <= 9) return (Math.abs(x - 7.5) < 2 && (y === 7 || y === 8)) ? 'G' : 'K';
-    return (Math.floor(x / 2) & 1) ? 'W' : 'C';
-  },
-  // Millbrook Athletic: halved shield + crisp dark chevron + gold crown pip
-  saloon(x, y, w, h) {
-    const cx = w / 2 - .5, dx = Math.abs(x - cx);
-    if (w > 20) {
-      const chevY = 12 + dx * .75;
-      if (y >= chevY && y <= chevY + 4.2) return 'D';
-      if (y >= chevY - 1.2 && y < chevY) return 'G';
-      if (dx < 2.2 && y >= 6 && y <= 9) return 'G';
-      if (y > 22 && dx < 1.5) return 'D';
-      return x < w / 2 ? 'C' : 'W';
-    }
-    const chevY = 5.5 + dx * .75;
-    if (y >= chevY && y <= chevY + 2.3) return 'D';
-    return x < w / 2 ? 'C' : 'W';
-  },
-  // Dock Street: bold amber hoops + central dark anchor silhouette
+  // Van United: bold white/accent stripe + central wrench/ladder bar
   van(x, y, w, h) {
     const cx = w / 2 - .5, dx = Math.abs(x - cx);
     if (w > 20) {
-      // Anchor stem, ring, crossbar, and curved flukes
-      if (dx <= 1 && y >= 8 && y <= 24) return 'K';
-      if (dx <= 3.5 && y >= 11 && y <= 12.5) return 'K';
-      if (y >= 6 && y <= 8 && dx >= 1 && dx <= 2.2) return 'W';
-      if (y >= 20 && y <= 25 && dx >= 3.5 && dx <= 6.5 && Math.abs(y - (25 - (dx - 3) * 1.1)) < 1.8) return 'K';
-      if (y >= 24 && y <= 26 && dx <= 4) return 'K';
-      return (Math.floor((y - 3) / 5) & 1) ? 'D' : 'C';
+      if (y >= 13 && y <= 19) return (y === 13 || y === 19) ? 'G' : 'D';
+      if (dx <= 1.4 && y >= 7 && y <= 26) return 'D';
+      if (dx <= 3.4 && (y === 10 || y === 22)) return 'K';
+      return 'C';
     }
-    if (dx <= .6 && y >= 4 && y <= 12) return 'K';
-    if (y === 6 && dx <= 2.5) return 'K';
-    return (Math.floor((y - 2) / 3) & 1) ? 'D' : 'C';
+    if (y >= 6 && y <= 9) return 'D';
+    return 'C';
   },
-  // Fenside United: diagonal split + bold cream double chevron
+  // Double Deckers: classic London roundel ring across red field
+  bus(x, y, w, h) {
+    const cx = w / 2 - .5, cy = h * .46, r = Math.hypot(x - cx, y - cy);
+    if (w > 20) {
+      if (Math.abs(y - cy) <= 1.8 && Math.abs(x - cx) <= 9.5) return 'D';
+      if (r >= 4.2 && r <= 7.2) return 'W';
+      if (r < 4.2) return 'C';
+      return 'C';
+    }
+    if (Math.abs(y - cy) <= 1 && Math.abs(x - cx) <= 4.5) return 'D';
+    if (r >= 2 && r <= 3.6) return 'W';
+    return 'C';
+  },
+  // Black Cabs: bold black/yellow taxi chequered band across charcoal shield
+  cab(x, y, w, h) {
+    if (w > 20) {
+      if (y >= 13 && y <= 19) return (((Math.floor(x / 3) + Math.floor((y - 13) / 3)) & 1) ? 'G' : 'K');
+      if (y === 12 || y === 20) return 'W';
+      return x < 16 ? 'C' : 'D';
+    }
+    if (y >= 6 && y <= 9) return (((Math.floor(x / 2) + y) & 1) ? 'G' : 'K');
+    return 'C';
+  },
+  // 4x4x2s: vertical split + bold cream twin peaks + gold sun
+  fourby(x, y, w, h) {
+    if (w > 20) {
+      if (Math.hypot(x - 15.5, y - 8.5) <= 2.6) return 'G';
+      const p1 = 23 - Math.abs(x - 11) * 1.1, p2 = 21 - Math.abs(x - 20) * 1.05;
+      const ridge = Math.min(p1, p2);
+      if (y >= ridge && y <= ridge + 2.5) return 'W';
+      if (y > ridge + 2.5) return 'D';
+      return x < 16 ? 'C' : 'D';
+    }
+    const ridge = Math.min(11 - Math.abs(x - 5.5), 10 - Math.abs(x - 10.5));
+    if (y >= ridge && y <= ridge + 1.6) return 'W';
+    if (y > ridge + 1.6) return 'D';
+    return x < 8 ? 'C' : 'D';
+  },
+  // The Minis: crisp Union-inspired cross + white contrast band
+  mini(x, y, w, h) {
+    const cx = w / 2 - .5, cy = h * .47, dx = Math.abs(x - cx), dy = Math.abs(y - cy);
+    if (w > 20) {
+      if (dx <= 2.2 || dy <= 2.2) return 'W';
+      if (dx <= 3.6 || dy <= 3.6) return 'D';
+      return 'C';
+    }
+    if (dx <= 1.1 || dy <= 1.1) return 'W';
+    return 'C';
+  },
+  // The Robins: bold triangle / 3-point chevron representing three wheels
+  robin(x, y, w, h) {
+    const cx = w / 2 - .5, dx = Math.abs(x - cx);
+    if (w > 20) {
+      if (Math.hypot(x - cx, y - 9.5) <= 2.3) return 'K';
+      if (Math.hypot(x - (cx - 5.5), y - 21) <= 2.3 || Math.hypot(x - (cx + 5.5), y - 21) <= 2.3) return 'K';
+      if (y >= 11 && y <= 21 && dx <= (y - 9) * .55) return 'D';
+      return 'C';
+    }
+    if (y >= 5 && y <= 11 && dx <= (y - 4) * .55) return 'D';
+    return 'C';
+  },
+  // The Boy Racers: diagonal rally flash + gold stars
+  rally(x, y, w, h) {
+    const u = x / w, v = y / h;
+    const diag = (u - v * .85);
+    if (Math.abs(diag - .04) < .13) return 'D';
+    if (Math.abs(diag - .04) < .19) return 'W';
+    if (w > 20 && ((x === 22 && y >= 7 && y <= 11) || (y === 9 && x >= 20 && x <= 24))) return 'G';
+    return 'C';
+  },
+  // Muscle Soccer Club: twin bold vertical racing stripes + gold star
+  muscle(x, y, w, h) {
+    const cx = w / 2 - .5, dx = Math.abs(x - cx);
+    if (w > 20) {
+      if (dx >= 1.5 && dx <= 4.5) return 'W';
+      if (dx < 1.5 && y >= 8 && y <= 12) return 'G';
+      return 'C';
+    }
+    if (dx >= .8 && dx <= 2.4) return 'W';
+    return 'C';
+  },
+  // The Campers: two-tone horizontal split + classic V front motif
+  camper(x, y, w, h) {
+    const cx = w / 2 - .5, dx = Math.abs(x - cx);
+    if (w > 20) {
+      const vY = 20 - dx * .75;
+      if (y < vY - 1.5) return 'W';
+      if (y <= vY + 1.2) return 'D';
+      return 'C';
+    }
+    const vY = 10 - dx * .7;
+    return y < vY ? 'W' : 'C';
+  },
+  // Flatbed FC: bold cream double chevron
   pickup(x, y, w, h) {
     const cx = w / 2 - .5, dx = Math.abs(x - cx);
     if (w > 20) {
@@ -176,39 +220,6 @@ const PATTERNS = {
     if (y >= v1 && y <= v1 + 2) return 'W';
     return y < 8 ? 'C' : 'D';
   },
-  // Moorside Albion: vertical split + bold cream twin peaks + gold sun
-  fourby(x, y, w, h) {
-    if (w > 20) {
-      // Gold sun top-center
-      if (Math.hypot(x - 15.5, y - 8.5) <= 2.6) return 'G';
-      // Twin moorland peaks
-      const p1 = 23 - Math.abs(x - 11) * 1.1, p2 = 21 - Math.abs(x - 20) * 1.05;
-      const ridge = Math.min(p1, p2);
-      if (y >= ridge && y <= ridge + 2.5) return 'W';
-      if (y > ridge + 2.5) return 'D';
-      return x < 16 ? 'C' : 'D';
-    }
-    const ridge = Math.min(11 - Math.abs(x - 5.5), 10 - Math.abs(x - 10.5));
-    if (y >= ridge && y <= ridge + 1.6) return 'W';
-    if (y > ridge + 1.6) return 'D';
-    return x < 8 ? 'C' : 'D';
-  },
-  // Eastgate Rovers: bold cream gate-arch & cross on rose/plum quarters
-  estate(x, y, w, h) {
-    const cx = w / 2 - .5, dx = Math.abs(x - cx);
-    if (w > 20) {
-      // Archway pillars & battlement header
-      if (y >= 10 && y <= 24 && dx >= 3.5 && dx <= 6) return 'W';
-      if (y >= 9 && y <= 12 && dx <= 6) return 'W';
-      if (y >= 7 && y <= 8 && (dx <= 1.2 || (dx >= 4 && dx <= 6))) return 'G';
-      if (y >= 13 && y <= 24 && dx < 3.5) return 'K';
-      return ((x < 16) ^ (y < 16)) ? 'D' : 'C';
-    }
-    if (y >= 5 && y <= 12 && dx >= 1.5 && dx <= 3) return 'W';
-    if (y >= 4 && y <= 6 && dx <= 3) return 'W';
-    if (y >= 7 && y <= 12 && dx < 1.5) return 'K';
-    return ((x < 8) ^ (y < 8)) ? 'D' : 'C';
-  },
 };
 
 const badgeCache = {};
@@ -216,7 +227,7 @@ export function clubBadge(kind, c, d, mini = false) {
   const key = `${kind}|${c}|${d}|${mini ? 1 : 0}`;
   if (badgeCache[key]) return badgeCache[key];
   const mask = mini ? SHIELD16 : SHIELD32;
-  const rows = paintShield(mask, PATTERNS[kind] || PATTERNS.beetle);
+  const rows = paintShield(mask, PATTERNS[kind] || PATTERNS.van);
   const map = { K: '#14181c', G: '#d8ad4c', C: c, D: d, W: '#f0ead8' };
   const svg = renderGrid(rows, map, mask[0].length, mask.length, mini ? 'badge mini' : 'badge');
   return badgeCache[key] = svg;

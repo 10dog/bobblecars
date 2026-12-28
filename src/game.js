@@ -3,7 +3,7 @@ import { TUNE, AX, AY, GOAL_W, BOX_Y, STEP, MODES, FORMATIONS, POWERS, clamp, Ma
 import { BOTS, thinkAsync, botUse } from './bot.js';
 import { TAU, rnd, Noise } from './bots.js';
 import { Stage, BALLS, LIGHTS } from './stage.js';
-import { CLUBS, carThumb, makeIdlePreview, damageCar } from './cars.js';
+import { CLUBS, resolveKits, carThumb, makeIdlePreview, damageCar } from './cars.js';
 import { CREST, clubBadge } from './badges.js';
 import { Net } from './net.js';
 import { encodeGif } from './gif.js';
@@ -12,7 +12,7 @@ import { DBG, debugReset, debugHit, debugTrail, debugDraw, tunePanel, tuned, $ti
 const $ = q => document.querySelector(q), canvas = $('#view'), calm = matchMedia('(prefers-reduced-motion:reduce)').matches, stage = new Stage(canvas), snd = new Noise();
 const SIDES = CLUBS, CLUB_KEYS = Object.keys(SIDES), REVEAL = .8;
 const set = {
-  mode: 'qualifier', foe: 'normal', side: 'beetle', oppSide: 'hatch', seat: 0, name: 'Player',
+  mode: 'qualifier', foe: 'normal', side: 'van', oppSide: 'bus', kit: 0, oppKit: 0, seat: 0, name: 'Player',
   turned: null, aim: 'drag', ball: 'classic', light: 'day', soloClock: 'off', carBtn: null, btnPos: null,
   slowmo: 'on', muted: false, vol: .75, ch: { sfx: 1, crowd: 1, ui: 1 },
   lastForms: [{ Attack: 'forward', Defence: 'zone' }, { Attack: 'forward', Defence: 'zone' }],
@@ -20,8 +20,10 @@ const set = {
 try { Object.assign(set, JSON.parse(localStorage.headknock || '{}')); } catch {}
 if (!MODES[set.mode]) set.mode = 'qualifier';
 if (!BOTS[set.foe] && set.foe !== 'friend') set.foe = 'normal';
-if (!SIDES[set.side]) set.side = 'beetle';
+if (!SIDES[set.side]) set.side = 'van';
 if (!SIDES[set.oppSide] || set.oppSide === set.side) set.oppSide = CLUB_KEYS.find(k => k !== set.side);
+set.kit = set.kit ? 1 : 0;
+set.oppKit = set.oppKit ? 1 : 0;
 if (set.seat !== 0 && set.seat !== 1) set.seat = 0;
 if (set.aim !== 'click') set.aim = 'drag';
 if (!BALLS[set.ball]) set.ball = 'classic';
@@ -43,7 +45,7 @@ const save = () => { try { localStorage.headknock = JSON.stringify(set); } catch
 
 let atk = 0, picking = 0, formSecond = null, turnFirst = 0, names = ['You', 'Normal CPU'];
 const formsFor = t => Object.entries(FORMATIONS).filter(([, f]) => f.side === (t === atk ? 'Attack' : 'Defence'));
-let m = null, kinds = [set.side, set.oppSide], phase = 'menu', who = 0, plans = [[], []], pre = [], left = 0, drag = null, sel = null, undo = null, placing = false, spot = null, wait = 0, then = null, acc = 0, looks = [], bits = [], waves = [], shake = 0, flash = 0, forms = [], wear = [], frameDt = 0, boxAges = {}, clock = 0, pops = {}, asked = 0, pace = 1, tape = [], sfxLog = [], moments = [], film = null, reel = 0;
+let m = null, kinds = [set.side, set.oppSide], kitPrefs = [set.kit, set.oppKit], kitLock = 0, kits = resolveKits(kinds[0], kinds[1], kitPrefs), phase = 'menu', who = 0, plans = [[], []], pre = [], left = 0, drag = null, sel = null, undo = null, placing = false, spot = null, wait = 0, then = null, acc = 0, looks = [], bits = [], waves = [], shake = 0, flash = 0, forms = [], wear = [], frameDt = 0, boxAges = {}, clock = 0, pops = {}, asked = 0, pace = 1, tape = [], sfxLog = [], moments = [], film = null, reel = 0;
 let netNotice = '', oppReady = false, oppFormReady = false, myLocked = false, paused = false, modalBack = null, hintFlash = '', hintFlashT = 0;
 let netSeats = [[], []], netBot = 'normal', myCars = [0, 1, 2, 3], offSeat = set.seat, idleCars = [];
 let ballPre = null, pendingSave = null, lastStrikeT = 0, saveCooldown = 0, gaspCooldown = 0;
@@ -63,7 +65,7 @@ const isMine = b => online() && b.team === mySide() && myCars.includes(b.i);
 const canControl = b => b && b.team === who && (online() ? myCars.includes(b.i) : true);
 const friend = () => !online() && set.foe === 'friend';
 const clockActive = () => online() || friend() || set.soloClock === 'on';
-const T = t => SIDES[kinds[t]], later = (s, f) => { wait = s; then = f; };
+const T = t => ({ ...SIDES[kinds[t]], ...kits[t] }), later = (s, f) => { wait = s; then = f; };
 const isTouch = () => matchMedia('(pointer: coarse)').matches;
 const carBtnMode = () => set.carBtn ?? (isTouch() ? 'left' : 'off');
 const btnPosMode = () => set.btnPos ?? (isTouch() ? 'side' : 'bottom');
@@ -102,7 +104,7 @@ const ICON = {
   moveplayer: '...###.../...###.../....#..../..#####../.#.###.#./....#..../...#.#.../..#...#../.##...##.',
 };
 const icon = k => `<svg viewBox="0 0 9 9" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="${(ICON[k] || ICON.mystery).split('/').map((r, y) => [...r.slice(0, 9)].map((c, x) => c === '#' ? `M${x} ${y}h1v1h-1z` : '').join('')).join('')}"/></svg>`;
-function face(c, k) { if (!c || !SIDES[k]) return; const t = carThumb(k, SIDES[k].c, SIDES[k].d); c.width = t.width; c.height = t.height; c.getContext('2d').drawImage(t, 0, 0); }
+function face(c, k, col = SIDES[k]?.c, dark = SIDES[k]?.d) { if (!c || !SIDES[k]) return; const t = carThumb(k, col, dark); c.width = t.width; c.height = t.height; c.getContext('2d').drawImage(t, 0, 0); }
 
 // Cosmetic wear: heavy knocks add up over a match and only change how a car looks.
 function scuff(b, hit) { const i = m.bobbles.indexOf(b); if (i < 0 || hit < 240) return; wear[i] = Math.min(1, (wear[i] || 0) + (hit - 160) / 2600); damageCar(stage.cars[i], wear[i]); }
@@ -274,6 +276,7 @@ function start() {
   set.seat = offSeat;
   myCars = [0, 1, 2, 3];
   kinds = offSeat === 0 ? [set.side, set.oppSide] : [set.oppSide, set.side];
+  kitPrefs = offSeat === 0 ? [set.kit, set.oppKit] : [set.oppKit, set.kit];
   names = [label(0), label(1)];
   atk = Math.random() < .5 ? 0 : 1;
   m = new Match(set.mode, Math.random() * 2 ** 32);
@@ -287,6 +290,8 @@ function start() {
 
 function startOnline(msg) {
   kinds = [...msg.clubs];
+  kitPrefs = Array.isArray(msg.kits) ? [msg.kits[0] ? 1 : 0, msg.kits[1] ? 1 : 0] : [0, 0];
+  kitLock = 0;
   netSeats = msg.seats || [[], []];
   netBot = msg.bot || 'normal';
   names = [0, 1].map(s => netSeats[s].length ? netSeats[s].map(p => p.name).join(' & ') : `${BOTS[netBot].name} CPU`);
@@ -306,7 +311,7 @@ function startOnline(msg) {
   else { phase = 'wait_form'; close(); hud(); }
 }
 
-function repair() { wear = []; stage.cast(kinds, SIDES); stage.wipe(); }
+function repair() { kits = resolveKits(kinds[0], kinds[1], kitPrefs, kitLock); wear = []; stage.cast(kinds, kits); stage.wipe(); }
 function listen() { m.say = (k, d) => { if (k === 'knock') debugHit(d, m); HEAR[k]?.(d); }; }
 function fresh() {
   bits = []; tape = []; sfxLog = []; moments = []; film = null; reel = 0; pace = 1; pre = []; pops = {}; pendingSave = null; lastStrikeT = 0;
@@ -661,10 +666,10 @@ async function exportGoalGif(clip, btn) {
     }
     const bytes = encodeGif(W, H, frames);
     const blob = new Blob([bytes], { type: 'image/gif' });
-    const fname = `bobble-cars-goal-${clip.score?.join('-') || 'clip'}.gif`;
+    const fname = `proper-car-football-goal-${clip.score?.join('-') || 'clip'}.gif`;
     const file = new File([blob], fname, { type: 'image/gif' });
     if (navigator.canShare?.({ files: [file] })) {
-      await navigator.share({ files: [file], title: 'Bobble Cars Goal' }).catch(() => {});
+      await navigator.share({ files: [file], title: 'Proper Car Football Goal' }).catch(() => {});
     } else {
       const url = URL.createObjectURL(blob);
       const a = Object.assign(document.createElement('a'), { href: url, download: fname });
@@ -762,7 +767,7 @@ function loadSharedReplay(log) {
   matchLog = log;
   const finishShared = () => {
     phase = 'menu'; stage.setZoom(1); $('#letterbox').hidden = true;
-    menu(`<h2>Shared Highlights</h2><p class="lead">${T(0).club} ${m.score[0]} – ${m.score[1]} ${T(1).club}</p><div class="hlbar"><button id="hlwatch">Replay highlights (${clips.length})</button><button id="hlgif">Save GIF</button></div><div class="acts"><button class="main" id="playnow" style="width:100%">Play Bobble Cars</button></div>`, 'end');
+    menu(`<h2>Shared Highlights</h2><p class="lead">${T(0).club} ${m.score[0]} – ${m.score[1]} ${T(1).club}</p><div class="hlbar"><button id="hlwatch">Replay highlights (${clips.length})</button><button id="hlgif">Save GIF</button></div><div class="acts"><button class="main" id="playnow" style="width:100%">Play Proper Car Football</button></div>`, 'end');
     $('#hlwatch').onclick = () => { snd.ui('click'); playHighlightReel(clips, finishShared); };
     $('#hlgif').onclick = e => { snd.ui('click'); exportGoalGif(clips.at(-1), e.currentTarget); };
     $('#playnow').onclick = () => { snd.ui('click'); history.replaceState(null, '', location.pathname); title(); };
@@ -784,12 +789,12 @@ function ended() {
     ? `<div class="hlbar"><button id="hlwatch">Highlights (${matchGoals.length})</button><button id="hlgif">Save GIF</button>${shareUrl ? `<button id="hlshare">Share link</button>` : ''}</div>`
     : '';
   menu(`<h1>${heading}</h1><div class="final">${side(0)}${side(1)}</div><p>Full time after ${m.turn} turn${m.turn > 1 ? 's' : ''}</p>${hlRow}<div class="acts">${acts}</div>`, 'end');
-  $('#menu').querySelectorAll('.face').forEach((c, t) => face(c, kinds[t]));
+  $('#menu').querySelectorAll('.face').forEach((c, t) => face(c, kinds[t], T(t).c, T(t).d));
   if ($('#hlwatch')) $('#hlwatch').onclick = () => { snd.ui('click'); playHighlightReel(matchGoals, ended); };
   if ($('#hlgif')) $('#hlgif').onclick = e => { snd.ui('click'); exportGoalGif(matchGoals.at(-1), e.currentTarget); };
   if ($('#hlshare')) $('#hlshare').onclick = () => {
     snd.ui('click');
-    if (navigator.share) navigator.share({ title: 'Bobble Cars Highlights', url: shareUrl }).catch(() => {});
+    if (navigator.share) navigator.share({ title: 'Proper Car Football Highlights', url: shareUrl }).catch(() => {});
     else navigator.clipboard?.writeText(shareUrl).then(() => { $('#hlshare').textContent = 'Copied!'; setTimeout(() => { if ($('#hlshare')) $('#hlshare').textContent = 'Share link'; }, 1400); }).catch(() => prompt('Share this highlight link:', shareUrl));
   };
   $('#again').onclick = () => { snd.ui('click'); if (online()) net.send({ type: 'lobby' }); else start(); };
@@ -868,7 +873,7 @@ function title() {
   stage.setZoom(1); $('#letterbox').hidden = true; $('#shout').replaceChildren();
   snd.setAmbient(false);
   const note = netNotice ? `<p class="notice">${netNotice}</p>` : '';
-  menu(`<div class="hero">${CREST}<div class="brand"><small class="sub">Car Football League</small><h1>Bobble Cars</h1></div></div>
+  menu(`<div class="hero">${CREST}<div class="brand"><small class="sub">Sunday League</small><h1>Proper Car Football</h1></div></div>
     ${note}
     <div class="cta"><button class="main" id="play">Play Match</button><button id="online">Online Room</button><button id="rules">How to Play</button></div>
     <div class="subcta"><button id="settings">Settings</button><button id="soundbtn">${snd.on ? 'Sound: On' : 'Sound: Muted'}</button></div>`, 'title');
@@ -1018,20 +1023,12 @@ function onlineMenu(prefill = '') {
   $('#back').onclick = () => { snd.ui('click'); netNotice = ''; title(); };
 }
 
-function stepClub(cur, other, dir) {
-  let idx = CLUB_KEYS.indexOf(cur);
-  for (let n = 0; n < CLUB_KEYS.length; n++) {
-    idx = (idx + dir + CLUB_KEYS.length) % CLUB_KEYS.length;
-    if (CLUB_KEYS[idx] !== other) return CLUB_KEYS[idx];
-  }
-  return cur;
-}
-
 function lobby() {
   phase = 'menu'; paused = false; then = null;
   const isNet = online(), r = net.room;
   if (!isNet && set.side === set.oppSide) set.oppSide = CLUB_KEYS.find(k => k !== set.side);
   const clubs = isNet ? r.clubs : (offSeat === 1 ? [set.oppSide, set.side] : [set.side, set.oppSide]);
+  const wantKits = isNet ? (r.kits || [0, 0]) : (offSeat === 1 ? [set.oppKit, set.kit] : [set.kit, set.oppKit]);
   const curMode = isNet ? r.mode : set.mode;
   const curBot = isNet ? r.bot : set.foe;
   const mySeat = isNet ? net.side : offSeat;
@@ -1040,11 +1037,12 @@ function lobby() {
   const bench = isNet ? r.players.filter(p => p.seat === -1) : [];
   const hasCpu = isNet ? (pLeft.length === 0 || pRight.length === 0) : !friend();
 
+  const lobbyKits = resolveKits(clubs[0], clubs[1], wantKits, kitLock);
   const sidePanel = (s, club, list) => {
-    const C = SIDES[club];
+    const C = SIDES[club] || SIDES.van, kit = lobbyKits[s];
     const tag = s === 0 ? 'Home · Left' : 'Away · Right';
     const isMine = isNet ? mySeat === s : (friend() || offSeat === s);
-    const canCycle = isNet ? (mySeat === s || net.isHost) : true;
+    const canPick = isNet ? (mySeat === s || net.isHost) : true;
     const cpuLabel = list.length === 0 && (isNet ? (pLeft.length + pRight.length > 0) : !friend())
       ? `${BOTS[curBot === 'friend' ? 'normal' : curBot].name} CPU`
       : '';
@@ -1056,17 +1054,18 @@ function lobby() {
           ? `<button class="seatbtn" data-seat="-1">Leave side</button>`
           : list.length < 2 ? `<button class="seatbtn" data-seat="${s}">${list.length === 1 ? 'Join co-op (2vCPU)' : `Join ${s ? 'Right' : 'Left'}`}</button>` : '')
       : (!friend() && offSeat !== s ? `<button class="seatbtn" data-seat="${s}">Switch to ${s ? 'Away' : 'Home'}</button>` : '');
-    return `<section class="side${isMine ? ' mine' : ''}" style="--c:${C.c}">
+    const gridHtml = CLUB_KEYS.map(k => {
+      const item = SIDES[k], taken = k === clubs[1 - s];
+      return `<button class="cpick" data-pick="${s}" data-club="${k}" aria-pressed="${k === club}"${!canPick || taken ? ' disabled' : ''} title="${item.club} (${item.name})">${clubBadge(k, item.c, item.d, true)}<span>${item.code}</span></button>`;
+    }).join('');
+    return `<section class="side${isMine ? ' mine' : ''}" style="--c:${kit.c}">
       <header><span>${tag}</span><div class="slots">${seatsHtml}</div></header>
-      <div class="carousel">
-        <button class="arr" data-step="${s}" data-dir="-1"${canCycle ? '' : ' disabled'} aria-label="Previous club">◀</button>
-        <div class="show" style="--c:${C.c}">
-          ${clubBadge(club, C.c, C.d)}
-          <canvas class="face" data-club="${club}"></canvas>
-          <div><b>${C.club}</b><i>${C.name} · ${C.code}</i></div>
-        </div>
-        <button class="arr" data-step="${s}" data-dir="1"${canCycle ? '' : ' disabled'} aria-label="Next club">▶</button>
+      <div class="show" style="--c:${kit.c}">
+        ${clubBadge(club, kit.c, kit.d)}
+        <canvas class="face${canPick ? ' pickable' : ''}" data-club="${club}" data-c="${kit.c}" data-d="${kit.d}"${canPick ? ` data-kit="${s}" title="Tap car to switch colour"` : ''}></canvas>
+        <div><b>${C.club}</b><i>${C.name} · ${C.code}${kit.isAway ? ' · Away kit' : ''}</i>${canPick ? `<small class="kithint">Tap car for ${kit.isAway ? 'home' : 'away'} kit</small>` : ''}</div>
       </div>
+      <div class="clubgrid">${gridHtml}</div>
       ${joinBtn}
     </section>`;
   };
@@ -1103,17 +1102,27 @@ function lobby() {
   menu(`${head}${note}<div class="split2">${sidePanel(0, clubs[0], pLeft)}${sidePanel(1, clubs[1], pRight)}</div>${playersBar}${modeRow}<div class="acts"><button id="back">${isNet ? 'Leave room' : 'Back'}</button>${mainBtn}</div>`, 'lobby');
 
   idleCars = [...$('#menu').querySelectorAll('canvas[data-club]')].map(c => {
-    const k = c.dataset.club, p = makeIdlePreview(k, SIDES[k].c, SIDES[k].d);
+    const k = c.dataset.club, p = makeIdlePreview(k, c.dataset.c || SIDES[k].c, c.dataset.d || SIDES[k].d);
     p.tick(c, .016, calm);
     return { c, p };
   });
 
-  $('#menu').querySelectorAll('[data-step]').forEach(b => b.onclick = () => {
+  $('#menu').querySelectorAll('[data-kit]').forEach(el => el.onclick = () => {
     snd.ui('click');
-    const s = Number(b.dataset.step), dir = Number(b.dataset.dir);
-    const next = stepClub(clubs[s], clubs[1 - s], dir);
-    if (isNet) { net.send({ type: 'club', side: s, club: next }); if (s === mySeat) { set.side = next; save(); } return; }
-    if ((offSeat === 1 && s === 1) || (offSeat !== 1 && s === 0)) set.side = next; else set.oppSide = next;
+    const s = Number(el.dataset.kit), next = lobbyKits[s].isAway ? 0 : 1;
+    kitLock = s;
+    if (isNet) { net.send({ type: 'kit', side: s, away: !!next }); return; }
+    if ((offSeat === 1 && s === 1) || (offSeat !== 1 && s === 0)) set.kit = next; else set.oppKit = next;
+    save(); lobby();
+  });
+
+  $('#menu').querySelectorAll('[data-pick]').forEach(b => b.onclick = () => {
+    snd.ui('click');
+    const s = Number(b.dataset.pick), next = b.dataset.club;
+    if (next === clubs[1 - s]) return;
+    kitLock = 1 - s;
+    if (isNet) { net.send({ type: 'club', side: s, club: next }); if (s === mySeat) { set.side = next; set.kit = 0; save(); } return; }
+    if ((offSeat === 1 && s === 1) || (offSeat !== 1 && s === 0)) { set.side = next; set.kit = 0; } else { set.oppSide = next; set.oppKit = 0; }
     save(); lobby();
   });
 
