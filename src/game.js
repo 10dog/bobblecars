@@ -956,7 +956,7 @@ function settingsModal(back) {
 function rulesModal(back) {
   modalBack = back;
   menu(`<h2>How to Play</h2>
-    <p>Aim your cars, then both teams launch at once. Drag again to continue from your current arrow; double-tap anywhere or pull back to the car to clear it. You can also pre-aim cars that stop moving during a turn.</p>
+    <p>Aim your cars, then both teams launch at once. On touch, drag again to continue from your current arrow; double-tap anywhere or pull back to the car to clear it. You can also pre-aim cars that stop moving during a turn.</p>
     <p>Drive into a supply crate on the halfway line to win a power-up (up to two crates can sit on the pitch at once).</p>
     <dl>${Object.entries(POWERS).map(([k, p]) => `<div>${icon(k)}<dt>${p.name}</dt><dd>${p.text}</dd></div>`).join('')}</dl>
     <div class="acts"><button class="main" id="done" style="width:100%">Back</button></div>`, 'rules');
@@ -1409,8 +1409,8 @@ canvas.onpointerdown = e => {
   if (switched) snd.ui('select');
   if (set.aim === 'click') { if (on) hold(b); else setAim(b, e, true); drag = { b, x, y, id: e.pointerId, moved: !on, direct: true, on: !!on, click: true }; return; }
   hold(b);
-  // Continue smoothly from the selected car's existing arrow distance & direction (thumb ratchet).
-  const [bx, by] = dragVec(b), cont = Math.hypot(bx, by) > 1;
+  // On touch, continue smoothly from the selected car's existing arrow distance & direction (thumb ratchet).
+  const [bx, by] = dragVec(b), cont = e.pointerType === 'touch' && Math.hypot(bx, by) > 1;
   drag = { b, x, y, bx, by, cont, switched, id: e.pointerId, moved: false, direct: !cont && (!!on || e.pointerType === 'mouse'), on: !!on, type: e.pointerType };
 };
 canvas.onpointermove = e => {

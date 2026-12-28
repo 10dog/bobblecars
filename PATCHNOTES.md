@@ -6,6 +6,7 @@
 - Added home and away kit colours for every club: tap a car preview in the lobby to switch between its two kits, with automatic clash switching if both sides end up in similar colours.
 - Replaced the lobby arrow carousel with a 2x5 club grid so all 10 teams are selectable without scrolling.
 - Updated pixel-art club shields for all 10 clubs.
+- Restricted drag-to-continue aiming (picking up from a selected car's existing arrow) to touch devices so mouse dragging on desktop always starts a fresh aim.
 - Reason: Gives the game a distinct British Sunday-league identity, clearer car silhouettes, and faster club selection.
 
 ## 2026-12-28 — Controls, replays, tension, audio channels, and balance pass
