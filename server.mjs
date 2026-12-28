@@ -101,5 +101,5 @@ setInterval(() => {
 }, 25000).unref();
 
 server.listen(PORT, () => {
-  console.log(`Bobble Cars running at http://localhost:${PORT}`);
+  console.log(`Proper Car Football running at http://localhost:${PORT}`);
 });

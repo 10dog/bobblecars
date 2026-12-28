@@ -7,6 +7,7 @@
 - Replaced the lobby arrow carousel with a 2x5 club grid so all 10 teams are selectable without scrolling.
 - Updated pixel-art club shields for all 10 clubs.
 - Restricted drag-to-continue aiming (picking up from a selected car's existing arrow) to touch devices so mouse dragging on desktop always starts a fresh aim.
+- Fixed text inputs (player name and room code) losing focus immediately on click and triggering keyboard shortcuts while typing.
 - Reason: Gives the game a distinct British Sunday-league identity, clearer car silhouettes, and faster club selection.
 
 ## 2026-12-28 — Controls, replays, tension, audio channels, and balance pass

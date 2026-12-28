@@ -1329,10 +1329,10 @@ addEventListener('resize', () => {
   if (phase === 'replay') stage.setZoom(1);
   if (turned() !== wasTurned) { wasTurned = turned(); if (phase === 'form' && !paused) pickForms(picking); }
 });
-$('#ui').addEventListener('click', e => { if (e.detail) document.activeElement?.blur?.(); });
+$('#ui').addEventListener('click', e => { if (e.detail && !e.target.closest('input,textarea,select,label')) document.activeElement?.blur?.(); });
 addEventListener('keydown', e => {
   const on = e.target.tagName, go = e.key === 'Enter' || e.key === ' ';
-  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || on === 'SELECT' || go && /BUTTON|SUMMARY|INPUT|TEXTAREA/.test(on)) return;
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(on) || go && /BUTTON|SUMMARY/.test(on)) return;
   if (go) { e.preventDefault(); snd.wake(); if (phase === 'replay') requestSkip(); else if ($('#menu').hidden) lock(); else $('#menu .main')?.click(); }
   if (e.key === 'p' || e.key === 'P') usePower();
   if (e.key === 'd' || e.key === 'D') debugFlip();
