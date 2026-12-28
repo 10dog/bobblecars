@@ -25,7 +25,7 @@ function colorDist(a, b) {
   return Math.hypot((r1 - r2) * (1 + rm / 512), (g1 - g2) * 1.15, (b1 - b2) * (1 + (255 - rm) / 512));
 }
 export function kitsClash(a, b) {
-  return colorDist(a.c, b.c) < 88;
+  return colorDist(a.c, b.c) < 68;
 }
 // Returns [{ c, d, isAway }, { c, d, isAway }] — Home keeps its kit; Away only flips on clash when autoResolve is true (kick-off).
 export function resolveKits(k0, k1, want = [0, 0], autoResolve = true) {

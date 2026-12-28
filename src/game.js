@@ -12,7 +12,7 @@ import { DBG, debugReset, debugHit, debugTrail, debugDraw, tunePanel, tuned, $ti
 const $ = q => document.querySelector(q), canvas = $('#view'), calm = matchMedia('(prefers-reduced-motion:reduce)').matches, stage = new Stage(canvas), snd = new Noise();
 const SIDES = CLUBS, CLUB_KEYS = Object.keys(SIDES), REVEAL = .8;
 const set = {
-  mode: 'qualifier', foe: 'normal', side: 'van', oppSide: 'bus', kit: 0, oppKit: 0, seat: 0, name: 'Player',
+  mode: 'qualifier', foe: 'normal', side: 'van', oppSide: 'bus', seat: 0, name: 'Player',
   turned: null, aim: 'drag', ball: 'classic', light: 'day', soloClock: 'off', carBtn: null, btnPos: null,
   slowmo: 'on', muted: false, vol: .75, ch: { sfx: 1, crowd: 1, ui: 1 },
   lastForms: [{ Attack: 'forward', Defence: 'zone' }, { Attack: 'forward', Defence: 'zone' }],
@@ -22,8 +22,6 @@ if (!MODES[set.mode]) set.mode = 'qualifier';
 if (!BOTS[set.foe] && set.foe !== 'friend') set.foe = 'normal';
 if (!SIDES[set.side]) set.side = 'van';
 if (!SIDES[set.oppSide] || set.oppSide === set.side) set.oppSide = CLUB_KEYS.find(k => k !== set.side);
-set.kit = set.kit ? 1 : 0;
-set.oppKit = set.oppKit ? 1 : 0;
 if (set.seat !== 0 && set.seat !== 1) set.seat = 0;
 if (set.aim !== 'click') set.aim = 'drag';
 if (!BALLS[set.ball]) set.ball = 'classic';
@@ -45,7 +43,7 @@ const save = () => { try { localStorage.headknock = JSON.stringify(set); } catch
 
 let atk = 0, picking = 0, formSecond = null, turnFirst = 0, names = ['You', 'Normal CPU'];
 const formsFor = t => Object.entries(FORMATIONS).filter(([, f]) => f.side === (t === atk ? 'Attack' : 'Defence'));
-let m = null, kinds = [set.side, set.oppSide], kitPrefs = [set.kit, set.oppKit], kits = resolveKits(kinds[0], kinds[1], kitPrefs), phase = 'menu', who = 0, plans = [[], []], pre = [], left = 0, drag = null, sel = null, undo = null, placing = false, spot = null, wait = 0, then = null, acc = 0, looks = [], bits = [], waves = [], shake = 0, flash = 0, forms = [], wear = [], frameDt = 0, boxAges = {}, clock = 0, pops = {}, asked = 0, pace = 1, tape = [], sfxLog = [], moments = [], film = null, reel = 0;
+let m = null, kinds = [set.side, set.oppSide], kitPrefs = [0, 0], kits = resolveKits(kinds[0], kinds[1], kitPrefs), phase = 'menu', who = 0, plans = [[], []], pre = [], left = 0, drag = null, sel = null, undo = null, placing = false, spot = null, wait = 0, then = null, acc = 0, looks = [], bits = [], waves = [], shake = 0, flash = 0, forms = [], wear = [], frameDt = 0, boxAges = {}, clock = 0, pops = {}, asked = 0, pace = 1, tape = [], sfxLog = [], moments = [], film = null, reel = 0;
 let netNotice = '', oppReady = false, oppFormReady = false, myLocked = false, paused = false, modalBack = null, hintFlash = '', hintFlashT = 0;
 let netSeats = [[], []], netBot = 'normal', myCars = [0, 1, 2, 3], offSeat = set.seat, idleCars = [];
 let ballPre = null, pendingSave = null, lastStrikeT = 0, saveCooldown = 0, gaspCooldown = 0;
@@ -276,7 +274,6 @@ function start() {
   set.seat = offSeat;
   myCars = [0, 1, 2, 3];
   kinds = offSeat === 0 ? [set.side, set.oppSide] : [set.oppSide, set.side];
-  kitPrefs = offSeat === 0 ? [set.kit, set.oppKit] : [set.oppKit, set.kit];
   names = [label(0), label(1)];
   atk = Math.random() < .5 ? 0 : 1;
   m = new Match(set.mode, Math.random() * 2 ** 32);
@@ -884,7 +881,7 @@ function title() {
     <div class="cta"><button class="main" id="play">Play Match</button><button id="online">Online Room</button><button id="rules">How to Play</button></div>
     <div class="subcta"><button id="settings">Settings</button><button id="soundbtn">${snd.on ? 'Sound: On' : 'Sound: Muted'}</button></div>`, 'title');
   netNotice = '';
-  $('#play').onclick = () => { snd.ui('click'); lockLandscape(); offSeat = set.seat; lobby(); };
+  $('#play').onclick = () => { snd.ui('click'); lockLandscape(); offSeat = set.seat; kitPrefs = [0, 0]; lobby(); };
   $('#online').onclick = () => { snd.ui('click'); lockLandscape(); onlineMenu(); };
   $('#settings').onclick = () => { snd.ui('click'); settingsModal(title); };
   $('#rules').onclick = () => { snd.ui('click'); rulesModal(title); };
@@ -1041,7 +1038,7 @@ function lobby() {
   const isNet = online(), r = net.room;
   if (!isNet && set.side === set.oppSide) set.oppSide = CLUB_KEYS.find(k => k !== set.side);
   const clubs = isNet ? r.clubs : (offSeat === 1 ? [set.oppSide, set.side] : [set.side, set.oppSide]);
-  const wantKits = isNet ? (r.kits || [0, 0]) : (offSeat === 1 ? [set.oppKit, set.kit] : [set.kit, set.oppKit]);
+  const wantKits = isNet ? (r.kits || [0, 0]) : kitPrefs;
   const curMode = isNet ? r.mode : set.mode;
   const curBot = isNet ? r.bot : set.foe;
   const mySeat = isNet ? net.side : offSeat;
@@ -1051,7 +1048,7 @@ function lobby() {
   const hasCpu = isNet ? (pLeft.length === 0 || pRight.length === 0) : !friend();
 
   const lobbyKits = resolveKits(clubs[0], clubs[1], wantKits, false);
-  const clashNote = kitsClash(lobbyKits[0], lobbyKits[1]) ? `<p class="linfo">Kit clash — Away will switch kit at kick-off</p>` : '';
+  const clashNote = kitsClash(lobbyKits[0], lobbyKits[1]) ? `<p class="notice">Kit clash — tap a car to switch to away kit (Away will auto-switch at kick-off)</p>` : '';
   const sidePanel = (s, club, list) => {
     const C = SIDES[club] || SIDES.van, kit = lobbyKits[s];
     const tag = s === 0 ? 'Home · Left' : 'Away · Right';
@@ -1125,16 +1122,17 @@ function lobby() {
     snd.ui('click');
     const s = Number(el.dataset.kit), next = lobbyKits[s].isAway ? 0 : 1;
     if (isNet) { net.send({ type: 'kit', side: s, away: !!next }); return; }
-    if ((offSeat === 1 && s === 1) || (offSeat !== 1 && s === 0)) set.kit = next; else set.oppKit = next;
-    save(); lobby();
+    kitPrefs[s] = next;
+    lobby();
   });
 
   $('#menu').querySelectorAll('[data-pick]').forEach(b => b.onclick = () => {
     snd.ui('click');
     const s = Number(b.dataset.pick), next = b.dataset.club;
     if (next === clubs[1 - s]) return;
-    if (isNet) { net.send({ type: 'club', side: s, club: next }); if (s === mySeat) { set.side = next; set.kit = 0; save(); } return; }
-    if ((offSeat === 1 && s === 1) || (offSeat !== 1 && s === 0)) { set.side = next; set.kit = 0; } else { set.oppSide = next; set.oppKit = 0; }
+    if (isNet) { net.send({ type: 'club', side: s, club: next }); if (s === mySeat) { set.side = next; save(); } return; }
+    if ((offSeat === 1 && s === 1) || (offSeat !== 1 && s === 0)) set.side = next; else set.oppSide = next;
+    kitPrefs[s] = 0;
     save(); lobby();
   });
 
@@ -1142,7 +1140,7 @@ function lobby() {
     snd.ui('click');
     const s = Number(b.dataset.seat);
     if (isNet) { net.send({ type: 'seat', side: s }); return; }
-    offSeat = s; set.seat = s; save(); lobby();
+    offSeat = s; set.seat = s; kitPrefs = [kitPrefs[1], kitPrefs[0]]; save(); lobby();
   });
 
   $('#menu').querySelectorAll('[data-lmode]').forEach(b => b.onclick = () => {
