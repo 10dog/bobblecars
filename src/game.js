@@ -409,7 +409,18 @@ function again() { if (online() || !snap || !m || !/plan|show|play|rest/.test(ph
 const canPre = () => !friend() && !paused && (phase === 'play' || (phase === 'rest' && m?.scored === null));
 const readyCar = b => b && b.team === mySide() && (!online() || myCars.includes(b.i)) && Math.hypot(b.vx, b.vy) < 40 && b.z <= 1;
 const activePlans = () => phase === 'plan' ? plans[who] : pre;
-function aim(t, keep = false) { who = t; phase = 'plan'; left = TUNE.planTime; placing = false; spot = null; if (!keep) drag = sel = undo = null; hud(); }
+function closestCar() {
+  if (!m?.ball) return null;
+  const list = m.bobbles.filter(b => canControl(b));
+  if (!list.length) return null;
+  const plan = activePlans();
+  const unaimed = list.filter(b => !plan[b.i] || Math.hypot(...plan[b.i]) <= .04);
+  const pool = unaimed.length ? unaimed : list;
+  return pool.reduce((best, b) =>
+    Math.hypot(b.x - m.ball.x, b.y - m.ball.y) < Math.hypot(best.x - m.ball.x, best.y - m.ball.y) ? b : best
+  );
+}
+function aim(t, keep = false) { who = t; phase = 'plan'; left = TUNE.planTime; placing = false; spot = null; if (!keep) { drag = undo = null; sel = closestCar(); } hud(); }
 function drop() { if (undo) activePlans()[undo.b.i] = undo.p; undo = drag = sel = null; hud(); }
 const hold = b => { sel = b; undo = { b, p: activePlans()[b.i] }; };
 
@@ -886,7 +897,7 @@ function settingsModal(back) {
     <fieldset class="gap"><legend>Ball style</legend>${opts('ball', Object.entries(BALLS).map(([k, b]) => [k, b.name]))}</fieldset>
     <fieldset class="gap"><legend>Dramatic slow-mo</legend>${opts('slowmo', [['on', 'On', 'Near-goal & big saves'], ['off', 'Off', 'Full speed']])}</fieldset>
     <fieldset class="gap"><legend>Solo turn clock (vs CPU)</legend>${opts('soloClock', [['off', 'Off', 'Take your time'], ['on', '15 seconds', 'Match clock']])}</fieldset>
-    <fieldset class="gap"><legend>Action buttons</legend>${opts('btnPos', [['side', 'Sides (high)', 'Left & right near goals'], ['bottom', 'Bottom', 'Lower corners']], curBtnPos)}</fieldset>
+    <fieldset class="gap"><legend>Action buttons</legend>${opts('btnPos', [['side', 'Sides', 'Below goals, left & right'], ['bottom', 'Bottom', 'Lower corners']], curBtnPos)}</fieldset>
     <fieldset class="gap"><legend>Next car button</legend>${opts('carBtn', [['off', 'Off'], ['left', 'Left thumb'], ['right', 'Right thumb']], curCarBtn)}</fieldset>
     ${rotRow}
     <fieldset class="gap"><legend>Audio</legend>
@@ -1153,10 +1164,11 @@ function hud() {
   [0, 1].forEach(t => $('#s' + t).textContent = m.score[t]);
   $('#turn').textContent = m.golden ? 'Golden Goal' : remTurns <= 10 && m.turn > 0 ? `${remTurns} turns left` : `First to ${MODES[m.mode].goals}`;
 
-  // Ready + Clock only visible during planning / waiting
+  // Ready + Clock only visible during planning / waiting (hidden while touch placement bar is open)
+  const touchPlace = on && placing && !!spot?.touch;
   const startEl = $('#start'), go = $('#go'), total = online() ? myCars.length : 4;
-  startEl.hidden = !(on || waiting) || paused;
-  $('#clock').hidden = !clockActive() || !on;
+  startEl.hidden = !(on || waiting) || paused || touchPlace;
+  $('#clock').hidden = !clockActive() || !on || touchPlace;
   go.disabled = !on;
   go.classList.toggle('all', on && aimed === total);
   go.textContent = waiting ? 'Locked' : aimed === total ? `Go! ${total}/${total}` : aimed > 0 ? `Ready ${aimed}/${total}` : 'Ready';
@@ -1167,7 +1179,7 @@ function hud() {
   const myK = m.hand[mineTeam], myP = POWERS[myK];
   const canUseMine = on && !paused && mineTeam === who && mineTeam !== bs && !!myP;
   const mp = $('#my-pow');
-  mp.hidden = !myP || !canUseMine;
+  mp.hidden = !myP || !canUseMine || touchPlace;
   mp.disabled = !canUseMine;
   mp.style.setProperty('--c', T(mineTeam).c);
   mp.setAttribute('aria-pressed', !!(canUseMine && placing));
@@ -1195,6 +1207,7 @@ function hud() {
   $('#ui').classList.toggle('cb-left', cb === 'left');
   $('#ui').classList.toggle('cb-right', cb === 'right');
   $('#ui').classList.toggle('btns-side', bp === 'side');
+  syncPlaceBar();
 
   const h = $('#hint'); let msg = '';
   if (paused) msg = '';
@@ -1207,7 +1220,9 @@ function hud() {
     const k = m.hand[who], p = POWERS[k];
     msg = p.use === 'bobble'
       ? (k === 'moveplayer' ? `Click any car for ${p.name}` : `Click one of your cars for ${p.name}`)
-      : p.aim ? `Drag on the pitch to place and turn ${p.name}` : `Click the pitch to place ${p.name}`;
+      : isTouch()
+        ? (p.aim ? `Drag pitch to position, rotate below, then tap Place` : `Drag pitch to position, then tap Place`)
+        : (p.aim ? `Drag on the pitch to place and turn ${p.name}` : `Click the pitch to place ${p.name}`);
   } else if (on && m.turn <= 1 && aimed === 0) {
     msg = set.aim === 'click'
       ? `Click a car, then click where to aim it`
@@ -1236,13 +1251,42 @@ function spent(k) {
   const p = POWERS[k]; if (p.resets) left = TUNE.planTime;
   hud();
 }
+function defaultSpot(k) {
+  const a = who ? Math.PI : 0, bx = m?.ball?.x || 0, by = m?.ball?.y || 0;
+  for (const [ox, oy] of [[0, -52], [0, 52], [-56, 0], [56, 0], [0, 0]]) {
+    const x = clamp(bx + ox, -AX + 45, AX - 45), y = clamp(by + oy, -AY + 45, AY - 45);
+    if (m.canPlace(k, x, y, a)) return { x, y, a, touch: true };
+  }
+  return { x: clamp(bx, -AX + 45, AX - 45), y: clamp(by, -AY + 45, AY - 45), a, touch: true };
+}
+function syncPlaceBar() {
+  const bar = $('#placebar'), k = m?.hand[who], p = POWERS[k];
+  const show = phase === 'plan' && !paused && placing && p?.use === 'field' && spot?.touch;
+  bar.hidden = !show;
+  if (!show) return;
+  $('#rotl').hidden = $('#rotr').hidden = !p.aim;
+  $('#placeok').disabled = !m.canPlace(k, spot.x, spot.y, spot.a);
+}
+function commitSpot() {
+  if (phase !== 'plan' || !placing || !spot) return;
+  const k = m.hand[who];
+  if (m.canPlace(k, spot.x, spot.y, spot.a)) {
+    const at = { x: spot.x, y: spot.y, a: spot.a };
+    if (online()) { net.send({ type: 'power', kind: k, at }); placing = false; spot = null; hud(); }
+    else if (m.use(who, at)) { turnUses.push({ t: who, k, at }); spent(k); }
+  } else snd.ui('cancel');
+}
 const usePower = () => {
   snd.wake(); const k = m?.hand[who]; if (phase !== 'plan' || paused || !k) return;
   if (undo) drop();
   if (POWERS[k].use === 'now') {
     if (online()) { net.send({ type: 'power', kind: k, at: {} }); return; }
     if (m.use(who)) { turnUses.push({ t: who, k, at: {} }); if (k === 'swap') shake = 6; spent(k); }
-  } else { placing = !placing; sel = spot = null; snd.ui(placing ? 'click' : 'cancel'); hud(); }
+  } else {
+    placing = !placing; sel = null;
+    spot = placing && POWERS[k].use === 'field' && isTouch() ? defaultSpot(k) : null;
+    snd.ui(placing ? 'click' : 'cancel'); hud();
+  }
 };
 function cycleCar() {
   const preAim = canPre();
@@ -1265,6 +1309,10 @@ document.addEventListener('fullscreenchange', () => {
   bars = null;
 });
 $('#my-pow').onclick = () => usePower();
+$('#rotl').onclick = () => { if (!spot) return; snd.ui('click'); spot.a -= Math.PI / 8; syncPlaceBar(); };
+$('#rotr').onclick = () => { if (!spot) return; snd.ui('click'); spot.a += Math.PI / 8; syncPlaceBar(); };
+$('#placeok').onclick = () => commitSpot();
+$('#placecancel').onclick = () => { placing = false; spot = null; snd.ui('cancel'); hud(); };
 $('#go').onclick = () => { snd.wake(); if (phase === 'plan') drop(); lock(); };
 $('#mute').onclick = () => { snd.wake(); set.muted = !set.muted; snd.setMute(set.muted); save(); tools(); if (snd.on) snd.ui('click'); };
 $('#quit').onclick = () => { snd.wake(); snd.ui('click'); if (paused) resumeMatch(); else pauseMenu(); };
@@ -1340,6 +1388,11 @@ canvas.onpointerdown = e => {
         if (online()) net.send({ type: 'power', kind: k, at });
         else if (m.use(who, at)) { turnUses.push({ t: who, k, at }); spent(k); }
       }
+    } else if (e.pointerType !== 'mouse') {
+      // Lift touch placement above the thumb so your finger never hides the piece or ring.
+      const [tx, ty] = stage.world({ clientX: e.clientX, clientY: e.clientY - 56 });
+      spot = { x: clamp(tx, -AX + 20, AX - 20), y: clamp(ty, -AY + 20, AY - 20), a: spot?.a ?? (who ? Math.PI : 0), down: true, touch: true };
+      syncPlaceBar();
     } else spot = { x, y, a: who ? Math.PI : 0, down: true };
     return;
   }
@@ -1360,7 +1413,11 @@ canvas.onpointermove = e => {
   const [x, y] = stage.world(e);
   if (!preAim && placing) {
     if (POWERS[m.hand[who]].use !== 'field') return;
-    if (spot?.down) { if (Math.hypot(x - spot.x, y - spot.y) > 14) spot.a = Math.atan2(y - spot.y, x - spot.x); }
+    if (spot?.down && spot.touch) {
+      const [tx, ty] = stage.world({ clientX: e.clientX, clientY: e.clientY - 56 });
+      spot.x = clamp(tx, -AX + 20, AX - 20); spot.y = clamp(ty, -AY + 20, AY - 20);
+      syncPlaceBar();
+    } else if (spot?.down) { if (Math.hypot(x - spot.x, y - spot.y) > 14) spot.a = Math.atan2(y - spot.y, x - spot.x); }
     else if (e.pointerType === 'mouse') spot = { x, y, a: who ? Math.PI : 0 };
     return;
   }
@@ -1392,12 +1449,10 @@ canvas.onpointerup = e => {
   if (drag && (!drag.click || drag.moved)) { undo = null; if (drag.click) sel = null; }
   drag = null;
   if (phase === 'plan' && placing && spot?.down) {
+    if (spot.touch) { spot.down = false; syncPlaceBar(); return; }
     const k = m.hand[who];
-    if (m.canPlace(k, spot.x, spot.y, spot.a)) {
-      const at = { x: spot.x, y: spot.y, a: spot.a };
-      if (online()) { net.send({ type: 'power', kind: k, at }); placing = false; spot = null; hud(); }
-      else if (m.use(who, at)) { turnUses.push({ t: who, k, at }); spent(k); }
-    } else { spot = null; snd.ui('cancel'); }
+    if (m.canPlace(k, spot.x, spot.y, spot.a)) commitSpot();
+    else { spot = null; snd.ui('cancel'); }
   }
 };
 canvas.onpointercancel = e => { spot = null; if (drag && e.pointerId === drag.id) { if (drag.shift) drag = null; else drop(); } };

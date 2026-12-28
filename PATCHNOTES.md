@@ -1,7 +1,9 @@
 # Patch Notes
 
 ## 2026-12-28 — Controls, replays, tension, audio channels, and balance pass
-- Added an Action Buttons layout option in Settings (`Sides (high)` default on touch, `Bottom` default on desktop) placing Next Car on the left and Ready + Power-up on the right about 3/4 up from the bottom.
+- Auto-selects your closest unaimed car to the ball at the start of each turn.
+- Added an Action Buttons layout option in Settings (`Sides` default on touch, `Bottom` default on desktop) placing Next Car on the left and Ready + Power-up on the right below the goals (~1/4 up from the bottom).
+- On touch devices, placing a field power-up now offsets the preview above your thumb and adds rotate and confirm (`Place` / `Cancel`) buttons.
 - First crate spawn: Turn 1 -> Turn 2 (then every 2 turns, up to 2 crates); removed crate countdown text from the scoreboard.
 - Dragging again while a car is selected now continues from its existing arrow distance and angle instead of resetting to zero.
 - Double-tapping anywhere on screen while a car is selected clears its arrow.

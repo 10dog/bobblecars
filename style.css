@@ -71,9 +71,17 @@ body:not(.tuning) #fps{display:none}
 #nextcar svg{width:16px;height:16px;flex:none;color:var(--glow)}
 #ui.cb-left #nextcar{left:12px}
 #ui.cb-right #nextcar{right:12px;bottom:70px}
-#ui.btns-side #actions{top:25%;bottom:auto;flex-direction:column-reverse;align-items:flex-end}
-#ui.btns-side #nextcar{top:25%;bottom:auto}
-#ui.btns-side.cb-right #nextcar{left:auto;right:12px;top:calc(25% + 60px)}
+#ui.btns-side #actions{top:70%;bottom:auto;right:12px;flex-direction:column-reverse;align-items:flex-end}
+#ui.btns-side #nextcar{top:70%;bottom:auto}
+#ui.btns-side.cb-left #nextcar{left:12px;right:auto}
+#ui.btns-side.cb-right #nextcar{left:auto;right:12px;top:calc(70% + 60px);bottom:auto}
+
+/* Touch field-item confirm & rotate bar */
+#placebar{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);display:flex;align-items:stretch;gap:6px;z-index:3}
+#placebar button{min-height:44px;height:44px;padding:0 14px;font:600 14px/1 var(--ui);background:var(--cream);color:var(--ink)}
+#placebar #rotl,#placebar #rotr{min-width:46px;padding:0;font-size:20px;background:var(--green);color:var(--glow)}
+#placebar #placeok{min-width:96px;font:400 26px/1 var(--disp);padding:0 18px}
+#placebar #placecancel{background:var(--shade)}
 
 /* Compact held power-up button beside Ready, completely hidden when empty */
 .power{display:grid;grid-template-columns:30px minmax(0,1fr);gap:8px;align-items:center;text-align:left;overflow:hidden;border-left:7px solid var(--c);transition:opacity .15s ease}
@@ -289,12 +297,16 @@ dd{margin:2px 0 0;color:var(--faded);font-size:13px;line-height:1.25}
   #go{min-width:104px;font-size:24px;padding:2px 10px;border-width:2px}
   #nextcar{bottom:max(5px,var(--sab));height:42px;min-height:42px;padding:0 10px;font-size:13px;border-width:2px;box-shadow:2px 2px 0 var(--ink)}
   #nextcar svg{width:14px;height:14px}
-  &.cb-left #nextcar{left:max(6px,var(--sal));right:auto}
-  &.cb-right #nextcar{left:auto;right:max(6px,var(--sar));bottom:calc(max(5px,var(--sab)) + 48px)}
-  &.btns-side #actions{top:25%;bottom:auto;right:max(6px,var(--sar));flex-direction:column-reverse;align-items:flex-end}
-  &.btns-side #nextcar{top:25%;bottom:auto}
-  &.btns-side.cb-left #nextcar{left:max(6px,var(--sal));right:auto}
-  &.btns-side.cb-right #nextcar{left:auto;right:max(6px,var(--sar));top:calc(25% + 48px);bottom:auto}
+  &.cb-left #nextcar{left:max(10px,var(--sal));right:auto}
+  &.cb-right #nextcar{left:auto;right:max(10px,var(--sar));bottom:calc(max(5px,var(--sab)) + 48px)}
+  &.btns-side #actions{top:70%;bottom:auto;right:max(10px,var(--sar));flex-direction:column-reverse;align-items:flex-end}
+  &.btns-side #nextcar{top:70%;bottom:auto}
+  &.btns-side.cb-left #nextcar{left:max(10px,var(--sal));right:auto}
+  &.btns-side.cb-right #nextcar{left:auto;right:max(10px,var(--sar));top:calc(70% + 48px);bottom:auto}
+  #placebar{bottom:max(5px,var(--sab));gap:5px}
+  #placebar button{min-height:38px;height:38px;padding:0 10px;font-size:13px;border-width:2px;box-shadow:2px 2px 0 var(--ink)}
+  #placebar #rotl,#placebar #rotr{min-width:40px;font-size:18px}
+  #placebar #placeok{min-width:82px;font-size:22px;padding:0 12px}
   .power.mine{height:42px;min-height:42px;max-width:168px;grid-template-columns:24px minmax(0,1fr);gap:6px;padding:2px 8px 2px 5px;border-width:2px;border-left-width:6px;box-shadow:3px 3px 0 var(--ink)}
   .power.mine svg{width:24px;height:24px;padding:3px}
   .power.mine b{font-size:17px}
