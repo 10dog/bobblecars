@@ -29,6 +29,7 @@ function roomView(r) {
     host: r.host,
     mode: r.mode,
     bot: r.bot,
+    pool: r.pool ? [...r.pool] : null,
     clubs: [...r.clubs],
     kits: [...r.kits],
     phase: r.phase,
@@ -108,6 +109,7 @@ export function handleMsg(client, msg) {
     const club1 = club0 === 'bus' ? 'van' : 'bus';
     const r = {
       code, host: client.id, mode: msg.mode || 'qualifier', bot: 'normal',
+      pool: Array.isArray(msg.pool) ? msg.pool.map(String) : null,
       clubs: [club0, club1], kits: [0, 0], phase: 'lobby', clients: new Set([client]),
       forms: [null, null], plans: new Map(), skips: new Set(), planTurn: 0, botPlan: null,
     };
@@ -184,6 +186,12 @@ export function handleMsg(client, msg) {
     return;
   }
 
+  if (type === 'pool' && r.phase === 'lobby' && client.id === r.host) {
+    r.pool = Array.isArray(msg.pool) ? msg.pool.map(String) : null;
+    broadcast(r, roomView(r));
+    return;
+  }
+
   if (type === 'ready' && r.phase === 'lobby') {
     client.ready = !!msg.ready;
     broadcast(r, roomView(r));
@@ -215,6 +223,7 @@ export function handleMsg(client, msg) {
       atk,
       mode: r.mode,
       bot: r.bot,
+      pool: r.pool ? [...r.pool] : null,
       clubs: [...r.clubs],
       kits: [...r.kits],
       seats: [buildSeat(s0), buildSeat(s1)],

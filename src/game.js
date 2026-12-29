@@ -19,7 +19,7 @@ const botBtn = (attr, k, active) => k === 'boss'
 const set = {
   mode: 'qualifier', foe: 'normal', side: 'van', oppSide: 'bus', seat: 0, name: 'Player',
   turned: null, aim: 'drag', ball: 'classic', light: 'day', soloClock: 'off', carBtn: null, btnPos: null,
-  slowmo: 'on', muted: false, vol: .75, ch: { sfx: 1, engine: 1, crowd: 1, ui: 1 },
+  slowmo: 'on', muted: false, vol: .75, ch: { sfx: 1, engine: 1, crowd: 1, ui: 1 }, offItems: [],
   lastForms: [{ Attack: 'forward', Defence: 'zone' }, { Attack: 'forward', Defence: 'zone' }],
 };
 try { Object.assign(set, JSON.parse(localStorage.headknock || '{}')); } catch {}
@@ -38,6 +38,8 @@ if (set.btnPos !== null && !['side', 'bottom'].includes(set.btnPos)) set.btnPos 
 if (typeof set.vol !== 'number' || !Number.isFinite(set.vol)) set.vol = .75;
 if (!set.ch || typeof set.ch !== 'object') set.ch = {};
 for (const k of CHANNELS) if (typeof set.ch[k] !== 'number' || !Number.isFinite(set.ch[k])) set.ch[k] = 1;
+if (!Array.isArray(set.offItems)) set.offItems = [];
+else set.offItems = set.offItems.filter(k => POWERS[k]);
 if (!Array.isArray(set.lastForms) || set.lastForms.length !== 2) set.lastForms = [{ Attack: 'forward', Defence: 'zone' }, { Attack: 'forward', Defence: 'zone' }];
 stage.setBall(set.ball);
 stage.setLight(set.light);
@@ -45,6 +47,12 @@ snd.volume = set.vol;
 snd.setMute(!!set.muted);
 snd.setChannels(set.ch);
 const save = () => { try { localStorage.headknock = JSON.stringify(set); } catch {} }, choose = l => l[Math.floor(Math.random() * l.length)];
+const ALL_POWER_KEYS = Object.keys(POWERS);
+const activePool = () => set.offItems.length ? ALL_POWER_KEYS.filter(k => !set.offItems.includes(k)) : null;
+const itemsLabel = (pool = activePool()) => {
+  const n = pool ? pool.length : ALL_POWER_KEYS.length;
+  return n === ALL_POWER_KEYS.length ? `All (${n})` : n === 0 ? 'None (0)' : `${n} / ${ALL_POWER_KEYS.length}`;
+};
 
 let atk = 0, picking = 0, formSecond = null, turnFirst = 0, names = ['You', 'Normal CPU'];
 const formsFor = t => Object.entries(FORMATIONS).filter(([, f]) => f.side === (t === atk ? 'Attack' : 'Defence'));
@@ -324,7 +332,7 @@ function setupBoard() {
 function initLog() {
   matchGoals = [];
   turnUses = [];
-  matchLog = { v: 1, mode: m.mode, seed: m.seed, clubs: [...kinds], kicks: [] };
+  matchLog = { v: 1, mode: m.mode, seed: m.seed, clubs: [...kinds], ...(m.pool ? { pool: [...m.pool] } : {}), kicks: [] };
 }
 
 function start() {
@@ -335,7 +343,7 @@ function start() {
   kinds = offSeat === 0 ? [set.side, set.oppSide] : [set.oppSide, set.side];
   names = [label(0), label(1)];
   atk = Math.random() < .5 ? 0 : 1;
-  m = new Match(set.mode, Math.random() * 2 ** 32);
+  m = new Match(set.mode, Math.random() * 2 ** 32, activePool());
   matchCarStats = Array.from({ length: 4 }, () => ({ goals: 0, saves: 0 }));
   paused = false; boxAges = {};
   initLog();
@@ -356,7 +364,7 @@ function startSeasonMatch() {
   kinds = [fx.home, fx.away];
   names = [fx.playerSide === 0 ? 'You' : `${BOTS[fx.difficulty].name} CPU`, fx.playerSide === 1 ? 'You' : `${BOTS[fx.difficulty].name} CPU`];
   atk = Math.random() < .5 ? 0 : 1;
-  m = new Match('qualifier', Math.random() * 2 ** 32);
+  m = new Match('qualifier', Math.random() * 2 ** 32, activePool());
   matchCarStats = Array.from({ length: 4 }, () => ({ goals: 0, saves: 0 }));
   paused = false; boxAges = {};
   initLog();
@@ -376,7 +384,7 @@ function startOnline(msg) {
   const meEntry = netSeats.flat().find(p => p.id === net.id);
   myCars = meEntry ? meEntry.cars : [0, 1, 2, 3];
   atk = msg.atk;
-  m = new Match(msg.mode, msg.seed);
+  m = new Match(msg.mode, msg.seed, Array.isArray(msg.pool) ? msg.pool : null);
   matchCarStats = Array.from({ length: 4 }, () => ({ goals: 0, saves: 0 }));
   paused = false; boxAges = {};
   initLog();
@@ -837,7 +845,7 @@ function playHighlightReel(clips, done) {
 function loadSharedReplay(log) {
   kinds = log.clubs.map(k => SIDES[k] ? k : CLUB_KEYS[0]);
   names = [T(0).club, T(1).club];
-  m = new Match(MODES[log.mode] ? log.mode : 'qualifier', log.seed >>> 0);
+  m = new Match(MODES[log.mode] ? log.mode : 'qualifier', log.seed >>> 0, Array.isArray(log.pool) ? log.pool : null);
   repair(); setupBoard();
   const clips = [];
   for (const kick of log.kicks) {
@@ -1041,7 +1049,7 @@ function title() {
     : 'Sunday League';
   menu(`<div class="hero">${CREST}<div class="brand"><small class="sub">Sunday League</small><h1>Proper Car Football</h1></div></div>
     ${note}
-    <div class="cta"><button class="main" id="season">${seasonLabel}</button><button id="play">Quick Match</button><button id="online">Online Room</button><button id="training" class="wide">Training</button></div>
+    <div class="cta"><button class="main" id="season">${seasonLabel}</button><button id="play">Quick Match</button><button id="online">Online Room</button><button id="training">Training</button></div>
     <div class="subcta"><button id="rules">How to Play</button><button id="settings">Settings</button><button id="soundbtn">${snd.on ? 'Sound: On' : 'Sound: Muted'}</button></div>`, 'title');
   netNotice = '';
   $('#season').onclick = () => { snd.ui('click'); lockLandscape(); if (hasRun) seasonHub(); else seasonSetup(); };
@@ -1220,6 +1228,7 @@ function settingsModal(back) {
         ${sRow('Lighting', 'Stadium lighting|Switch between Afternoon sun and Floodlit night.', opts('light', Object.entries(LIGHTS).map(([k, l]) => [k, l.name])))}
         ${sRow('Slow-mo', 'Dramatic slow-mo|Brief slow motion on near-goals, posts, and big hits.', opts('slowmo', [['on', 'On'], ['off', 'Off']]))}
         ${sRow('CPU clock', 'Solo turn clock|Optional 15-second turn timer when playing against CPU.', opts('soloClock', [['off', 'Off'], ['on', '15s']]))}
+        ${sRow('Items', 'Match items|Choose which power-ups can drop from supply crates.', `<button id="sitems" class="rowbtn">${itemsLabel()}</button>`)}
         ${platformRows}
       </div>
       <div class="setcol">
@@ -1271,6 +1280,65 @@ function settingsModal(back) {
     snd.setChannels(set.ch); save(); syncCh(k);
     if (set.ch[k] > 0) snd.ui('click');
   });
+  $('#sitems').onclick = () => { snd.ui('click'); itemsModal(() => settingsModal(back)); };
+  $('#done').onclick = () => { snd.ui('click'); back(); };
+}
+
+function itemsModal(back, netRoom = false) {
+  const groups = [
+    ['field', 'Pitch items', ALL_POWER_KEYS.filter(k => POWERS[k].use === 'field')],
+    ['bobble', 'Car items', ALL_POWER_KEYS.filter(k => POWERS[k].use === 'bobble')],
+    ['now', 'Match items', ALL_POWER_KEYS.filter(k => POWERS[k].use === 'now')],
+  ];
+  const curOn = () => {
+    if (netRoom && online() && Array.isArray(net.room?.pool)) return new Set(net.room.pool);
+    return new Set(ALL_POWER_KEYS.filter(k => !set.offItems.includes(k)));
+  };
+  let enabled = curOn();
+  const commit = () => {
+    const off = ALL_POWER_KEYS.filter(k => !enabled.has(k));
+    const pool = off.length ? ALL_POWER_KEYS.filter(k => enabled.has(k)) : null;
+    if (netRoom && online()) {
+      if (net.isHost) net.send({ type: 'pool', pool });
+    } else {
+      set.offItems = off;
+      save();
+      if (m && !online() && !training) m.pool = activePool();
+    }
+    sync();
+  };
+  const sync = () => {
+    const n = enabled.size;
+    $('#icount').textContent = n === 0 ? 'No crates will drop' : `${n} / ${ALL_POWER_KEYS.length} enabled`;
+    $('#menu').querySelectorAll('[data-ik]').forEach(b => b.setAttribute('aria-pressed', enabled.has(b.dataset.ik)));
+    for (const [gid, , keys] of groups) {
+      const btn = $(`[data-ig="${gid}"]`);
+      if (btn) btn.textContent = keys.every(k => enabled.has(k)) ? 'None' : 'All';
+    }
+  };
+  const body = groups.map(([gid, title, keys]) => `<section class="igroup">
+    <div class="ighead"><h3>${title}</h3><button data-ig="${gid}">None</button></div>
+    <div class="igrid">${keys.map(k => `<button class="ibtn" data-ik="${k}" aria-pressed="${enabled.has(k)}" data-tip="${POWERS[k].name}|${POWERS[k].text}">${icon(k)}<span>${POWERS[k].name}</span></button>`).join('')}</div>
+  </section>`).join('');
+  menu(`<div class="ihead"><h2>Match Items</h2><div class="itools"><span class="icount" id="icount"></span><button id="iall">All on</button><button id="inone">All off</button></div></div>
+    ${body}
+    <div class="acts"><button class="main" id="done" style="width:100%">Done</button></div>`, 'items', back);
+  sync();
+  $('#menu').querySelectorAll('[data-ik]').forEach(b => b.onclick = () => {
+    snd.ui('click');
+    const k = b.dataset.ik;
+    if (enabled.has(k)) enabled.delete(k); else enabled.add(k);
+    commit();
+  });
+  $('#menu').querySelectorAll('[data-ig]').forEach(b => b.onclick = () => {
+    snd.ui('click');
+    const keys = groups.find(([gid]) => gid === b.dataset.ig)[2];
+    const allOn = keys.every(k => enabled.has(k));
+    for (const k of keys) { if (allOn) enabled.delete(k); else enabled.add(k); }
+    commit();
+  });
+  $('#iall').onclick = () => { snd.ui('click'); enabled = new Set(ALL_POWER_KEYS); commit(); };
+  $('#inone').onclick = () => { snd.ui('click'); enabled = new Set(); commit(); };
   $('#done').onclick = () => { snd.ui('click'); back(); };
 }
 
@@ -1306,7 +1374,7 @@ function trainBar() {
   const el = $('#trainbar'); el.hidden = !training || paused; if (!training) return;
   if (!el.childElementCount) {
     const btn = (id, text, tip) => `<button data-t="${id}" data-tip="${text}|${tip}">${text}</button>`;
-    el.innerHTML = `<div class="ttools">${btn('aim', 'Aim', 'Drag from your cars to aim. The ball can still be dragged around.')}${btn('move', 'Move', 'Drag the ball, any car or any placed piece wherever you like.')}<i></i>${btn('opp', 'Opponents', 'Opponent cars on or off the pitch.')}${btn('line', 'Forecast', 'Dotted lines showing where the ball and your cars will go.')}<i></i>${btn('clear', 'Clear Power-ups', 'Takes every power-up off the pitch and the cars.')}${btn('reset', 'Reset Setup', 'Puts everything back to how it was before your last launch (R).')}</div>
+    el.innerHTML = `<div class="ttools">${btn('aim', 'Aim', 'Drag from your cars to aim. The ball can still be dragged around.')}${btn('move', 'Move', 'Drag the ball, any car or any placed piece wherever you like.')}<i></i>${btn('opp', 'Opponents', 'Opponent cars on or off the pitch.')}${btn('line', 'Forecast', 'Dotted lines showing where the ball and your cars will go (F).')}<i></i>${btn('clear', 'Clear Power-ups', 'Takes every power-up off the pitch and the cars.')}${btn('reset', 'Reset Setup', 'Puts everything back to how it was before your last launch (R).')}</div>
       <div class="tpowers">${Object.entries(POWERS).map(([k, p]) => `<button data-p="${k}" aria-label="${p.name}" data-tip="${p.name}|${p.text}">${icon(k)}</button>`).join('')}</div>`;
     el.onclick = e => {
       const b = e.target.closest('button'); if (!b || !training) return; snd.wake(); const { t, p } = b.dataset; if (p) return trainPick(p);
@@ -1397,7 +1465,7 @@ function onlineMenu(prefill = '') {
   const getName = () => { const v = ($('#pname').value || '').trim() || 'Player'; set.name = v; save(); return v; };
   $('#create').onclick = async () => {
     snd.ui('click'); $('#create').disabled = true; netNotice = '';
-    try { await net.create(getName(), set.side, set.mode); } catch (e) { netNotice = e.message; onlineMenu($('#rcode').value); }
+    try { await net.create(getName(), set.side, set.mode, activePool()); } catch (e) { netNotice = e.message; onlineMenu($('#rcode').value); }
   };
   $('#join').onclick = async () => {
     snd.ui('click');
@@ -1457,9 +1525,11 @@ function lobby() {
     </section>`;
   };
 
+  const curPool = isNet ? (Array.isArray(r.pool) ? r.pool : null) : activePool();
+  const itemsBtn = `<button id="litems"${isNet && !net.isHost ? ' disabled' : ''} data-tip="Match items|Choose which power-ups can drop from supply crates.">Items: ${itemsLabel(curPool)}</button>`;
   const head = isNet
-    ? `<div class="lhead"><h2>Match Lobby</h2><div class="roombar">${crownBtnHtml()}<span class="code">Room <b>${r.code}</b></span><button id="copy">Copy link</button></div></div>`
-    : `<div class="lhead"><h2>Match Lobby</h2><div class="modebar">${crownBtnHtml()}<button data-offmode="bot" aria-pressed="${!friend()}">vs CPU</button><button data-offmode="friend" aria-pressed="${friend()}">Local 2P</button></div></div>`;
+    ? `<div class="lhead"><h2>Match Lobby</h2><div class="roombar">${crownBtnHtml()}${itemsBtn}<span class="code">Room <b>${r.code}</b></span><button id="copy">Copy link</button></div></div>`
+    : `<div class="lhead"><h2>Match Lobby</h2><div class="modebar">${crownBtnHtml()}${itemsBtn}<button data-offmode="bot" aria-pressed="${!friend()}">vs CPU</button><button data-offmode="friend" aria-pressed="${friend()}">Local 2P</button></div></div>`;
 
   const note = netNotice ? `<p class="notice">${netNotice}</p>` : '';
   const matchTag = isNet
@@ -1500,6 +1570,7 @@ function lobby() {
     saveCareer(career);
     lobby();
   };
+  if ($('#litems')) $('#litems').onclick = () => { snd.ui('click'); itemsModal(lobby, isNet); };
 
   $('#menu').querySelectorAll('[data-kit]').forEach(el => el.onclick = () => {
     snd.ui('click');
@@ -1738,6 +1809,7 @@ addEventListener('keydown', e => {
   if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(on) || go && /BUTTON|SUMMARY/.test(on)) return;
   if (phase === 'replay' && !paused && !/^(Escape|Tab|Shift|CapsLock|d|D|F\d+)$/.test(e.key)) { e.preventDefault(); snd.wake(); requestSkip(); return; }
   if (training && !paused && (e.key === 'r' || e.key === 'R')) { resetSetup(); return; }
+  if (training && !paused && (e.key === 'f' || e.key === 'F')) { training.line = !training.line; snd.ui('click'); hud(); return; }
   if (go) { e.preventDefault(); snd.wake(); if (phase === 'replay') requestSkip(); else if ($('#menu').hidden) lock(); else $('#menu .main')?.click(); }
   if (e.key === 'p' || e.key === 'P') usePower();
   if (e.key === 'd' || e.key === 'D') debugFlip();

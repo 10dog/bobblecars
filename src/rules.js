@@ -84,10 +84,13 @@ export const POWERS = {
 
 const POWER_LIST = Object.entries(POWERS);
 const POWER_TOTAL = POWER_LIST.reduce((sum, [, p]) => sum + (p.weight || 1), 0);
-export function pickPower(roll) {
-  let at = roll * POWER_TOTAL;
-  for (const [k, p] of POWER_LIST) { at -= p.weight || 1; if (at <= 0) return k; }
-  return POWER_LIST[0][0];
+export function pickPower(roll, pool = null) {
+  const list = pool ? POWER_LIST.filter(([k]) => pool.includes(k)) : POWER_LIST;
+  if (!list.length) return null;
+  const total = pool ? list.reduce((sum, [, p]) => sum + (p.weight || 1), 0) : POWER_TOTAL;
+  let at = roll * total;
+  for (const [k, p] of list) { at -= p.weight || 1; if (at <= 0) return k; }
+  return list[0][0];
 }
 
 export const PIECE = {
@@ -123,14 +126,15 @@ const ease = (gap, speed) => Math.min(gap, 2 + speed * STEP);
 export function speedToRoll(q, far) { const k = Math.exp(q.drag * STEP); let v = 1, x = 0; for (let i = 0; i < 1500 && x < far; i++) { v = (v + q.rub * STEP) * k; x += v * STEP; } return v; }
 
 export class Match {
-  constructor(mode = 'qualifier', seed = 1) {
-    this.mode = mode; this.seed = seed >>> 0; this.score = [0, 0]; this.turn = 0; this.hand = [null, null]; this.boxes = []; this.boxId = 0;
+  constructor(mode = 'qualifier', seed = 1, pool = null) {
+    this.mode = mode; this.seed = seed >>> 0; this.pool = Array.isArray(pool) ? pool.filter(k => POWERS[k]) : null;
+    this.score = [0, 0]; this.turn = 0; this.hand = [null, null]; this.boxes = []; this.boxId = 0;
     this.t = 0; this.untilBox = 2; this.boxNo = 0; this.fields = []; this.fx = {}; this.home = [-1, 1]; this.golden = false; this.winner = null; this.bobbles = []; this.ball = null; this.lastTouch = null; this.say = null;
   }
   rnd() { let t = this.seed = this.seed + 0x6D2B79F5 >>> 0; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }
   // Rebuilds a match from its plain data, e.g. after a trip through postMessage.
   static from(data) { return Object.assign(Object.create(Match.prototype), data); }
-  clone() { const m = Match.from(this); m.say = null; m.score = [...this.score]; m.hand = [...this.hand]; m.boxes = this.boxes.map(b => ({ ...b })); m.fields = this.fields.map(f => ({ ...f })); m.fx = { ...this.fx }; m.home = [...this.home]; m.bobbles = this.bobbles.map(b => ({ ...b })); m.ball = { ...this.ball }; m.lastTouch = this.lastTouch ? { ...this.lastTouch } : null; return m; }
+  clone() { const m = Match.from(this); m.say = null; m.pool = this.pool ? [...this.pool] : null; m.score = [...this.score]; m.hand = [...this.hand]; m.boxes = this.boxes.map(b => ({ ...b })); m.fields = this.fields.map(f => ({ ...f })); m.fx = { ...this.fx }; m.home = [...this.home]; m.bobbles = this.bobbles.map(b => ({ ...b })); m.ball = { ...this.ball }; m.lastTouch = this.lastTouch ? { ...this.lastTouch } : null; return m; }
   get box() { return this.boxes[0] || null; }
   get goalW() { return this.fx.small ? SMALL_W : GOAL_W; } // half width of the goal mouth right now
   // Through Ball shuts the goal its user attacks. fx.through has bit 1 for team 0 and bit 2 for team 1.
@@ -153,13 +157,17 @@ export class Match {
   clearTurn() { this.fields = []; this.fx = {}; this.home = [-1, 1]; for (const b of this.bobbles) { b.big = b.oily = false; for (const k of MARKS) b[k] = false; } if (this.ball) this.ball.loose = this.ball.oily = false; this.resize(); }
   startTurn() {
     this.clearTurn(); this.turn++; this.fresh = [];
+    if (this.pool && !this.pool.length) return;
     if (this.boxes.length < 2 && --this.untilBox <= 0) {
       const taken = new Set(this.boxes.map(b => Math.sign(b.y)));
       const open = [-1, 1].filter(s => !taken.has(s));
       if (open.length) {
         const side = open.length === 1 ? open[0] : (this.rnd() < .5 ? -1 : 1);
-        const b = { id: ++this.boxId, x: 0, y: side * BOX_Y, kind: pickPower(this.rnd()) };
-        this.boxes.push(b); this.fresh.push(b.id); this.boxNo++;
+        const kind = pickPower(this.rnd(), this.pool);
+        if (kind) {
+          const b = { id: ++this.boxId, x: 0, y: side * BOX_Y, kind };
+          this.boxes.push(b); this.fresh.push(b.id); this.boxNo++;
+        }
       }
       this.untilBox = TUNE.boxEvery[this.boxNo % TUNE.boxEvery.length];
     }

@@ -49,9 +49,9 @@ export class Net {
     if (this.ws && this.ws.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(msg));
   }
 
-  async create(name, club, mode) {
+  async create(name, club, mode, pool = null) {
     await this.connect();
-    this.send({ type: 'create', name, club, mode });
+    this.send({ type: 'create', name, club, mode, pool });
   }
 
   async join(code, name, club) {

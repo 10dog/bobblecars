@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TUNE, Match, AX, GOAL_W, SMALL_W, PIECE, POWERS, STEP, conesOf, launchOf } from '../src/rules.js';
+import { TUNE, Match, AX, GOAL_W, SMALL_W, PIECE, POWERS, STEP, conesOf, launchOf, pickPower } from '../src/rules.js';
 import { botUse, think } from '../src/bot.js';
 
 // Every body parked along the bottom wall, out of the way. Tests move in what they need.
@@ -171,4 +171,20 @@ test('the bot can play every power-up, and keeps thinking with it in play', () =
     assert.equal(used, kind); assert.equal(m.hand[1], null);
     for (const v of think(m, 1, 'easy', 'van')) assert.ok(v.every(Number.isFinite));
   }
+});
+
+test('custom item pool restricts crate drops and empty pool spawns no crates', () => {
+  const pool = ['boost', 'nos'];
+  for (let i = 0; i < 20; i++) assert.ok(pool.includes(pickPower(i / 20, pool)));
+  assert.equal(pickPower(0.5, []), null);
+
+  const m = new Match('qualifier', 7, pool);
+  m.kickoff('forward', 'zone');
+  for (let t = 0; t < 12; t++) { m.startTurn(); for (const b of m.boxes) assert.ok(pool.includes(b.kind)); m.boxes = []; }
+  assert.deepEqual(m.clone().pool, pool);
+
+  const none = new Match('qualifier', 7, []);
+  none.kickoff('forward', 'zone');
+  for (let t = 0; t < 10; t++) none.startTurn();
+  assert.equal(none.boxes.length, 0);
 });

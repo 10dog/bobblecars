@@ -1,5 +1,11 @@
 # Patch Notes
 
+## 2026-12-29 — Match Items picker & Training forecast shortcut
+- Added a Match Items chooser in Settings and the Match Lobby to turn individual power-ups (or whole Pitch / Car / Match groups) on or off for supply crate drops. Turning all items off disables crate drops altogether.
+- Online room hosts can set the room's active item pool from the lobby.
+- Pressing `F` in Training now toggles the aiming forecast line on and off.
+- Reason: Makes it easy to test, balance, or curate which items appear in a match and quickly clear the pitch view in Training.
+
 ## 2026-12-29 — 12 new power-ups, Training mode, and clearer signals
 - New pitch power-ups:
   - Oil Slick: cars and the ball lose their grip for 0.8 seconds and slide much further.
