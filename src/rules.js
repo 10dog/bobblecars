@@ -315,7 +315,7 @@ export class Match {
   // b.lap is how far round is left to go; -1 means it has been round and has to leave before going again.
   circle(b, f) {
     const p = PIECE.roundabout, dx = b.x - f.x, dy = b.y - f.y, d = Math.hypot(dx, dy) || .01, v = Math.hypot(b.vx, b.vy);
-    if (d > p.r) { b.lap = 0; return; } if (b.z >= 4 || v < 30 || b.lap < 0) return;
+    if (d > p.r) { if (b.lap && !this.fields.some(q => q.kind === 'roundabout' && Math.hypot(b.x - q.x, b.y - q.y) <= p.r)) b.lap = 0; return; } if (b.z >= 4 || v < 30 || b.lap < 0) return;
     const at = Math.atan2(dy, dx); if (!b.lap) { b.lap = Math.PI; this.say?.('roundabout', b); } else { const by = Math.atan2(Math.sin(at - b.at), Math.cos(at - b.at)); if (by > 0) b.lap -= by; if (b.lap <= 0) { b.lap = -1; return; } }
     b.at = at; const to = at + Math.PI / 2 - clamp((p.lane - d) / p.lane * 1.6, -1, 1), now = Math.atan2(b.vy, b.vx), most = v * STEP / 11, turn = clamp(Math.atan2(Math.sin(to - now), Math.cos(to - now)), -most, most);
     b.vx = Math.cos(now + turn) * v; b.vy = Math.sin(now + turn) * v;
