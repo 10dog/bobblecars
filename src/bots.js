@@ -237,20 +237,40 @@ export class Noise {
     this.tone(160, 440, .2, .24, 'triangle', 0, 'sfx');
   }
 
-  rev(p = 1) {
+  // Short warm engine throttle blip when aiming a car or opponent locking ready.
+  blip(power = .6, tone = 1, vol = .45) {
+    if (!this.liveBus('sfx')) return;
+    const C = this.ctx, t = C.currentTime, dur = .18 + power * .12;
+    const low = C.createBiquadFilter();
+    low.type = 'lowpass';
+    low.frequency.setValueAtTime(160 * tone, t);
+    low.frequency.linearRampToValueAtTime((300 + power * 240) * tone, t + dur * .42);
+    low.frequency.linearRampToValueAtTime(140 * tone, t + dur);
+    low.connect(this.env(.24 * vol * (.55 + power * .45), dur, .025, 'sfx'));
+    for (const [type, k] of [['sawtooth', 1], ['triangle', .5]]) {
+      const o = C.createOscillator();
+      o.type = type;
+      o.frequency.setValueAtTime(52 * tone * k, t);
+      o.frequency.exponentialRampToValueAtTime((78 + power * 48) * tone * k, t + dur * .45);
+      o.frequency.exponentialRampToValueAtTime(58 * tone * k, t + dur);
+      o.connect(low); o.start(t); o.stop(t + dur + .02);
+    }
+  }
+
+  rev(p = 1, tone = 1) {
     if (!this.liveBus('sfx')) return;
     const C = this.ctx, t = C.currentTime, low = C.createBiquadFilter();
     low.type = 'lowpass';
-    low.frequency.setValueAtTime(190, t);
-    low.frequency.linearRampToValueAtTime(540, t + .18);
-    low.frequency.linearRampToValueAtTime(150, t + .6);
+    low.frequency.setValueAtTime(190 * tone, t);
+    low.frequency.linearRampToValueAtTime(540 * tone, t + .18);
+    low.frequency.linearRampToValueAtTime(150 * tone, t + .6);
     low.connect(this.env(.38 * p, .62, .04, 'sfx'));
     for (const [type, k] of [['sawtooth', 1], ['triangle', .5], ['sawtooth', 1.51]]) {
       const o = C.createOscillator();
       o.type = type;
-      o.frequency.setValueAtTime(54 * k, t);
-      o.frequency.exponentialRampToValueAtTime(132 * k, t + .2);
-      o.frequency.exponentialRampToValueAtTime(68 * k, t + .62);
+      o.frequency.setValueAtTime(54 * tone * k, t);
+      o.frequency.exponentialRampToValueAtTime(132 * tone * k, t + .2);
+      o.frequency.exponentialRampToValueAtTime(68 * tone * k, t + .62);
       o.connect(low); o.start(t); o.stop(t + .64);
     }
   }

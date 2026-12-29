@@ -1,14 +1,14 @@
 # Patch Notes
 
 ## 2026-12-29 — Formations, tooltips, replay/GIF quality, Settings redesign, and audio polish
-- Added 6 new formations: 6 -> 12 total (3 Attack: Wings, Spear, Twin; 3 Defence: Wall, Wedge, Counter) arranged in a 2-column picker.
+- Added 6 new formations: 6 -> 12 total (3 Attack: Wings, Spear, Twin; 3 Defence: Wall, Wedge, Counter); each kickoff randomly offers 3 of the 6 for your role.
 - Added instant hover tooltips for held power-ups, opponent mystery power-ups, placed field items and supply crates on the pitch, HUD buttons, lobby clubs/kits, and Settings options.
-- Rebuilt GIF export with an adaptive 256-colour palette (replacing the fixed web-safe cube), 640px width, 20 fps, and animated cars/ball roll.
-- Locked replay recording to fixed 60 Hz physics snapshots preserving crates, placed items, and exact 3D ball spin so replays and GIFs match actual match physics.
-- Redesigned Settings into a compact two-column no-scroll layout, removed Ball style (locked to Classic), and hid touch-only options on desktop.
-- Added subtle cyan neon underglow underneath The Boy Racers (`90s Rally`) during Floodlit night matches.
-- Added car-class pitch and weight variety to car-on-car hits, separated ball-on-post (crisp ring) and ball-on-crossbar (higher ring) from car-on-post (dull bumper clunk).
-- Reason: Fixed washed-out GIFs and inaccurate replays, made Settings readable at a glance, gave players more tactical kickoffs and hover info, and made collisions easier to read by ear.
+- Upgraded goal replays to a dynamic sweeping camera that drops lower and tracks the ball toward goal, rebuilt GIF export with an adaptive 256-colour palette (640px, 20 fps), and locked replay recording to exact 60 Hz physics snapshots with crates and 3D ball spin.
+- Redesigned Settings into a compact two-column no-scroll layout, removed Ball style (locked to Classic), hid touch-only options on desktop, and allowed clicking outside modals or pressing Escape to close them.
+- Upgraded Afternoon lighting with a lower sun angle for clearer car shadows and gradual golden-hour drift over a match (warming floodlights on in long matches).
+- Added kit-matched rectangular underglow and a real underbody point light underneath The Boy Racers (`90s Rally`) during Floodlit night matches.
+- Added car-class pitch and weight variety to car-on-car hits, separated ball-on-post (crisp ring) and ball-on-crossbar (higher ring) from car-on-post (dull bumper clunk), and added subtle engine rev blips when aiming cars and locking Ready.
+- Reason: Fixed washed-out GIFs and inaccurate replays, made Settings readable at a glance, brought planning and Afternoon matches to life, and made collisions easier to read by ear.
 
 ## 2026-12-28 — Proper Car Football rebrand, 10-car roster, and home/away kits
 - Renamed the game to Proper Car Football.

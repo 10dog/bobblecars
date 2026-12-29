@@ -324,7 +324,9 @@ function fresh() {
 
 function pickForms(t) {
   phase = 'form'; picking = t; oppFormReady = false; myLocked = false;
-  const v = turned(), list = formsFor(t), w = t ? 1 : -1, role = t === atk ? 'Attack' : 'Defence';
+  const v = turned(), all = formsFor(t).slice(), w = t ? 1 : -1, role = t === atk ? 'Attack' : 'Defence';
+  for (let i = all.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [all[i], all[j]] = [all[j], all[i]]; }
+  const list = all.slice(0, 3);
   const saved = set.lastForms[t]?.[role];
   forms[t] = list.some(([k]) => k === saved) ? saved : list[0][0];
   if (!online() && !friend()) forms[1 - t] = choose(formsFor(1 - t))[0];
@@ -433,7 +435,9 @@ const hold = b => { sel = b; undo = { b, p: activePlans()[b.i] }; };
 
 function lock() {
   if (phase !== 'plan' || paused) return;
+  const lockedTeam = who;
   placing = false; drag = sel = spot = undo = null; snd.ui('lock');
+  if (aimedCount() > 0) snd.rev(.45, CAR_TONE[kinds[lockedTeam]] || 1);
   if (online()) {
     myLocked = true; phase = 'wait_net';
     net.send({ type: 'plan', turn: m.turn, plan: plans[mySide()].map(p => p || null) });
@@ -649,7 +653,7 @@ function roll(dt) {
   if (!calm) {
     const prog = clamp((f.t - f.start) / Math.max(.2, f.goal - f.start), 0, 1);
     const z = 1.06 + .48 * (prog * prog * (3 - 2 * prog));
-    stage.setZoom(z, f.m.ball.x, f.m.ball.y);
+    stage.setZoom(z, f.m.ball.x, f.m.ball.y, prog);
   }
 }
 
@@ -676,10 +680,10 @@ async function exportGoalGif(clip, btn) {
       applyTapeFrame(tmp, t);
       if (i > 0 && !tmp.tape[tmp.i]?.ballQ) stage.roll(tmp.m.ball.x - px, tmp.m.ball.y - py);
       const prog = clamp((t - clip.start) / Math.max(.2, clip.goal - clip.start), 0, 1);
-      stage.setZoom(1.06 + .44 * (prog * prog * (3 - 2 * prog)), tmp.m.ball.x, tmp.m.ball.y);
+      stage.setZoom(1.06 + .44 * (prog * prog * (3 - 2 * prog)), tmp.m.ball.x, tmp.m.ball.y, prog);
       stage.begin();
       stage.sync(tmp.m, tmp.looks, tmp.m.bobbles.length, T, { dt: 1 / fps, clock: t, calm: false, pops: {}, boxAges: {} });
-      stage.draw({ shake: 0, flash: 0, spots, clock: t, hype: t >= clip.goal ? 1 : .4, dt: 1 / fps });
+      stage.draw({ shake: 0, flash: 0, spots, clock: t, hype: t >= clip.goal ? 1 : .4, dt: 1 / fps, sunProg: m0 ? clamp(m0.turn / Math.max(12, MODES[m0.mode].goals * 6), 0, 1) : 0 });
       ctx.drawImage(canvas, 0, 0, W, H);
       frames.push({ rgba: ctx.getImageData(0, 0, W, H).data, delayCs: Math.round(100 / fps) });
     }
@@ -862,7 +866,7 @@ function onNet(msg) {
     return;
   }
   if (msg.type === 'mate_plan') { matePlans[msg.id] = msg; if (m && (phase === 'plan' || phase === 'wait_net')) showMates(); return; }
-  if (msg.type === 'player_ready') { if (msg.side !== mySide()) oppReady = true; hud(); return; }
+  if (msg.type === 'player_ready') { if (msg.side !== mySide()) { oppReady = true; snd.blip(.7, CAR_TONE[kinds[msg.side]] || 1, .32); } hud(); return; }
   if (msg.type === 'need_bot') {
     thinkAsync(m, msg.side, netBot).then(plan => net.send({ type: 'bot_plan', turn: msg.turn, plan: plan.map(p => p || null) }));
     return;
@@ -1510,6 +1514,8 @@ canvas.onpointerup = e => {
     }
   } else if (drag?.moved) {
     lastTap.t = 0;
+    const p = activePlans()[drag.b.i], pow = p ? Math.hypot(...p) : 0;
+    if (pow > .08) snd.blip(pow, CAR_TONE[kinds[drag.b.team]] || 1, .42);
   }
   if (drag && (!drag.click || drag.moved)) { undo = null; if (drag.click) sel = null; }
   drag = null;
@@ -1602,7 +1608,8 @@ function draw() {
     stage.preview(k, spot?.x, spot?.y, spot?.a, k && m.canPlace(k, spot.x, spot.y, spot.a));
     stage.bits(bits);
     if (DBG.on && $('#dbg') && m && /plan|show|play|rest/.test(phase)) { debugDraw(stage.g, m, plans, phase, who, sel, t => T(t).c); if ($('#dbg').textContent !== DBG.text) $('#dbg').textContent = DBG.text; }
-    stage.draw({ shake: calm ? 0 : shake, flash, spots, clock: calm ? 0 : clock % 1000, hype: calm ? 0 : cheer, dt: frameDt });
+    const sunProg = m ? clamp((m.turn / Math.max(12, MODES[m.mode].goals * 6)) + (m.golden ? .35 : 0), 0, 1) : 0;
+    stage.draw({ shake: calm ? 0 : shake, flash, spots, clock: calm ? 0 : clock % 1000, hype: calm ? 0 : cheer, dt: frameDt, sunProg });
     updateHudFade();
   } finally { m = m0; looks = looks0; }
 }

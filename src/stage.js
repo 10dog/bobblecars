@@ -190,9 +190,13 @@ function tower(sx, sz) {
 }
 
 export const LIGHTS = {
-  day: { name: 'Afternoon', bg: '#1a221d', sky: ['#e4eeff', '#48543c', 1.24], sun: ['#fff4dc', 1.5], spots: 0, lamp: '#b6bcc2' },
+  day: { name: 'Afternoon', bg: '#18242c', sky: ['#b8d4ff', '#3a422b', .84], sun: ['#ffe6b8', 1.85], spots: 0, lamp: '#b6bcc2' },
   night: { name: 'Floodlit', bg: '#0d0f16', sky: ['#8ea4cf', '#343a2e', .76], sun: ['#ede4cf', .92], spots: 1.75, lamp: '#fff2d0' },
 };
+const DAY_SUN_A = new THREE.Color('#ffe6b8'), DAY_SUN_B = new THREE.Color('#ffac62');
+const DAY_SKY_A = new THREE.Color('#b8d4ff'), DAY_SKY_B = new THREE.Color('#7c8eb8');
+const DAY_BG_A = new THREE.Color('#18242c'), DAY_BG_B = new THREE.Color('#161622');
+const LAMP_OFF = new THREE.Color('#b6bcc2'), LAMP_ON = new THREE.Color('#fff2d0');
 
 export class Stage {
   constructor(canvas) {
@@ -211,7 +215,7 @@ export class Stage {
     this.crates = new Map(); this.root.add(this.holder);
     this.dust = new THREE.InstancedMesh(box(1, 1, 1), toon(), MAX_BITS); this.dust.frustumCulled = false; this.dust.count = 0; this.root.add(this.dust);
     this.pool = { ring: [], arrow: [] }; this.used = { ring: 0, arrow: 0 }; this.pieces = []; this.pads = []; this.previews = {}; this.cars = []; this.castKey = ''; this.beat = 0; this.bodies = [];
-    this.zoom = { k: 1, x: 0, z: 0, on: false }; this.baseCam = null;
+    this.zoom = { k: 1, x: 0, z: 0, prog: 0, on: false }; this.baseCam = null; this.camAt = new THREE.Vector3(); this.camLook = new THREE.Vector3(); this.camInit = false;
     this.over = Object.assign(document.createElement('canvas'), { className: 'over' }); this.over.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;image-rendering:pixelated'; canvas.after(this.over); this.g = this.over.getContext('2d');
     const tick = canvasOf(8, 1); tick.fillStyle = '#d2d2d2'; tick.fillRect(0, 0, 8, 1); tick.fillStyle = '#fff'; tick.fillRect(0, 0, 2, 1); this.tick = tick.canvas;
   }
@@ -223,9 +227,11 @@ export class Stage {
     for (const l of this.spots) l.intensity = L.spots;
     for (const t of this.towers) t.userData.lampMat.color.set(L.lamp);
   }
-  // Smooth replay zoom layer on top of fit(). Always cleared outside replays.
-  setZoom(k = 1, x = 0, z = 0) {
-    this.zoom.on = k > 1.001; this.zoom.k = Math.min(1.65, Math.max(1, k)); this.zoom.x = x; this.zoom.z = z;
+  // Dynamic replay camera layer on top of fit(). Always cleared outside replays.
+  setZoom(k = 1, x = 0, z = 0, prog = 0) {
+    const was = this.zoom.on;
+    this.zoom.on = k > 1.001; this.zoom.k = Math.min(1.65, Math.max(1, k)); this.zoom.x = x; this.zoom.z = z; this.zoom.prog = prog;
+    if (!this.zoom.on || !was) this.camInit = false;
   }
   // Sizes the picture and backs the camera off until the pitch fits between the HUD bars.
   fit(turned, top, bottom, mobile = false, side = 0) {
@@ -309,15 +315,43 @@ export class Stage {
   }
   bits(list) { const d = this.dust, c = this.tmp ??= new THREE.Color(); d.count = Math.min(MAX_BITS, list.length); for (let i = 0; i < d.count; i++) { const b = list[i], s = (b.s || 3) * Math.min(1, b.t * 4); Z.makeRotationY(b.t * 6).scale(V.set(s, s, s)).setPosition(b.x, Math.max(0, b.z) + s / 2, b.y); d.setMatrixAt(i, Z); d.setColorAt(i, c.set(b.c)); } d.instanceMatrix.needsUpdate = true; if (d.instanceColor) d.instanceColor.needsUpdate = true; }
 
-  draw({ shake = 0, flash = 0, spots, clock, hype, dt = 0 }) {
-    const j = () => (Math.random() * 2 - 1) * shake; this.root.position.set(j(), 0, j()); this.sky.intensity = this.baseSky + flash * 3.8;
+  draw({ shake = 0, flash = 0, spots, clock, hype, dt = 0, sunProg = 0 }) {
+    const j = () => (Math.random() * 2 - 1) * shake; this.root.position.set(j(), 0, j());
+    if (this.lightMode === 'day') {
+      const p = Math.max(0, Math.min(1, sunProg));
+      const sx = -380 - 110 * p, sy = 350 - 135 * p, sz = 340 - 120 * p;
+      this.sun.position.set(...(rot ? [-sz, sy, sx] : [sx, sy, sz]));
+      this.sun.color.copy(DAY_SUN_A).lerp(DAY_SUN_B, p);
+      this.sun.intensity = 1.85 - .35 * p;
+      this.sky.color.copy(DAY_SKY_A).lerp(DAY_SKY_B, p);
+      this.baseSky = .84 - .18 * p;
+      this.scene.background.copy(DAY_BG_A).lerp(DAY_BG_B, p);
+      const dusk = Math.max(0, (p - .58) / .42);
+      for (const l of this.spots) l.intensity = dusk * 1.15;
+      for (const t of this.towers) t.userData.lampMat.color.copy(LAMP_OFF).lerp(LAMP_ON, dusk);
+    } else {
+      this.sun.position.set(...(rot ? [-330, 560, -260] : [-260, 560, 330]));
+    }
+    this.sky.intensity = this.baseSky + flash * 3.8;
     if (this.baseCam) {
       const z = this.zoom;
       if (z.on) {
-        const pull = 1 - 1 / z.k;
-        cam.fov = 26 / z.k;
-        cam.position.set(this.baseCam.pos.x + z.x * pull * .55, this.baseCam.pos.y, this.baseCam.pos.z + z.z * pull * .55);
-        cam.lookAt(z.x * pull * .85, 8 * pull, z.z * pull * .85);
+        const pull = 1 - 1 / z.k, sweep = z.prog * z.prog * (3 - 2 * z.prog);
+        const sideSign = z.x >= 0 ? -1 : 1;
+        const tx = this.baseCam.pos.x + z.x * pull * .62 + (rot ? 0 : sideSign * 145 * sweep);
+        const ty = Math.max(220, this.baseCam.pos.y * (1 - .34 * sweep));
+        const tz = this.baseCam.pos.z + z.z * pull * .55 + (rot ? sideSign * 145 * sweep : -95 * sweep);
+        const lx = z.x * (.65 + .25 * sweep), ly = 6 + 8 * sweep, lz = z.z * (.65 + .25 * sweep);
+        if (!this.camInit || dt <= 0) {
+          this.camAt.set(tx, ty, tz); this.camLook.set(lx, ly, lz); this.camInit = true;
+        } else {
+          const ease = Math.min(1, dt * 6.5);
+          this.camAt.lerp(V.set(tx, ty, tz), ease);
+          this.camLook.lerp(V.set(lx, ly, lz), ease);
+        }
+        cam.fov = 26 / (1 + (z.k - 1) * .78);
+        cam.position.copy(this.camAt);
+        cam.lookAt(this.camLook);
         cam.clearViewOffset();
       } else {
         cam.fov = 26;
