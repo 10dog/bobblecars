@@ -435,9 +435,7 @@ const hold = b => { sel = b; undo = { b, p: activePlans()[b.i] }; };
 
 function lock() {
   if (phase !== 'plan' || paused) return;
-  const lockedTeam = who;
   placing = false; drag = sel = spot = undo = null; snd.ui('lock');
-  if (aimedCount() > 0) snd.rev(.45, CAR_TONE[kinds[lockedTeam]] || 1);
   if (online()) {
     myLocked = true; phase = 'wait_net';
     net.send({ type: 'plan', turn: m.turn, plan: plans[mySide()].map(p => p || null) });
@@ -866,7 +864,7 @@ function onNet(msg) {
     return;
   }
   if (msg.type === 'mate_plan') { matePlans[msg.id] = msg; if (m && (phase === 'plan' || phase === 'wait_net')) showMates(); return; }
-  if (msg.type === 'player_ready') { if (msg.side !== mySide()) { oppReady = true; snd.blip(.7, CAR_TONE[kinds[msg.side]] || 1, .32); } hud(); return; }
+  if (msg.type === 'player_ready') { if (msg.side !== mySide()) oppReady = true; hud(); return; }
   if (msg.type === 'need_bot') {
     thinkAsync(m, msg.side, netBot).then(plan => net.send({ type: 'bot_plan', turn: msg.turn, plan: plan.map(p => p || null) }));
     return;
@@ -1514,8 +1512,6 @@ canvas.onpointerup = e => {
     }
   } else if (drag?.moved) {
     lastTap.t = 0;
-    const p = activePlans()[drag.b.i], pow = p ? Math.hypot(...p) : 0;
-    if (pow > .08) snd.blip(pow, CAR_TONE[kinds[drag.b.team]] || 1, .42);
   }
   if (drag && (!drag.click || drag.moved)) { undo = null; if (drag.click) sel = null; }
   drag = null;

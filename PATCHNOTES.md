@@ -7,7 +7,7 @@
 - Redesigned Settings into a compact two-column no-scroll layout, removed Ball style (locked to Classic), hid touch-only options on desktop, and allowed clicking outside modals or pressing Escape to close them.
 - Upgraded Afternoon lighting with a lower sun angle for clearer car shadows and gradual golden-hour drift over a match (warming floodlights on in long matches).
 - Added kit-matched rectangular underglow and a real underbody point light underneath The Boy Racers (`90s Rally`) during Floodlit night matches.
-- Added car-class pitch and weight variety to car-on-car hits, separated ball-on-post (crisp ring) and ball-on-crossbar (higher ring) from car-on-post (dull bumper clunk), and added subtle engine rev blips when aiming cars and locking Ready.
+- Added car-class pitch and weight variety to car-on-car hits, separated ball-on-post (crisp ring) and ball-on-crossbar (higher ring) from car-on-post (dull bumper clunk), and balanced effects volume down to sit more comfortably.
 - Reason: Fixed washed-out GIFs and inaccurate replays, made Settings readable at a glance, brought planning and Afternoon matches to life, and made collisions easier to read by ear.
 
 ## 2026-12-28 — Proper Car Football rebrand, 10-car roster, and home/away kits
