@@ -1,5 +1,13 @@
 # Patch Notes
 
+## 2026-12-29 — Real recorded match sound
+- Replaced the synth crowd, crashes, kicks, posts, and whistle with real recordings, with several versions of the main sounds so they do not repeat back to back.
+- Added a subtle real stadium crowd behind every match that swells as the ball gets close to goal, plus occasional distant drums and chants.
+- Added goal roars followed by the scoring club's car horn, "ooh" reactions on near misses, occasional boos on huge crashes, and applause at full time.
+- Added a different real engine for all 10 clubs: a rev at launch and a driving sound that follows car speed (silent while planning).
+- Added an Engines volume control in Settings.
+- Reason: Makes matches sound like a real ground and each club sound like its own car.
+
 ## 2026-12-29 — Formations, tooltips, replay/GIF quality, Settings redesign, and audio polish
 - Added 6 new formations: 6 -> 12 total (3 Attack: Wings, Spear, Twin; 3 Defence: Wall, Wedge, Counter); each kickoff randomly offers 3 of the 6 for your role.
 - Added instant hover tooltips for held power-ups, opponent mystery power-ups, placed field items and supply crates on the pitch, HUD buttons, lobby clubs/kits, and Settings options.

@@ -1,7 +1,7 @@
 // Screens, lobby, online sync, aiming, power-up controls, replays, and the main simulation/render loop.
 import { TUNE, AX, AY, GOAL_W, GOAL_H, BOX_Y, STEP, MODES, FORMATIONS, POWERS, clamp, Match } from './rules.js';
 import { BOTS, thinkAsync, botUse } from './bot.js';
-import { TAU, rnd, Noise } from './bots.js';
+import { TAU, rnd, Noise, CHANNELS } from './bots.js';
 import { Stage, BALLS, LIGHTS } from './stage.js';
 import { CLUBS, resolveKits, kitsClash, carThumb, makeIdlePreview, damageCar } from './cars.js';
 import { CREST, clubBadge } from './badges.js';
@@ -14,7 +14,7 @@ const SIDES = CLUBS, CLUB_KEYS = Object.keys(SIDES), REVEAL = .8;
 const set = {
   mode: 'qualifier', foe: 'normal', side: 'van', oppSide: 'bus', seat: 0, name: 'Player',
   turned: null, aim: 'drag', ball: 'classic', light: 'day', soloClock: 'off', carBtn: null, btnPos: null,
-  slowmo: 'on', muted: false, vol: .75, ch: { sfx: 1, crowd: 1, ui: 1 },
+  slowmo: 'on', muted: false, vol: .75, ch: { sfx: 1, engine: 1, crowd: 1, ui: 1 },
   lastForms: [{ Attack: 'forward', Defence: 'zone' }, { Attack: 'forward', Defence: 'zone' }],
 };
 try { Object.assign(set, JSON.parse(localStorage.headknock || '{}')); } catch {}
@@ -31,8 +31,8 @@ if (set.slowmo !== 'off') set.slowmo = 'on';
 if (set.carBtn !== null && !['left', 'right', 'off'].includes(set.carBtn)) set.carBtn = null;
 if (set.btnPos !== null && !['side', 'bottom'].includes(set.btnPos)) set.btnPos = null;
 if (typeof set.vol !== 'number' || !Number.isFinite(set.vol)) set.vol = .75;
-if (!set.ch || typeof set.ch !== 'object') set.ch = { sfx: 1, crowd: 1, ui: 1 };
-for (const k of ['sfx', 'crowd', 'ui']) if (typeof set.ch[k] !== 'number' || !Number.isFinite(set.ch[k])) set.ch[k] = 1;
+if (!set.ch || typeof set.ch !== 'object') set.ch = {};
+for (const k of CHANNELS) if (typeof set.ch[k] !== 'number' || !Number.isFinite(set.ch[k])) set.ch[k] = 1;
 if (!Array.isArray(set.lastForms) || set.lastForms.length !== 2) set.lastForms = [{ Attack: 'forward', Defence: 'zone' }, { Attack: 'forward', Defence: 'zone' }];
 stage.setBall(set.ball);
 stage.setLight(set.light);
@@ -209,7 +209,7 @@ const HEAR = {
   },
   wall: d => {
     if (d.hit > 60) {
-      snd.thud(Math.min(.5, d.hit / 700)); logSfx('thud', Math.min(.45, d.hit / 700));
+      const hum = d.b.ball ? 'bounce' : 'thud'; snd[hum](Math.min(.5, d.hit / 700)); logSfx(hum, Math.min(.45, d.hit / 700));
       twirl(d.b, rnd(-5, 5), Math.min(1, d.hit / 600));
       crunch(d.b, d.x, d.y, d.hit * .7);
       if (d.b.ball) {
@@ -313,7 +313,7 @@ function startOnline(msg) {
   else { phase = 'wait_form'; close(); hud(); }
 }
 
-function repair() { kits = resolveKits(kinds[0], kinds[1], kitPrefs, true); wear = []; stage.cast(kinds, kits); stage.wipe(); }
+function repair() { kits = resolveKits(kinds[0], kinds[1], kitPrefs, true); wear = []; stage.cast(kinds, kits); stage.wipe(); snd.setClubs(kinds); }
 function listen() { m.say = (k, d) => { if (k === 'knock') debugHit(d, m); HEAR[k]?.(d); }; }
 function fresh() {
   bits = []; tape = []; sfxLog = []; moments = []; film = null; reel = 0; pace = 1; pre = []; pops = {}; pendingSave = null; lastStrikeT = 0;
@@ -485,7 +485,10 @@ function revealAndLaunch() {
     m.launch(plans); phase = 'play'; acc = 0; pendingSave = null;
     tape.push(snapFrame());
     predictDrama();
-    snd.rev(); logSfx('rev', .8); kickOff(); hud();
+    plans.forEach((side, t) => {
+      if (side.some(p => p && Math.hypot(...p) > .05)) { snd.rev(.9, kinds[t], t ? .3 : -.3); logSfx('rev', .8, kinds[t], t ? .3 : -.3); }
+    });
+    kickOff(); hud();
   });
 }
 
@@ -502,8 +505,7 @@ function over() {
     tagMoment('goal', 1.4);
     film = { goal: reel, strike: lastStrikeT, scorer: goal, score: [...m.score], turn: m.turn };
     goalBoard(goal);
-    snd.horn(); snd.crowd(1); snd.thud(.9);
-    logSfx('horn'); logSfx('crowd', .85);
+    snd.goal(kinds[goal]); logSfx('goal', kinds[goal]);
     shake = calm ? 0 : 9; flash = calm ? 0 : .32;
     wave(m.ball.x, m.ball.y, 1);
     puff(m.ball.x, m.ball.y, 20, [T(goal).c, '#ebede9', '#e8c170'], 60, 260);
@@ -799,7 +801,7 @@ function loadSharedReplay(log) {
 
 function ended() {
   phase = 'menu'; paused = false; stage.setZoom(1); $('#letterbox').hidden = true;
-  snd.whistle('fulltime'); snd.crowd(.85); snd.setAmbient(false);
+  snd.fulltime(); snd.setAmbient(false);
   const w = m.winner;
   const side = t => `<div class="${t === w ? 'won' : ''}" style="--c:${T(t).c}">${clubBadge(kinds[t], T(t).c, T(t).d, true)}<canvas class="face"></canvas><span>${T(t).club}<small>${label(t)}</small></span><b>${m.score[t]}</b></div>`;
   const heading = online() ? (w === mySide() ? 'You win' : 'You lose') : friend() ? label(w) + ' wins' : w === offSeat ? 'You win' : 'You lose';
@@ -951,7 +953,8 @@ function settingsModal(back) {
         <h3>Audio</h3>
         <div class="volrow" data-tip="Master volume|Overall game volume. Click the button to mute all audio."><button id="smute">${snd.on ? 'Master' : 'Muted'}</button><input id="svol" type="range" min="0" max="100" value="${Math.round(set.vol * 100)}" aria-label="Master volume"><output id="svolout">${Math.round(set.vol * 100)}%</output></div>
         ${chRow('sfx', 'Effects', 'Sound effects|Kicks, car crashes, posts, whistle, and power-ups.')}
-        ${chRow('crowd', 'Crowd', 'Crowd reactions|Cheers on goals and saves, gasps on near misses.')}
+        ${chRow('engine', 'Engines', 'Engine sounds|Launches and driving for both clubs.')}
+        ${chRow('crowd', 'Crowd', 'Crowd|Stadium noise, drums and chants, cheers, and gasps on near misses.')}
         ${chRow('ui', 'UI', 'Menu & UI sounds|Clicks, lock-in chimes, and countdown ticks.')}
       </div>
     </div>
@@ -976,7 +979,7 @@ function settingsModal(back) {
     $('#smute').textContent = snd.on ? 'Master' : 'Muted';
     if (snd.on) snd.ui('click');
   };
-  const chLabels = { sfx: 'Effects', crowd: 'Crowd', ui: 'UI' };
+  const chLabels = { sfx: 'Effects', engine: 'Engines', crowd: 'Crowd', ui: 'UI' };
   const syncCh = k => {
     const pct = Math.round(set.ch[k] * 100);
     const inp = $(`[data-ch="${k}"]`), out = $(`[data-chout="${k}"]`), btn = $(`[data-chbtn="${k}"]`);
@@ -1630,6 +1633,15 @@ function frame(now) {
   if (now - fpsT >= 500) { $('#fps').textContent = Math.round(fpsN * 1000 / (now - fpsT)) + ' fps' + (Object.keys(tuned()).length ? ' (tuned)' : ''); fpsT = now; fpsN = 0; }
 }
 
+// Feeds the crowd and engine sound from what is happening on the pitch.
+function hum(dt) {
+  if (!m) return;
+  const still = paused && !online(), driving = !still && phase === 'play';
+  const top = [0, 0];
+  if (driving) for (const b of m.bobbles) top[b.team] = Math.max(top[b.team], Math.hypot(b.vx, b.vy));
+  snd.update(still ? 0 : dt, driving ? tension : 0, top.map(v => ({ speed: Math.min(1, v / TUNE.launch), on: driving })), pace);
+}
+
 function tick(dt) {
   frameDt = dt; clock += dt;
   saveCooldown = Math.max(0, saveCooldown - dt);
@@ -1642,6 +1654,7 @@ function tick(dt) {
   if (phase === 'menu' && idleCars.length && !$('#menu').hidden && $('#menu').className === 'lobby') {
     for (const item of idleCars) if (item.c.isConnected) item.p.tick(item.c, dt, calm);
   }
+  hum(dt);
   if (paused && !online()) return;
   sendAim();
   if (phase === 'plan' && clockActive()) {
