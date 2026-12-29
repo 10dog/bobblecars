@@ -1,5 +1,12 @@
 # Patch Notes
 
+## 2026-12-29 — Sunday League, The Car Cup, upgraded AI playstyles, and League Crown
+- Added Sunday League single-player season mode: pick a club, play all 9 rivals in a saved round-robin table, and track per-car goals and saves across your squad (`#1`–`#4`).
+- Added The Car Cup: finishing 1st in the Sunday League unlocks a 3-match single-elimination cup against 3rd place, 2nd place, and a Cup Boss in the Final (`Scuderia Veloce` or `Gaffer United`). Beating a Cup Boss unlocks it as a playable club.
+- Added the League Crown roof topper cosmetic (unlocked and auto-equipped on winning the Sunday League, toggleable in the lobby and season hub) with tracked goals, wins, and saves while worn.
+- Upgraded the CPU AI with football role search (shots, bank shots, tackles, keeper cover), multi-round hill-climbing refinement, adversarial reply checks, simulated power-up placement, background pre-thinking while you aim, and consistent hidden playstyles for every club.
+- Reason: Gives solo play a full season-to-cup progression loop, stronger and more varied AI opponents, and concrete rewards for winning.
+
 ## 2026-12-29 — Real recorded match sound
 - Replaced the synth crowd, crashes, kicks, posts, and whistle with real recordings, with several versions of the main sounds so they do not repeat back to back.
 - Added a subtle real stadium crowd behind every match that swells as the ball gets close to goal, plus occasional distant drums and chants.

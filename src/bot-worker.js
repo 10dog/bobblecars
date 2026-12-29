@@ -2,7 +2,7 @@
 import { TUNE, Match } from './rules.js';
 import { think } from './bot.js';
 
-onmessage = ({ data: { id, match, team, level, tune } }) => {
+onmessage = ({ data: { id, match, team, level, club, tune } }) => {
   Object.assign(TUNE, tune); // the debug sliders change these on the page, not in here
-  postMessage({ id, plan: think(Match.from(match), team, level) });
+  postMessage({ id, plan: think(Match.from(match), team, level, club) });
 };

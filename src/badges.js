@@ -223,6 +223,30 @@ const PATTERNS = {
     if (y >= v1 && y <= v1 + 2) return 'W';
     return y < 8 ? 'C' : 'D';
   },
+  // Scuderia Veloce: bold racing stripe + gold star crest
+  gt(x, y, w, h) {
+    const cx = w / 2 - .5, dx = Math.abs(x - cx);
+    if (w > 20) {
+      if (dx <= 2.4) return 'D';
+      if (dx <= 4.2 && y >= 7 && y <= 26) return 'W';
+      if (y <= 11 && (((x >> 1) + (y >> 1)) & 1)) return 'K';
+      return 'C';
+    }
+    if (dx <= 1.2) return 'D';
+    return 'C';
+  },
+  // Gaffer United: gold crown band over dark executive shield
+  limo(x, y, w, h) {
+    const cx = w / 2 - .5, dx = Math.abs(x - cx);
+    if (w > 20) {
+      if (y >= 11 && y <= 14 && dx <= 7) return 'G';
+      if (y >= 8 && y < 11 && (dx < 1.5 || Math.abs(dx - 5) < 1.5)) return 'G';
+      if (y >= 19 && y <= 21) return 'D';
+      return 'C';
+    }
+    if (y >= 5 && y <= 7 && dx <= 3.5) return 'G';
+    return 'C';
+  },
 };
 
 const badgeCache = {};

@@ -15,8 +15,10 @@ const TERRACE = [...many('drums', 3), ...many('chant', 2)];
 const CROWD = ['bed', 'roar', ...many('goal', 3), ...many('cheer', 3), ...many('ooh', 4), 'groan', 'boo', 'applause', ...TERRACE];
 // Exact loop length in seconds. Files carry extra audio at both ends so MP3 padding never lands inside the loop.
 const LOOPS = { bed: 53.94624, roar: 15.23156, idle_van: 2.40401, idle_bus: 3.04948, idle_cab: 1.79467, idle_fourby: 2.03658, idle_mini: 3.32556, idle_tractor: 2.10553, idle_rally: 2.49596, idle_muscle: 1.66594, idle_camper: 2.41753, idle_pickup: 1.86832 }, LOOP_IN = .1;
-// Clubs without their own horn borrow one at a different pitch: [clip, rate].
-const HORNS = { fourby: ['van', .84], tractor: ['bus', .8], camper: ['mini', 1.16], rally: ['mini', 1.24] };
+// Clubs without their own horn or engine borrow one at a different pitch: [clip, rate].
+const HORNS = { fourby: ['van', .84], tractor: ['bus', .8], camper: ['mini', 1.16], rally: ['mini', 1.24], gt: ['mini', 1.32], limo: ['bus', 1.14] };
+const ENGINES = { gt: 'rally', limo: 'muscle' };
+const engOf = club => ENGINES[club] || club;
 
 export class Noise {
   constructor() {
@@ -93,7 +95,7 @@ export class Noise {
   setClubs(clubs) {
     if (clubs.join() !== this.clubs.join()) { this.motors.forEach(o => o?.stop()); this.motors = []; }
     this.clubs = [...clubs];
-    this.load(clubs.flatMap(c => ['idle_' + c, 'rev_' + c, 'beep_' + (HORNS[c]?.[0] || c)]));
+    this.load(clubs.flatMap(c => ['idle_' + engOf(c), 'rev_' + engOf(c), 'beep_' + (HORNS[c]?.[0] || c)]));
   }
 
   // Match atmosphere on or off: a real stadium murmur that keeps running until the match ends.
@@ -135,7 +137,7 @@ export class Noise {
       const club = this.clubs[t];
       if (!club) return;
       const moving = c.on && c.speed > .04;
-      if (moving) this.motors[t] ||= this.loop('idle_' + club, 'engine', t ? .3 : -.3);
+      if (moving) this.motors[t] ||= this.loop('idle_' + engOf(club), 'engine', t ? .3 : -.3);
       this.motors[t]?.set(moving ? c.speed * .42 : 0, (.96 + c.speed * .85) * (.72 + .28 * pace), moving ? .09 : .25);
     });
     this.nextSong -= dt;
@@ -307,7 +309,7 @@ export class Noise {
 
   // Launch: each club's own engine, panned to its side, sometimes with a chirp of wheelspin.
   rev(p = 1, club = this.clubs[0], pan = 0) {
-    if (!this.clip('rev_' + club, .55 * p, rnd(.97, 1.04), 0, 'engine', pan)) return;
+    if (!this.clip('rev_' + engOf(club), .55 * p, rnd(.97, 1.04), 0, 'engine', pan)) return;
     if (Math.random() < .35) this.any('skid', 2, .16 * p, rnd(.95, 1.08), .04, 'engine', pan);
   }
 

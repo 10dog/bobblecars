@@ -13,6 +13,17 @@ export const CLUBS = {
   muscle: { name: 'Muscle Car', club: 'Muscle Soccer Club', code: 'MSC', c: '#e6562e', d: '#691f10', away: { c: '#2b4c8c', d: '#142342' } },
   camper: { name: 'Camper', club: 'The Campers', code: 'CMP', c: '#3db89e', d: '#18574c', away: { c: '#e68a35', d: '#6e3810' } },
   pickup: { name: 'Pickup', club: 'Flatbed FC', code: 'FLT', c: '#d97e32', d: '#5e2f12', away: { c: '#8c58b8', d: '#3b1e54' } },
+  gt: { name: 'Continental GT', club: 'Scuderia Veloce', code: 'VEL', boss: true, c: '#c92626', d: '#e3b530', away: { c: '#d8dde3', d: '#9c2020' } },
+  limo: { name: 'The Executive', club: 'Gaffer United', code: 'GAF', boss: true, c: '#1f232b', d: '#d8ad4c', away: { c: '#f2ece0', d: '#9e7a28' } },
+};
+export const LEAGUE_CLUBS = Object.keys(CLUBS).filter(k => !CLUBS[k].boss);
+export const BOSS_CLUBS = Object.keys(CLUBS).filter(k => CLUBS[k].boss);
+
+// Roof topper anchor [x, y] per vehicle so hats sit flush on every silhouette.
+const ROOF_AT = {
+  van: [-5.5, 19.3], bus: [-1.0, 22.8], cab: [-3.0, 16.8], fourby: [-5.6, 17.5],
+  mini: [-4.2, 15.0], tractor: [-6.2, 21.8], rally: [-2.6, 14.3], muscle: [-3.8, 13.6],
+  camper: [-2.4, 18.4], pickup: [2.0, 16.6], gt: [-1.5, 12.1], limo: [-1.5, 15.0],
 };
 
 function hexRgb(hex) {
@@ -390,6 +401,55 @@ const MODELS = {
       ...underbody(35, 7.3, 11.4, -10.6),
     ],
   }),
+
+  // Cup Boss 1 — Continental GT (Scuderia Veloce): razor-low wedge supercar, rear engine louvres, wide rear wing, gold rims.
+  gt: (c, d) => ({
+    axF: 11.2, axR: -10.8, halfW: 7.7, fx: 18.0, rx: -17.4,
+    lid: [[6.4, 7.4], [17.4, 5.2], 12.2],
+    bumper: TRIM,
+    rimColor: d,
+    parts: [
+      lower(c, [[-17.2, 2.8], [17.4, 2.8], [18.0, 5.1], [6.4, 7.6], [-8.8, 7.9], [-17.4, 7.4]], 15.4, .06, 2.8, 7.9),
+      // Sleek forward-set bubble canopy
+      ...cabin(c, [-8.4, -4.8, 2.6, 7.2], 7.4, 11.9, 13.0, .24, [[-5.6, -4.0, 1.8, 5.2]]),
+      // Rear engine deck louvres + side air intakes
+      ...[-10.2, -12.4, -14.6].map(x => part(box(1.1, .35, 7.6), DARK, [x, 7.85, 0])),
+      ...twin(box(5.6, 2.2, .7), DARK, [-4.2, 5.4, 7.55]),
+      // Low wide GT wing + gold centre stripe
+      ...twin(box(1.4, 2.4, .7), TRIM, [-15.8, 8.7, 5.2]),
+      part(box(2.8, .55, 14.6), d, [-16.0, 10.0, 0], [0, 0, .06]),
+      part(box(11.6, .28, 1.8), d, [12.0, 6.45, 0], [0, 0, -.19]),
+      // Sharp front splitter + recessed lamps + quad taillights
+      part(box(2.0, .6, 15.6), TRIM, [17.4, 3.0, 0]),
+      ...twin(box(1.2, 1.1, 3.2), LAMP, [17.3, 5.2, 4.9]),
+      ...twin(drum(1.05, .9, 10), RED, [-17.3, 6.2, 5.1], [0, 0, PI / 2]),
+      ...twin(drum(.95, .9, 10), RED, [-17.3, 6.2, 2.8], [0, 0, PI / 2]),
+      ...underbody(35, 7.7, 11.2, -10.8),
+    ],
+  }),
+
+  // Cup Boss 2 — The Executive (Gaffer United): stretched luxury saloon, gold coachline, tinted windows, proud chrome grille.
+  limo: (c, d) => ({
+    axF: 12.2, axR: -11.8, halfW: 7.4, fx: 18.2, rx: -18.0,
+    lid: [[7.8, 9.0], [17.6, 8.2], 12.2],
+    bumper: CHROME,
+    rimColor: d,
+    parts: [
+      lower(c, [[-17.8, 3.2], [17.8, 3.2], [18.2, 8.2], [7.8, 9.2], [-17.8, 9.0]], 14.8, .04, 3.2, 9.2),
+      // Long stretched executive cabin with dark privacy glass
+      ...cabin(c, [-13.4, -11.4, 5.0, 8.0], 9.0, 14.8, 13.8, .12, [[-11.2, -10.2, -5.6, -5.6], [-4.4, -4.4, .4, .4], [1.6, 1.6, 4.2, 6.6]]),
+      // Gold coachline along both sides + chrome pillars
+      ...twin(box(35.6, .65, .36), d, [0, 7.4, 7.45]),
+      ...twin(box(35.6, .65, .36), CHROME, [0, 4.1, 7.45]),
+      // Proud temple chrome grille + tiny gold bonnet mascot
+      part(box(1.1, 4.2, 6.2), CHROME, [17.9, 6.1, 0]),
+      part(box(1.2, 3.3, 4.8), TRIM, [17.95, 6.1, 0]),
+      part(box(.9, 1.5, .7), d, [17.2, 9.0, 0]),
+      ...twin(box(1.0, 2.0, 2.8), LAMP, [17.8, 6.6, 5.2]),
+      ...twin(box(.9, 2.1, 2.8), RED, [-17.8, 6.6, 5.2]),
+      ...underbody(36, 7.4, 12.2, -11.8),
+    ],
+  }),
 };
 
 // Realistic low-poly wheels: dark rubber tread, recessed sidewall, metallic rim, and dark hub lug ring.
@@ -440,10 +500,26 @@ const neonMatFor = hexColor => neonMats[hexColor] ??= (() => {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   return new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
 })();
+// Crisp golden Crown roof topper unlocked by winning the Sunday League.
+const crownGeo = () => bake([
+  part(drum(3.4, 1.4, 10), GOLD, [0, .7, 0]),
+  part(drum(2.8, 1.5, 10), '#a82323', [0, 1.3, 0]),
+  ...[0, 1, 2, 3, 4].map(i => {
+    const a = i * (PI * 2 / 5);
+    return part(box(1.2, 2.4, 1.1), GOLD, [Math.cos(a) * 2.8, 2.1, Math.sin(a) * 2.8], [0, -a, 0]);
+  }),
+  ...[0, 1, 2, 3, 4].map(i => {
+    const a = i * (PI * 2 / 5);
+    return part(drum(.55, .6, 8), '#fff2b2', [Math.cos(a) * 2.9, 3.4, Math.sin(a) * 2.9]);
+  }),
+  part(drum(.75, .75, 8), '#fff2b2', [0, 2.6, 0]),
+]);
+
 const common = () => shared ??= {
   wheel: wheel(true),
   bare: wheel(false),
   cap: bake(CAP),
+  crown: crownGeo(),
   puff: new THREE.IcosahedronGeometry(1, 1),
   smoke: toon('#8e8c84', { transparent: true, opacity: .78 }),
   shadowGeo: new THREE.PlaneGeometry(40, 23).rotateX(-PI / 2),
@@ -485,7 +561,7 @@ const shapes = (kind, c, d) => cache[kind + c + d] ??= (() => {
 
 // Built facing +X, wheels on y = 0, centred on the origin, with a unified crisp silhouette outline and ground contact shadow.
 const SCALE_X = 1.04, SCALE_Y = 1.08, SCALE_Z = 1.2;
-export function makeCar(kind, color, dark) {
+export function makeCar(kind, color, dark, hat = null) {
   const g = new THREE.Group(), pivot = new THREE.Group(), body = new THREE.Group(), G = shapes(kind, color, dark), K = common();
   const shadow = new THREE.Mesh(K.shadowGeo, K.shadowMat);
   shadow.position.y = .28; shadow.renderOrder = -1.5; shadow.userData.shadow = true; g.add(shadow);
@@ -505,6 +581,10 @@ export function makeCar(kind, color, dark) {
   const front = add(G.bumper, 0, G.fx, 4.1, -G.bw / 2);
   const rear = add(G.bumper, 0, G.rx, 4.1, -G.bw / 2);
   const lid = add(G.lid, 0, ...G.at, 0); lid.rotation.z = G.slope;
+  if (hat === 'crown') {
+    const [rx, ry] = ROOF_AT[kind] || [-2, 16];
+    add(K.crown, .45, rx, ry, 0);
+  }
   const wz = G.halfW - .45, wGeo = wheelFor(G.rimColor);
   const positions = G.trike
     ? [[G.axR, -wz], [G.axR, wz], [G.axF, 0]]
@@ -618,9 +698,9 @@ export function dentCar(g, x, z, hit) {
 }
 
 const thumbs = {};
-export const carThumb = (kind, color, dark) => thumbs[kind + color + dark] ??= (() => { const g = makeCar(kind, color, dark); if (g.userData.shadow) g.userData.shadow.visible = false; return snapshot(g, 160, 110, 44); })();
-export function makeIdlePreview(kind, color, dark) {
-  const root = new THREE.Group(), car = makeCar(kind, color, dark);
+export const carThumb = (kind, color, dark, hat = null) => thumbs[kind + color + dark + (hat || '')] ??= (() => { const g = makeCar(kind, color, dark, hat); if (g.userData.shadow) g.userData.shadow.visible = false; return snapshot(g, 160, 110, 44); })();
+export function makeIdlePreview(kind, color, dark, hat = null) {
+  const root = new THREE.Group(), car = makeCar(kind, color, dark, hat);
   if (car.userData.shadow) car.userData.shadow.visible = false;
   root.add(car);
   return {

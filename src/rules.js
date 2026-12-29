@@ -90,17 +90,17 @@ export function speedToRoll(q, far) { const k = Math.exp(q.drag * STEP); let v =
 export class Match {
   constructor(mode = 'qualifier', seed = 1) {
     this.mode = mode; this.seed = seed >>> 0; this.score = [0, 0]; this.turn = 0; this.hand = [null, null]; this.boxes = []; this.boxId = 0;
-    this.t = 0; this.untilBox = 2; this.boxNo = 0; this.fields = []; this.fx = {}; this.home = [-1, 1]; this.golden = false; this.winner = null; this.bobbles = []; this.ball = null; this.say = null;
+    this.t = 0; this.untilBox = 2; this.boxNo = 0; this.fields = []; this.fx = {}; this.home = [-1, 1]; this.golden = false; this.winner = null; this.bobbles = []; this.ball = null; this.lastTouch = null; this.say = null;
   }
   rnd() { let t = this.seed = this.seed + 0x6D2B79F5 >>> 0; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }
   // Rebuilds a match from its plain data, e.g. after a trip through postMessage.
   static from(data) { return Object.assign(Object.create(Match.prototype), data); }
-  clone() { const m = Match.from(this); m.say = null; m.score = [...this.score]; m.hand = [...this.hand]; m.boxes = this.boxes.map(b => ({ ...b })); m.fields = this.fields.map(f => ({ ...f })); m.fx = { ...this.fx }; m.home = [...this.home]; m.bobbles = this.bobbles.map(b => ({ ...b })); m.ball = { ...this.ball }; return m; }
+  clone() { const m = Match.from(this); m.say = null; m.score = [...this.score]; m.hand = [...this.hand]; m.boxes = this.boxes.map(b => ({ ...b })); m.fields = this.fields.map(f => ({ ...f })); m.fx = { ...this.fx }; m.home = [...this.home]; m.bobbles = this.bobbles.map(b => ({ ...b })); m.ball = { ...this.ball }; m.lastTouch = this.lastTouch ? { ...this.lastTouch } : null; return m; }
   get box() { return this.boxes[0] || null; }
   get all() { return [...this.bobbles, this.ball]; }
 
   kickoff(f0, f1) {
-    this.clearTurn(); const body = (x, y, o) => ({ x, y, z: 0, vx: 0, vy: 0, vz: 0, skip: 0, zip: 0, hop: 0, ...o });
+    this.clearTurn(); this.lastTouch = null; const body = (x, y, o) => ({ x, y, z: 0, vx: 0, vy: 0, vz: 0, skip: 0, zip: 0, hop: 0, ...o });
     this.bobbles = [f0, f1].flatMap((f, team) => FORMATIONS[f].at.map(([x, y], i) => body(team ? -x : x, y, { team, i, r: TUNE.bobble.r, mass: TUNE.bobble.mass })));
     const a = [f0, f1].map(f => FORMATIONS[f].side === 'Attack'); this.ball = body(a[0] === a[1] ? 0 : a[0] ? -26 : 26, 0, { ball: true, spin: 0, r: TUNE.ball.r, mass: TUNE.ball.mass });
   }
@@ -198,7 +198,7 @@ export class Match {
     const j = TUNE.hit * hit / (ia + ib), kick = b.ball && a.big ? TUNE.bighead.kick : 1;
     a.vx -= nx * j * ia; a.vy -= ny * j * ia; b.vx += nx * j * ib * kick; b.vy += ny * j * ib * kick; if (b.ball && this.fx.beach) b.vz = Math.max(b.vz, hit * TUNE.beach.lift);
     // A glancing hit drags the ball's skin round with it, but only as hard as the two are pressed together.
-    if (b.ball) { const S = TUNE.spin, most = hit * .08; b.spin = clamp(b.spin + clamp((slide / b.r - b.spin) * S.grip, -most, most), -S.top, S.top); }
+    if (b.ball) { const S = TUNE.spin, most = hit * .08; b.spin = clamp(b.spin + clamp((slide / b.r - b.spin) * S.grip, -most, most), -S.top, S.top); this.lastTouch = { team: a.team, i: a.i }; }
     this.say?.('knock', { x: a.x + nx * a.r, y: a.y + ny * a.r, hit, nx, ny, off, ball: !!b.ball, a, b });
   }
   // Pushes a body out of something solid along (nx, ny) and turns it round. spring(speed in) gives the speed out; corner marks a bumper; kind overrides event name.
