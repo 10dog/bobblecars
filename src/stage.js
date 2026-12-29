@@ -275,7 +275,8 @@ export class Stage {
       updateCrate(g, boxAges?.[bx.id] ?? 9, calm ? 0 : clock + bx.id * 1.1);
     }
     this.bodies = m ? [...m.bobbles.slice(0, shown), m.ball] : []; if (!m) { this.pieces.forEach(p => this.root.remove(p.g)); this.pieces = []; return; }
-    m.bobbles.forEach((b, i) => { const g = this.cars[i], l = looks[i]; if (!g) return; g.visible = i < shown; g.position.set(b.x, b.z, b.y); g.rotation.y = -l.yaw; g.scale.setScalar(b.r / 17.5); updateCar(g, l, dt); });
+    const night = this.lightMode === 'night';
+    m.bobbles.forEach((b, i) => { const g = this.cars[i], l = looks[i]; if (!g) return; g.visible = i < shown; g.position.set(b.x, b.z, b.y); g.rotation.y = -l.yaw; g.scale.setScalar(b.r / 17.5); updateCar(g, { ...l, night }, dt); });
     const b = m.ball, beach = !!m.fx.beach, q = this.squash; for (let n = 3, h = Math.min(dt, .05) / 3; n--;) { q.v += (-520 * q.k - 12 * q.v) * h; q.k += q.v * h; }
     const flat = 1 - Math.min(.32, Math.max(-.22, q.k * .28)), wide = 1 / Math.sqrt(flat);
     this.holder.position.set(b.x, b.z + b.r, b.y); this.holder.rotation.y = -q.a; this.holder.scale.set(b.r * flat, b.r * wide, b.r * wide);

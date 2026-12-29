@@ -419,6 +419,13 @@ const shadowTex = () => {
   ctx.fillStyle = g; ctx.fillRect(0, 0, 64, 64);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 };
+const neonTex = () => {
+  const c = document.createElement('canvas'); c.width = 64; c.height = 64;
+  const ctx = c.getContext('2d'), g = ctx.createRadialGradient(32, 32, 6, 32, 32, 31);
+  g.addColorStop(0, 'rgba(56,232,255,0.58)'); g.addColorStop(.52, 'rgba(38,186,255,0.28)'); g.addColorStop(1, 'rgba(38,186,255,0)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+};
 const common = () => shared ??= {
   wheel: wheel(true),
   bare: wheel(false),
@@ -427,6 +434,8 @@ const common = () => shared ??= {
   smoke: toon('#8e8c84', { transparent: true, opacity: .78 }),
   shadowGeo: new THREE.PlaneGeometry(40, 23).rotateX(-PI / 2),
   shadowMat: new THREE.MeshBasicMaterial({ map: shadowTex(), transparent: true, depthWrite: false }),
+  neonGeo: new THREE.PlaneGeometry(46, 26).rotateX(-PI / 2),
+  neonMat: new THREE.MeshBasicMaterial({ map: neonTex(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
 };
 
 const shapes = (kind, c, d) => cache[kind + c + d] ??= (() => {
@@ -467,6 +476,12 @@ export function makeCar(kind, color, dark) {
   const g = new THREE.Group(), pivot = new THREE.Group(), body = new THREE.Group(), G = shapes(kind, color, dark), K = common();
   const shadow = new THREE.Mesh(K.shadowGeo, K.shadowMat);
   shadow.position.y = .28; shadow.renderOrder = -1.5; shadow.userData.shadow = true; g.add(shadow);
+  let neon = null;
+  if (kind === 'rally') {
+    neon = new THREE.Mesh(K.neonGeo, K.neonMat);
+    neon.position.y = .42; neon.renderOrder = -1.2; neon.visible = false; neon.userData.neon = true;
+    g.add(neon);
+  }
   pivot.position.y = MID; body.position.y = REST - MID; g.add(pivot); pivot.add(body);
   const add = (geo, t, x, y, z) => { const m = solid(geo, PAINT, t); m.position.set(x, y - REST, z); body.add(m); return m; };
   const shell = add(G.body, .62, 0, 0, 0);
@@ -487,7 +502,7 @@ export function makeCar(kind, color, dark) {
     return m;
   });
   pivot.scale.set(SCALE_X, SCALE_Y, SCALE_Z);
-  g.userData = { shapes: G, shell, shadow, sq: 0, sv: 0, sx: 0, sz: 0, steer: 0, kind, pivot, body, front, rear, lid, wheels, slope: G.slope, bumper: G.bumper, wear: 0, t: Math.random() * 20, rpm: .82 + Math.random() * .36, tum: 0, phase: '', burst: 0, since: 9, next: 1.2 + Math.random() * 3.5, wasPow: 0, puffs: [], drops: [] };
+  g.userData = { shapes: G, shell, shadow, neon, sq: 0, sv: 0, sx: 0, sz: 0, steer: 0, kind, pivot, body, front, rear, lid, wheels, slope: G.slope, bumper: G.bumper, wear: 0, t: Math.random() * 20, rpm: .82 + Math.random() * .36, tum: 0, phase: '', burst: 0, since: 9, next: 1.2 + Math.random() * 3.5, wasPow: 0, puffs: [], drops: [] };
   return g;
 }
 
@@ -535,6 +550,7 @@ export function updateCar(g, s, dt) {
   for (let n = 3, h = Math.min(dt, .05) / 3; n--;) { u.sv += (-560 * u.sq - 13 * u.sv) * h; u.sq += u.sv * h; }
   pivot.scale.set(SCALE_X * (1 - u.sq * u.sx), SCALE_Y * (1 + u.sq * .55), SCALE_Z * (1 - u.sq * u.sz));
   if (u.shadow) u.shadow.visible = !s.air && s.phase !== 'lobby';
+  if (u.neon) u.neon.visible = !!(s.night && !s.air && s.phase !== 'lobby');
 
   const pow = s.power || 0, revving = s.phase === 'show' && pow > .04;
   const rev = s.calm || s.air ? 0 : (revving ? .32 + pow * .48 : parked ? .14 + pow * .24 : .26 * go) * k;
@@ -559,7 +575,7 @@ export function updateCar(g, s, dt) {
   u.wasPow = pow;
   drift(u, dt); settle(u, dt);
 
-  const o = s.ghost ? .45 : 1; if ((u.fade ?? 1) !== o) { fade(g, o); g.traverse(m => { if (m.userData.ink) m.visible = o === 1; }); if (u.shadow) u.shadow.material = common().shadowMat; }
+  const o = s.ghost ? .45 : 1; if ((u.fade ?? 1) !== o) { fade(g, o); g.traverse(m => { if (m.userData.ink) m.visible = o === 1; }); if (u.shadow) u.shadow.material = common().shadowMat; if (u.neon) u.neon.material = common().neonMat; }
 }
 
 export function damageCar(g, level) {

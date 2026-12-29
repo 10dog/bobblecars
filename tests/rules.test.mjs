@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TUNE, Match, AX, AY, GOAL_H, ROUND, HALF, STEP, CORNERS, PIECE, POWERS, pickPower, padOf, speedToRoll } from '../src/rules.js';
+import { TUNE, Match, AX, AY, GOAL_H, ROUND, HALF, STEP, CORNERS, PIECE, POWERS, FORMATIONS, pickPower, padOf, speedToRoll } from '../src/rules.js';
 import { think, thinkAsync, botUse } from '../src/bot.js';
 
 test('deterministic simulation: identical seeds and plans yield identical end state', () => {
@@ -352,4 +352,21 @@ test('the bot sends away an opponent on the ball near its goal, and thinks witho
   assert.equal(botUse(m, 1), 'moveplayer');
   assert.ok(Math.hypot(m.bobbles[1].x, m.bobbles[1].y) < 80);
   for (const plan of [think(m, 1, 'easy'), await thinkAsync(m, 1, 'easy')]) assert.ok(plan.length === 4 && plan.flat().every(Number.isFinite));
+});
+
+test('all 12 formations (6 Attack, 6 Defence) have 4 non-overlapping cars inside the pitch', () => {
+  const entries = Object.entries(FORMATIONS);
+  assert.equal(entries.length, 12);
+  assert.equal(entries.filter(([, f]) => f.side === 'Attack').length, 6);
+  assert.equal(entries.filter(([, f]) => f.side === 'Defence').length, 6);
+  for (const [k, f] of entries) {
+    assert.equal(f.at.length, 4, k);
+    for (let i = 0; i < 4; i++) {
+      const [x, y] = f.at[i];
+      assert.ok(x < -55 && x > -AX + 30 && Math.abs(y) < AY - 40, `${k}[${i}] out of bounds: ${x},${y}`);
+      for (let j = i + 1; j < 4; j++) {
+        assert.ok(Math.hypot(x - f.at[j][0], y - f.at[j][1]) > TUNE.bobble.r * 2 + 8, `${k} cars ${i},${j} overlap`);
+      }
+    }
+  }
 });

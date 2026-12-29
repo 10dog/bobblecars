@@ -171,20 +171,40 @@ export class Noise {
     this.hiss(680, 1.1, .24 * p, .055, 'bandpass', .003, 'sfx');
   }
 
-  clang(p = .7) {
+  clang(p = .7, tone = 1) {
     if (!this.liveBus('sfx')) return;
-    if (this.clip('crunch', Math.min(.75, .22 + p * .55), rnd(.88, 1.14), 0, 'sfx')) return;
-    const f = rnd(130, 210);
-    [1, 1.48, 2.12, 3.25].forEach((m, i) => this.tone(f * m, f * m * .95, .12 * p / (i + 1), .1 + .22 * p / (i + 1), 'triangle', 0, 'sfx'));
-    this.hiss(rnd(1400, 2400), .6, .35 * p, .08, 'bandpass', .003, 'sfx');
-    this.thud(p * .9);
+    const rate = Math.max(.68, Math.min(1.38, tone * rnd(.9, 1.1)));
+    const heavy = Math.max(.35, Math.min(1.25, 1.35 - tone * .42));
+    // Layer pitch-varied crunch with a weighted body thud so cars sound distinct and less tinny.
+    const usedClip = this.clip('crunch', Math.min(.52, .14 + p * .38), rate, 0, 'sfx');
+    if (!usedClip) {
+      const f = rnd(125, 195) * tone;
+      [1, 1.48, 2.12].forEach((m, i) => this.tone(f * m, f * m * .94, .1 * p / (i + 1), .08 + .16 * p / (i + 1), 'triangle', 0, 'sfx'));
+      this.hiss(rnd(1200, 2100) * tone, .7, .24 * p, .065, 'bandpass', .003, 'sfx');
+    }
+    this.tone(145 / Math.sqrt(tone), 42, .42 * p * heavy, .09 + .09 * p, 'sine', 0, 'sfx');
   }
 
-  post(p = .8) {
+  post(p = .8, kind = 'post') {
     if (!this.liveBus('sfx')) return;
-    if (this.clip('post', Math.min(.85, .3 + p * .55), rnd(.96, 1.05), 0, 'sfx')) return;
-    this.tone(540, 535, .28 * p, .45, 'sine', 0, 'sfx');
-    this.tone(1488, 1480, .15 * p, .28, 'sine', 0, 'sfx');
+    if (kind === 'car') {
+      // Dull bumper-on-steel clunk when a car hits the woodwork (distinct from a ball strike).
+      this.tone(175 * rnd(.92, 1.08), 72, .26 * p, .09, 'triangle', 0, 'sfx');
+      this.tone(310 * rnd(.92, 1.08), 190, .1 * p, .07, 'sine', 0, 'sfx');
+      this.hiss(520, 1.2, .12 * p, .045, 'bandpass', .003, 'sfx');
+      return;
+    }
+    // Crisp, pinball-like metallic woodwork ring for the ball, pitched higher on the crossbar.
+    const hi = kind === 'crossbar';
+    const rate = hi ? rnd(1.14, 1.24) : rnd(.92, 1.06);
+    const vol = Math.min(.62, .22 + p * .38);
+    if (this.clip('post', vol, rate, 0, 'sfx')) {
+      this.tone((hi ? 1180 : 880) * rnd(.97, 1.03), (hi ? 1140 : 850), .09 * p, .16, 'triangle', 0, 'sfx');
+      return;
+    }
+    const base = hi ? 640 : 520;
+    this.tone(base * rnd(.96, 1.04), base * .98, .22 * p, .34, 'sine', 0, 'sfx');
+    this.tone(base * 2.75, base * 2.7, .12 * p, .22, 'triangle', 0, 'sfx');
   }
 
   thud(p = .5) {

@@ -90,7 +90,7 @@ body:not(.tuning) #fps{display:none}
 .power.mine:hover:not(:disabled){background:#fffaf0}
 .power.mine[aria-pressed=true]{background:var(--green);color:var(--cream);animation:none}
 .power.mine[aria-pressed=true] small{color:var(--soft)}
-.power.alt{position:absolute;top:56px;right:10px;width:auto;height:32px;min-height:32px;grid-template-columns:20px auto;gap:6px;padding:2px 9px 2px 6px;border:2px solid var(--ink);border-left:6px solid var(--c);pointer-events:none;background:rgba(20,24,28,.9);color:var(--cream);box-shadow:2px 2px 0 var(--ink)}
+.power.alt{position:absolute;top:56px;right:10px;width:auto;height:32px;min-height:32px;grid-template-columns:20px auto;gap:6px;padding:2px 9px 2px 6px;border:2px solid var(--ink);border-left:6px solid var(--c);pointer-events:auto;background:rgba(20,24,28,.9);color:var(--cream);box-shadow:2px 2px 0 var(--ink)}
 .power.alt svg{width:18px;height:18px;padding:2px;background:var(--green);color:var(--glow)}
 .power.alt b{font:600 12px/1 var(--ui)}
 .power.alt small{display:none}
@@ -166,13 +166,25 @@ legend{padding:0;margin-bottom:6px;font:700 12px/1 var(--ui);letter-spacing:.8px
 .subcta button:hover{background:#fffaf0}
 
 /* Settings & Rules modals */
-#menu.settings>div{width:min(560px,100%)}
+#menu.settings>div{width:min(760px,100%);padding:20px 22px}
 #menu.rules>div{width:min(640px,100%)}
+.setgrid{display:grid;grid-template-columns:1.15fr 1fr;gap:18px;margin-top:12px;align-items:start}
+.setcol h3{margin:0 0 8px;font:700 12px/1 var(--ui);letter-spacing:.8px;text-transform:uppercase;color:var(--red)}
+.setrow{display:grid;grid-template-columns:96px minmax(0,1fr);gap:8px;align-items:center;margin-bottom:7px}
+.setrow:last-child{margin-bottom:0}
+.setlbl{font:700 13px/1.1 var(--ui);color:var(--green)}
+.setrow .row{gap:5px}
+.setrow .row button{min-height:34px;padding:4px 8px;font-size:13px;box-shadow:2px 2px 0 var(--ink)}
 .volrow{display:grid;grid-template-columns:84px 1fr 44px;gap:10px;align-items:center;padding:7px 12px;background:var(--shade);border:3px solid var(--ink)}
 .volrow+.volrow{border-top:0}
 .volrow input[type=range]{width:100%;accent-color:var(--green);cursor:pointer}
 .volrow output{font:700 13px/1 var(--ui);text-align:right;color:var(--green)}
 .volrow button{min-height:32px;padding:3px 8px;font-size:13px}
+
+/* Instant matchday hover tooltip */
+#htip{position:fixed;z-index:40;max-width:250px;padding:8px 11px;background:rgba(20,24,28,.96);color:var(--cream);border:3px solid var(--brass);box-shadow:4px 4px 0 var(--ink);font:500 13px/1.25 var(--ui);pointer-events:none}
+#htip b{display:block;font:400 20px/1 var(--disp);color:var(--glow);letter-spacing:.4px;margin-bottom:3px}
+#htip span{display:block;color:var(--soft)}
 .hlbar{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;justify-content:center}
 .hlbar button{min-height:38px;font-size:13px;padding:4px 12px;background:var(--shade)}
 .hlbar button:hover:not(:disabled){background:#fffaf0}
@@ -256,15 +268,15 @@ dd{margin:2px 0 0;color:var(--faded);font-size:13px;line-height:1.25}
 #menu.strip.opp-top>div,#menu.strip.opp-bottom>div{width:min(740px,100%)}
 #menu.strip.opp-top .forms,#menu.strip.opp-bottom .forms{grid-template-columns:repeat(3,minmax(0,1fr))}
 #menu.strip.opp-top .forms button,#menu.strip.opp-bottom .forms button{grid-template-columns:1fr;text-align:center;gap:4px;padding:6px}
-#menu.strip>div{pointer-events:auto;margin:auto;width:min(368px,100%);display:grid;grid-template-columns:1fr;gap:10px;align-items:center;padding:14px 16px;background:rgba(239,232,213,.95);box-shadow:inset 0 0 0 4px var(--cream),inset 0 0 0 6px var(--green),7px 7px 0 var(--ink)}
+#menu.strip>div{pointer-events:auto;margin:auto;width:min(460px,100%);display:grid;grid-template-columns:1fr;gap:10px;align-items:center;padding:12px 14px;background:rgba(239,232,213,.95);box-shadow:inset 0 0 0 4px var(--cream),inset 0 0 0 6px var(--green),7px 7px 0 var(--ink)}
 .strip h2{text-align:center}
 .strip h2 small{display:block;font:700 12px/1.2 var(--ui);letter-spacing:.7px;text-transform:uppercase;color:var(--red);margin-bottom:2px}
-.forms{display:grid;grid-template-columns:1fr;gap:7px}
-.forms button{display:grid;grid-template-columns:72px minmax(0,1fr);gap:10px;align-items:center;text-align:left;padding:5px 8px 5px 5px}
-.forms svg{display:block;width:100%;height:60px;background:#36612e}
-.forms b{font:400 24px/1 var(--disp)}
-.forms small{font:500 12px/1.2 var(--ui);margin-top:3px}
-.strip #play{width:100%;min-height:48px}
+.forms{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.forms button{display:grid;grid-template-columns:54px minmax(0,1fr);gap:7px;align-items:center;text-align:left;padding:4px 6px 4px 4px;min-height:54px}
+.forms svg{display:block;width:100%;height:46px;background:#36612e}
+.forms b{font:400 20px/1 var(--disp)}
+.forms small{font:500 11px/1.15 var(--ui);margin-top:2px}
+.strip #play{width:100%;min-height:46px}
 
 /* Narrow desktop / tablet */
 #ui.w860{
@@ -351,13 +363,20 @@ dd{margin:2px 0 0;color:var(--faded);font-size:13px;line-height:1.25}
   .acts{margin-top:8px}
   .acts button{min-height:34px;padding:3px 12px;font-size:13px}
   .acts .main{min-height:36px;min-width:130px;font-size:22px}
+  #menu.settings>div{width:min(720px,100%);padding:10px 14px}
+  .setgrid{gap:12px;margin-top:8px}
+  .setrow{grid-template-columns:76px minmax(0,1fr);margin-bottom:4px}
+  .setrow .row button{min-height:28px;padding:2px 6px;font-size:12px}
+  .volrow{grid-template-columns:70px 1fr 38px;padding:4px 8px}
+  .volrow button{min-height:26px;font-size:11px;padding:2px 6px}
   #menu.strip{padding:calc(max(3px,var(--sat)) + 38px) max(8px,var(--sar)) max(6px,var(--sab)) max(8px,var(--sal))}
-  #menu.strip>div{padding:8px 10px;gap:6px;width:min(320px,100%)}
-  .forms button{grid-template-columns:46px minmax(0,1fr);gap:6px;padding:3px 6px 3px 3px;min-height:42px}
-  .forms svg{height:38px}
-  .forms b{font-size:19px}
-  .forms small{font-size:11px;margin-top:1px}
-  .strip #play{min-height:38px;font-size:22px}
+  #menu.strip>div{padding:8px 10px;gap:6px;width:min(410px,100%)}
+  .forms{gap:4px}
+  .forms button{grid-template-columns:42px minmax(0,1fr);gap:5px;padding:3px 5px 3px 3px;min-height:38px}
+  .forms svg{height:34px}
+  .forms b{font-size:17px}
+  .forms small{font-size:10px;margin-top:1px}
+  .strip #play{min-height:36px;font-size:22px}
   .goal strong{font-size:66px}
   .goal em{font-size:22px;margin:5px 0}
   .goal p b{font-size:44px;min-width:52px}

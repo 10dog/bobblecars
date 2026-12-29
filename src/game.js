@@ -1,5 +1,5 @@
 // Screens, lobby, online sync, aiming, power-up controls, replays, and the main simulation/render loop.
-import { TUNE, AX, AY, GOAL_W, BOX_Y, STEP, MODES, FORMATIONS, POWERS, clamp, Match } from './rules.js';
+import { TUNE, AX, AY, GOAL_W, GOAL_H, BOX_Y, STEP, MODES, FORMATIONS, POWERS, clamp, Match } from './rules.js';
 import { BOTS, thinkAsync, botUse } from './bot.js';
 import { TAU, rnd, Noise } from './bots.js';
 import { Stage, BALLS, LIGHTS } from './stage.js';
@@ -24,7 +24,7 @@ if (!SIDES[set.side]) set.side = 'van';
 if (!SIDES[set.oppSide] || set.oppSide === set.side) set.oppSide = CLUB_KEYS.find(k => k !== set.side);
 if (set.seat !== 0 && set.seat !== 1) set.seat = 0;
 if (set.aim !== 'click') set.aim = 'drag';
-if (!BALLS[set.ball]) set.ball = 'classic';
+set.ball = 'classic';
 if (!LIGHTS[set.light]) set.light = 'day';
 if (set.soloClock !== 'on') set.soloClock = 'off';
 if (set.slowmo !== 'off') set.slowmo = 'on';
@@ -159,6 +159,9 @@ function checkGoalLineSave(defender) {
   }
 }
 
+const CAR_TONE = { bus: .78, tractor: .8, van: .86, fourby: .88, pickup: .94, camper: .96, cab: 1.0, muscle: 1.02, rally: 1.12, mini: 1.18 };
+const hitTone = (a, b) => ((CAR_TONE[kinds[a.team]] || 1) + (CAR_TONE[kinds[b.team]] || 1)) * .5;
+
 const HEAR = {
   knock: d => {
     if (d.hit < 25) return;
@@ -175,7 +178,8 @@ const HEAR = {
       checkGoalLineSave(d.a);
       predictDrama();
     } else {
-      snd.clang(.18 + p * .75); logSfx('clang', .18 + p * .75);
+      const tone = hitTone(d.a, d.b);
+      snd.clang(.18 + p * .75, tone); logSfx('clang', .18 + p * .75, tone);
       puff(d.x, d.y, 12, SPARK, 3 + p * 12);
       twirl(d.a, rnd(-9, 9) * p, p); twirl(d.b, rnd(-14, 14) * p, p);
       if (d.hit > 260) wave(d.x, d.y, p * .7);
@@ -188,10 +192,12 @@ const HEAR = {
   post: d => {
     if (d.hit < 40) return;
     const p = Math.min(1, d.hit / 320);
-    snd.post(.35 + p * .65); logSfx('post', .35 + p * .65);
-    puff(d.x, d.y, d.b.z + 8, SPARK, 10 + p * 10);
-    wave(d.x, d.y, .55);
-    shake = Math.max(shake, 3 + p * 4);
+    const crossbar = d.b.ball && Math.abs(d.y) < GOAL_W - 8 && (d.b.z + d.b.r * 1.6) >= GOAL_H - 2;
+    const kind = d.b.ball ? (crossbar ? 'crossbar' : 'post') : 'car';
+    snd.post(.32 + p * .65, kind); logSfx('post', .32 + p * .65, kind);
+    puff(d.x, d.y, d.b.z + 8, SPARK, d.b.ball ? 10 + p * 10 : 5 + p * 5);
+    if (d.b.ball) wave(d.x, d.y, .55);
+    shake = Math.max(shake, d.b.ball ? 3 + p * 4 : 1.5 + p * 2);
     if (d.b.ball) {
       stage.squeeze(Math.atan2(d.y - d.b.y, d.x - d.b.x), d.hit);
       tagMoment('post', 1);
@@ -450,10 +456,13 @@ function lock() {
   }, 30);
 }
 
+let stepTick = 0;
 const snapFrame = () => ({
   t: reel,
   at: m.all.map(({ x, y, z, vx, vy, r }) => ({ x, y, z, vx, vy, r })),
+  ballQ: [stage.turn.x, stage.turn.y, stage.turn.z, stage.turn.w],
   looks: looks.map(l => ({ ...l, phase: 'play' })),
+  boxes: m.boxes.map(b => ({ ...b })),
   fields: m.fields.map(f => ({ ...f })),
   fx: { ...m.fx },
   home: [...m.home],
@@ -468,7 +477,7 @@ function revealAndLaunch() {
       matchLog.kicks.at(-1).turns.push({ u: turnUses.length ? turnUses : undefined, p: cleanPlans });
     }
     // Record only the scoring turn, starting with a short pre-launch anticipation beat (never stitching the previous turn).
-    tape = []; sfxLog = []; moments = []; reel = 0; lastStrikeT = 0;
+    tape = []; sfxLog = []; moments = []; reel = 0; stepTick = 0; lastStrikeT = 0;
     tape.push(snapFrame());
     reel = .45;
     m.launch(plans); phase = 'play'; acc = 0; pendingSave = null;
@@ -593,7 +602,8 @@ function cutFilm() {
 function applyTapeFrame(f, t) {
   const src = f.tape;
   while (f.i < src.length - 2 && src[f.i + 1].t <= t) f.i++;
-  const a = src[f.i], b = src[Math.min(src.length - 1, f.i + 1)], k = clamp((t - a.t) / Math.max(.001, b.t - a.t), 0, 1);
+  const a = src[f.i], b = src[Math.min(src.length - 1, f.i + 1)], k = clamp((t - a.t) / Math.max(.0001, b.t - a.t), 0, 1);
+  f.m.boxes = a.boxes || [];
   f.m.fields = a.fields || [];
   if (a.fx) f.m.fx = a.fx;
   if (a.home) f.m.home = a.home;
@@ -603,6 +613,17 @@ function applyTapeFrame(f, t) {
     Object.assign(l, A);
     l.yaw = A.yaw + Math.atan2(Math.sin(B.yaw - A.yaw), Math.cos(B.yaw - A.yaw)) * k;
   });
+  if (a.ballQ && b.ballQ) {
+    const qa = a.ballQ, qb = b.ballQ;
+    const dot = qa[0] * qb[0] + qa[1] * qb[1] + qa[2] * qb[2] + qa[3] * qb[3];
+    const s = dot < 0 ? -1 : 1;
+    stage.turn.set(
+      qa[0] + (qb[0] * s - qa[0]) * k,
+      qa[1] + (qb[1] * s - qa[1]) * k,
+      qa[2] + (qb[2] * s - qa[2]) * k,
+      qa[3] + (qb[3] * s - qa[3]) * k
+    ).normalize();
+  }
 }
 function roll(dt) {
   const f = film, was = f.m.ball;
@@ -624,7 +645,7 @@ function roll(dt) {
   }
   const x = was.x, y = was.y, on = f.on; f.on = true;
   applyTapeFrame(f, f.t);
-  if (dt > 0 && on) stage.roll(f.m.ball.x - x, f.m.ball.y - y);
+  if (dt > 0 && on && !f.tape[f.i]?.ballQ) stage.roll(f.m.ball.x - x, f.m.ball.y - y);
   if (!calm) {
     const prog = clamp((f.t - f.start) / Math.max(.2, f.goal - f.start), 0, 1);
     const z = 1.06 + .48 * (prog * prog * (3 - 2 * prog));
@@ -638,24 +659,26 @@ async function exportGoalGif(clip, btn) {
   const oldText = btn?.textContent;
   if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
   await new Promise(r => setTimeout(r, 20));
-  const m0 = m, looks0 = looks, z0 = { ...stage.zoom };
+  const m0 = m, looks0 = looks, z0 = { ...stage.zoom }, q0 = stage.turn.clone();
   try {
-    const W = 480, H = Math.max(200, Math.round(W * canvas.height / Math.max(1, canvas.width)));
+    const W = 640, H = Math.max(260, Math.round(W * canvas.height / Math.max(1, canvas.width)));
     const off = document.createElement('canvas'); off.width = W; off.height = H;
     const ctx = off.getContext('2d', { willReadFrequently: true });
     const dur = Math.max(.8, clip.end - clip.start);
-    const fps = 15, count = Math.min(64, Math.max(16, Math.round(dur * fps)));
+    const fps = 20, count = Math.min(84, Math.max(20, Math.round(dur * fps)));
     const simM = new Match('qualifier', 1); simM.kickoff('zone', 'zone'); simM.say = null;
     const simLooks = clip.tape[0].looks.map(l => ({ ...l }));
     const tmp = { m: simM, looks: simLooks, tape: clip.tape, i: 0 };
     const frames = [];
     for (let i = 0; i < count; i++) {
       const t = clip.start + (i / (count - 1)) * dur;
+      const px = tmp.m.ball.x, py = tmp.m.ball.y;
       applyTapeFrame(tmp, t);
+      if (i > 0 && !tmp.tape[tmp.i]?.ballQ) stage.roll(tmp.m.ball.x - px, tmp.m.ball.y - py);
       const prog = clamp((t - clip.start) / Math.max(.2, clip.goal - clip.start), 0, 1);
       stage.setZoom(1.06 + .44 * (prog * prog * (3 - 2 * prog)), tmp.m.ball.x, tmp.m.ball.y);
       stage.begin();
-      stage.sync(tmp.m, tmp.looks, tmp.m.bobbles.length, T, { dt: 1 / fps, clock: t, calm: true, pops: {}, boxAges: {} });
+      stage.sync(tmp.m, tmp.looks, tmp.m.bobbles.length, T, { dt: 1 / fps, clock: t, calm: false, pops: {}, boxAges: {} });
       stage.draw({ shake: 0, flash: 0, spots, clock: t, hype: t >= clip.goal ? 1 : .4, dt: 1 / fps });
       ctx.drawImage(canvas, 0, 0, W, H);
       frames.push({ rgba: ctx.getImageData(0, 0, W, H).data, delayCs: Math.round(100 / fps) });
@@ -674,6 +697,7 @@ async function exportGoalGif(clip, btn) {
     }
   } finally {
     m = m0; looks = looks0;
+    stage.turn.copy(q0);
     stage.setZoom(z0.on ? z0.k : 1, z0.x, z0.z);
     gifBusy = false;
     if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = oldText || 'Save GIF'; }
@@ -894,27 +918,35 @@ function title() {
 
 function settingsModal(back) {
   modalBack = back;
+  const touch = isTouch() || isPhoneSize();
   const curCarBtn = carBtnMode(), curBtnPos = btnPosMode();
-  const rotRow = isTouch() || isPhoneSize() ? '' : `<fieldset class="gap"><legend>Pitch angle</legend><div class="row"><button data-rot="0" aria-pressed="${!turned()}">Landscape</button><button data-rot="1" aria-pressed="${turned()}">Rotated</button></div></fieldset>`;
-  const chRow = (k, labelTxt) => `<div class="volrow"><button data-chbtn="${k}">${set.ch[k] > 0 ? labelTxt : `${labelTxt} off`}</button><input type="range" data-ch="${k}" min="0" max="100" value="${Math.round(set.ch[k] * 100)}" aria-label="${labelTxt} volume"><output data-chout="${k}">${Math.round(set.ch[k] * 100)}%</output></div>`;
+  const sRow = (labelTxt, tip, html) => `<div class="setrow" data-tip="${tip}"><span class="setlbl">${labelTxt}</span>${html}</div>`;
+  const chRow = (k, labelTxt, tip) => `<div class="volrow" data-tip="${tip}"><button data-chbtn="${k}">${set.ch[k] > 0 ? labelTxt : `${labelTxt} off`}</button><input type="range" data-ch="${k}" min="0" max="100" value="${Math.round(set.ch[k] * 100)}" aria-label="${labelTxt} volume"><output data-chout="${k}">${Math.round(set.ch[k] * 100)}%</output></div>`;
+  const platformRows = touch
+    ? `${sRow('Buttons', 'Action buttons|Place Ready and power-up buttons on the sides or bottom corners.', opts('btnPos', [['side', 'Sides'], ['bottom', 'Bottom']], curBtnPos))}
+       ${sRow('Next car', 'Next car button|Quick-cycle thumb button for unaimed cars.', opts('carBtn', [['off', 'Off'], ['left', 'Left'], ['right', 'Right']], curCarBtn))}`
+    : sRow('Pitch angle', 'Pitch angle|Play left-to-right or rotated vertically.', `<div class="row"><button data-rot="0" aria-pressed="${!turned()}">Landscape</button><button data-rot="1" aria-pressed="${turned()}">Rotated</button></div>`);
+
   menu(`<h2>Settings</h2>
-    <fieldset class="gap"><legend>Aiming</legend>${opts('aim', [['drag', 'Drag', 'Pull arrow, double-tap to clear'], ['click', 'Click to aim', 'Pick car, then spot']])}</fieldset>
-    <fieldset class="gap"><legend>Stadium lighting</legend>${opts('light', Object.entries(LIGHTS).map(([k, l]) => [k, l.name]))}</fieldset>
-    <fieldset class="gap"><legend>Ball style</legend>${opts('ball', Object.entries(BALLS).map(([k, b]) => [k, b.name]))}</fieldset>
-    <fieldset class="gap"><legend>Dramatic slow-mo</legend>${opts('slowmo', [['on', 'On', 'Near-goal & big saves'], ['off', 'Off', 'Full speed']])}</fieldset>
-    <fieldset class="gap"><legend>Solo turn clock (vs CPU)</legend>${opts('soloClock', [['off', 'Off', 'Take your time'], ['on', '15 seconds', 'Match clock']])}</fieldset>
-    <fieldset class="gap"><legend>Action buttons</legend>${opts('btnPos', [['side', 'Sides', 'Below goals, left & right'], ['bottom', 'Bottom', 'Lower corners']], curBtnPos)}</fieldset>
-    <fieldset class="gap"><legend>Next car button</legend>${opts('carBtn', [['off', 'Off'], ['left', 'Left thumb'], ['right', 'Right thumb']], curCarBtn)}</fieldset>
-    ${rotRow}
-    <fieldset class="gap"><legend>Audio</legend>
-      <div class="volrow"><button id="smute">${snd.on ? 'Master' : 'Muted'}</button><input id="svol" type="range" min="0" max="100" value="${Math.round(set.vol * 100)}" aria-label="Master volume"><output id="svolout">${Math.round(set.vol * 100)}%</output></div>
-      ${chRow('sfx', 'Effects')}
-      ${chRow('crowd', 'Crowd')}
-      ${chRow('ui', 'UI')}
-    </fieldset>
+    <div class="setgrid">
+      <div class="setcol">
+        <h3>Match &amp; Controls</h3>
+        ${sRow('Aiming', 'Aiming style|Drag: pull arrow from car (double-tap to clear). Click: pick car, then click target.', opts('aim', [['drag', 'Drag'], ['click', 'Click']]))}
+        ${sRow('Lighting', 'Stadium lighting|Switch between Afternoon sun and Floodlit night.', opts('light', Object.entries(LIGHTS).map(([k, l]) => [k, l.name])))}
+        ${sRow('Slow-mo', 'Dramatic slow-mo|Brief slow motion on near-goals, posts, and big hits.', opts('slowmo', [['on', 'On'], ['off', 'Off']]))}
+        ${sRow('CPU clock', 'Solo turn clock|Optional 15-second turn timer when playing against CPU.', opts('soloClock', [['off', 'Off'], ['on', '15s']]))}
+        ${platformRows}
+      </div>
+      <div class="setcol">
+        <h3>Audio</h3>
+        <div class="volrow" data-tip="Master volume|Overall game volume. Click the button to mute all audio."><button id="smute">${snd.on ? 'Master' : 'Muted'}</button><input id="svol" type="range" min="0" max="100" value="${Math.round(set.vol * 100)}" aria-label="Master volume"><output id="svolout">${Math.round(set.vol * 100)}%</output></div>
+        ${chRow('sfx', 'Effects', 'Sound effects|Kicks, car crashes, posts, whistle, and power-ups.')}
+        ${chRow('crowd', 'Crowd', 'Crowd reactions|Cheers on goals and saves, gasps on near misses.')}
+        ${chRow('ui', 'UI', 'Menu & UI sounds|Clicks, lock-in chimes, and countdown ticks.')}
+      </div>
+    </div>
     <div class="acts"><button class="main" id="done" style="width:100%">Done</button></div>`, 'settings');
   choices((s, k) => {
-    if (s === 'ball') stage.setBall(k);
     if (s === 'light') stage.setLight(k);
     if (s === 'carBtn' || s === 'btnPos' || s === 'soloClock') { bars = null; hud(); }
   });
@@ -1067,13 +1099,13 @@ function lobby() {
       : (!friend() && offSeat !== s ? `<button class="seatbtn" data-seat="${s}">Switch to ${s ? 'Away' : 'Home'}</button>` : '');
     const gridHtml = CLUB_KEYS.map(k => {
       const item = SIDES[k], taken = k === clubs[1 - s];
-      return `<button class="cpick" data-pick="${s}" data-club="${k}" aria-pressed="${k === club}"${!canPick || taken ? ' disabled' : ''} title="${item.club} (${item.name})">${clubBadge(k, item.c, item.d, true)}<span>${item.code}</span></button>`;
+      return `<button class="cpick" data-pick="${s}" data-club="${k}" aria-pressed="${k === club}"${!canPick || taken ? ' disabled' : ''} data-tip="${item.club}|${item.name} (${item.code})">${clubBadge(k, item.c, item.d, true)}<span>${item.code}</span></button>`;
     }).join('');
     return `<section class="side${isMine ? ' mine' : ''}" style="--c:${kit.c}">
       <header><span>${tag}</span><div class="slots">${seatsHtml}</div></header>
       <div class="show" style="--c:${kit.c}">
         ${clubBadge(club, kit.c, kit.d)}
-        <canvas class="face${canPick ? ' pickable' : ''}" data-club="${club}" data-c="${kit.c}" data-d="${kit.d}"${canPick ? ` data-kit="${s}" title="Tap car to switch colour"` : ''}></canvas>
+        <canvas class="face${canPick ? ' pickable' : ''}" data-club="${club}" data-c="${kit.c}" data-d="${kit.d}"${canPick ? ` data-kit="${s}" data-tip="Switch kit|Tap to toggle between home and away colours."` : ''}></canvas>
         <div><b>${C.club}</b><i>${C.name} · ${C.code}${kit.isAway ? ' · Away kit' : ''}</i>${canPick ? `<small class="kithint">Tap car for ${kit.isAway ? 'home' : 'away'} kit</small>` : ''}</div>
       </div>
       <div class="clubgrid">${gridHtml}</div>
@@ -1189,6 +1221,8 @@ function hud() {
   go.disabled = !on;
   go.classList.toggle('all', on && aimed === total);
   go.textContent = waiting ? 'Locked' : aimed === total ? `Go! ${total}/${total}` : aimed > 0 ? `Ready ${aimed}/${total}` : 'Ready';
+  go.dataset.tip = waiting ? 'Moves locked|Waiting for opponent to lock in.' : 'Lock in moves|Launch all aimed cars (Space or Enter).';
+  $('#clock').dataset.tip = 'Turn clock|Seconds left before your moves lock automatically.';
   ticks();
 
   const bs = botSide();
@@ -1204,9 +1238,10 @@ function hud() {
     const sub = placing
       ? (myP.use === 'bobble' ? (myK === 'moveplayer' ? 'Pick any car' : 'Pick your car') : myP.aim ? 'Place & aim' : 'Tap pitch')
       : 'Tap to use';
-    mp.title = `${myP.name}: ${myP.text}`;
+    mp.dataset.tip = `${myP.name}|${myP.text}`;
     mp.innerHTML = `${icon(myK)}<span><b>${myP.name}</b><small>${placing ? `${sub} · Cancel` : sub}</small></span>`;
   } else {
+    delete mp.dataset.tip;
     mp.innerHTML = '';
   }
 
@@ -1214,13 +1249,18 @@ function hud() {
   const op = $('#opp-pow');
   op.hidden = !oppP || paused || phase === 'replay';
   op.style.setProperty('--c', T(oppTeam).c);
+  if (oppP) op.dataset.tip = 'Opponent power-up|Hidden until they play it.';
+  else delete op.dataset.tip;
   op.innerHTML = oppP ? `${icon('mystery')}<span><b>Power-up</b></span>` : '';
 
   const cb = carBtnMode(), bp = btnPosMode();
   const hasPreCar = canPre() && m.bobbles.some(readyCar);
   const nc = $('#nextcar'), showNc = cb !== 'off' && (on || hasPreCar) && !placing && !paused;
   nc.hidden = !showNc;
-  if (showNc) nc.innerHTML = `${icon('next')}<span>Next car</span>`;
+  if (showNc) {
+    nc.dataset.tip = 'Next car|Cycle to your next unaimed car.';
+    nc.innerHTML = `${icon('next')}<span>Next car</span>`;
+  }
   $('#ui').classList.toggle('cb-left', cb === 'left');
   $('#ui').classList.toggle('cb-right', cb === 'right');
   $('#ui').classList.toggle('btns-side', bp === 'side');
@@ -1255,12 +1295,12 @@ function ticks() {
 }
 function tools() {
   for (const [id, i, t, tip] of [
-    ['mute', snd.on ? 'sound' : 'mute', snd.on ? 'Sound' : 'Muted', 'Mute or unmute sound'],
-    ['quit', 'menu', 'Menu', 'Pause, settings, or leave match'],
+    ['mute', snd.on ? 'sound' : 'mute', snd.on ? 'Sound' : 'Muted', 'Sound|Mute or unmute all game audio.'],
+    ['quit', 'menu', 'Menu', 'Menu|Pause, settings, rules, or leave match (Esc).'],
   ]) {
     const b = $('#' + id);
     b.innerHTML = `${icon(i)}<span>${t}</span>`;
-    b.title = tip; b.setAttribute('aria-label', t);
+    b.dataset.tip = tip; b.setAttribute('aria-label', t);
   }
 }
 function spent(k) {
@@ -1625,17 +1665,17 @@ function tick(dt) {
         pace = Math.min(pace, .52);
       }
     }
-    const go = dt * DBG.speed * pace; acc += go; reel += go; const hadBoxes = m.boxes.length, hadPre = canPre() && m.bobbles.some(readyCar);
+    const go = dt * DBG.speed * pace; acc += go; const hadBoxes = m.boxes.length, hadPre = canPre() && m.bobbles.some(readyCar);
     while (acc >= STEP && live()) {
-      acc -= STEP; debugTrail(m);
+      acc -= STEP; reel += STEP; stepTick++; debugTrail(m);
       const x = m.ball.x, y = m.ball.y;
       ballPre = { x: m.ball.x, y: m.ball.y, z: m.ball.z, vx: m.ball.vx, vy: m.ball.vy, vz: m.ball.vz, spin: m.ball.spin };
       const end = m.step();
       stage.roll(m.ball.x - x, m.ball.y - y, m.ball.spin * STEP);
-      if (end && phase === 'play') over();
+      if (stepTick % 2 === 0 && (phase === 'play' || (film && reel < film.goal + 1.78))) tape.push(snapFrame());
+      if (end && phase === 'play') { tape.push(snapFrame()); over(); }
     }
     if (hadBoxes !== m.boxes.length || (canPre() && m.bobbles.some(readyCar) !== hadPre)) hud();
-    if (phase === 'play' || (film && reel < film.goal + 1.78)) tape.push(snapFrame());
     while (tape.length && tape[0].t < reel - 15) tape.shift();
   }
   if (then && (wait -= dt) <= 0) { const f = then; then = null; f(); }
@@ -1675,6 +1715,48 @@ function tick(dt) {
   });
   bits = bits.filter(b => { b.t -= dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.vz -= 420 * dt; return b.t > 0; });
 }
+
+// Instant hover tooltip for [data-tip] elements and pitch items (crates & placed power-ups).
+const htip = Object.assign(document.createElement('div'), { id: 'htip', hidden: true });
+document.body.appendChild(htip);
+let tipText = '';
+function showTip(text, cx, cy) {
+  if (!text) { htip.hidden = true; tipText = ''; return; }
+  if (text !== tipText) {
+    tipText = text;
+    const [head, body] = text.split('|');
+    htip.innerHTML = body ? `<b>${head}</b><span>${body}</span>` : `<span>${head}</span>`;
+  }
+  htip.hidden = false;
+  const pad = 12, w = htip.offsetWidth || 220, h = htip.offsetHeight || 56;
+  const x = cx + 16 + w > innerWidth - pad ? Math.max(pad, cx - w - 14) : cx + 16;
+  const y = cy + 16 + h > innerHeight - pad ? Math.max(pad, cy - h - 14) : cy + 16;
+  htip.style.left = x + 'px';
+  htip.style.top = y + 'px';
+}
+addEventListener('pointermove', e => {
+  if (e.pointerType !== 'mouse' || drag) { if (!htip.hidden) showTip('', 0, 0); return; }
+  const el = e.target?.closest?.('[data-tip]');
+  if (el && el.dataset.tip) { showTip(el.dataset.tip, e.clientX, e.clientY); return; }
+  if (e.target === canvas && m && !paused && (phase === 'plan' || phase === 'wait_net') && !placing) {
+    const [wx, wy] = stage.world(e);
+    for (const f of m.fields) {
+      if (Math.hypot(f.x - wx, f.y - wy) < 28) {
+        const p = POWERS[f.kind];
+        if (p) { showTip(`${p.name}|${p.text}`, e.clientX, e.clientY); return; }
+      }
+    }
+    for (const bx of m.boxes) {
+      if (Math.hypot(bx.x - wx, bx.y - wy) < 24) {
+        showTip('Supply Crate|Drive a car into this crate to collect a random power-up.', e.clientX, e.clientY);
+        return;
+      }
+    }
+  }
+  if (!htip.hidden) showTip('', 0, 0);
+});
+addEventListener('pointerdown', () => { if (!htip.hidden) showTip('', 0, 0); }, true);
+addEventListener('blur', () => { if (!htip.hidden) showTip('', 0, 0); });
 
 window.headknock = { get m() { return m; }, get phase() { return phase; }, get plans() { return plans; }, get sel() { return sel; }, stage, hud, set left(v) { left = v; } };
 addEventListener('pointerdown', () => snd.wake(), { once: true, capture: true });

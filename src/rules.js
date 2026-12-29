@@ -29,9 +29,15 @@ export const FORMATIONS = {
   forward: { name: 'Forward', side: 'Attack', note: ['Strong early attack', 'Nobody at the back'], at: [[-67, -42], [-134, -95], [-134, 0], [-134, 95]] },
   option: { name: 'Option', side: 'Attack', note: ['Flexible', 'One at the back'], at: [[-68, -71], [-111, 0], [-68, 71], [-188, 0]] },
   slant: { name: 'Slant', side: 'Attack', note: ['Close to the box', 'Nobody at the back'], at: [[-60, -127], [-86, -43], [-112, 45], [-139, 119]] },
+  wings: { name: 'Wings', side: 'Attack', note: ['Wide to the flanks', 'Nobody at the back'], at: [[-72, -130], [-72, 130], [-136, -46], [-136, 46]] },
+  spear: { name: 'Spear', side: 'Attack', note: ['Direct centre shot', 'One at the back'], at: [[-62, 0], [-120, -76], [-120, 76], [-196, 0]] },
+  twin: { name: 'Twin', side: 'Attack', note: ['Two up front', 'Open middle at back'], at: [[-74, -46], [-74, 46], [-164, -92], [-164, 92]] },
   box: { name: 'Box', side: 'Defence', note: ['Covers the middle', 'One at the back'], at: [[-230, 0], [-164, -69], [-164, 69], [-98, 0]] },
   zone: { name: 'Zone', side: 'Defence', note: ['Covers the width', 'One in goal'], at: [[-267, 0], [-133, -122], [-133, 0], [-133, 122]] },
   rush: { name: 'Rush', side: 'Defence', note: ['Pushes up early', 'One at the back'], at: [[-230, 0], [-133, 0], [-98, -66], [-98, 66]] },
+  wall: { name: 'Wall', side: 'Defence', note: ['Two across the goal', 'Open centre line'], at: [[-224, -52], [-224, 52], [-118, -110], [-118, 110]] },
+  wedge: { name: 'Wedge', side: 'Defence', note: ['Deep keeper & wings', 'Narrow front line'], at: [[-252, 0], [-172, -96], [-172, 96], [-96, 0]] },
+  counter: { name: 'Counter', side: 'Defence', note: ['Staggered counter', 'One in goal'], at: [[-244, 0], [-166, -124], [-106, -34], [-106, 98]] },
 };
 
 export const padOf = big => {
