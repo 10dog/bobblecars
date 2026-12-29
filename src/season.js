@@ -133,7 +133,7 @@ export function nextFixture(season) {
   if (season.stage === 'cup' && season.cup) {
     const r = season.cup.round, opp = season.cup.opps[r];
     if (!opp) return null;
-    const diff = r === 2 ? 'boss' : r === 1 ? (season.foe === 'easy' ? 'normal' : 'hard') : season.foe;
+    const diff = r === 2 ? 'boss' : r === 1 ? (season.foe === 'easy' ? 'normal' : season.foe === 'boss' ? 'boss' : 'hard') : season.foe;
     return {
       stage: 'cup',
       title: CUP_NAMES[r],

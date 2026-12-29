@@ -245,6 +245,9 @@ dd{margin:2px 0 0;color:var(--faded);font-size:13px;line-height:1.25}
 .muted{color:var(--faded);font-size:13px}
 .mtag{padding:3px 10px;background:var(--ink);color:var(--glow);font:700 12px/1.1 var(--ui);text-transform:uppercase;letter-spacing:.6px;white-space:nowrap}
 .lopts{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.skullbtn{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;min-width:44px;padding:6px 10px}
+.skullbtn .skull{width:18px;height:18px;fill:currentColor;display:block}
+.skullbtn[aria-pressed="true"]{background:#8f1d24;border-color:var(--ink);color:var(--cream)}
 .linfo{text-align:center;margin:6px 0 0!important;font-size:14px;font-weight:600;color:var(--green)}
 
 /* Full time */

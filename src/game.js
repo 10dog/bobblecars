@@ -11,7 +11,11 @@ import { loadCareer, saveCareer, loadSeason, saveSeason, newSeason, sortedTable,
 import { DBG, debugReset, debugHit, debugTrail, debugDraw, tunePanel, tuned, $tip } from './debug.js';
 
 const $ = q => document.querySelector(q), canvas = $('#view'), calm = matchMedia('(prefers-reduced-motion:reduce)').matches, stage = new Stage(canvas), snd = new Noise();
-const SIDES = CLUBS, CLUB_KEYS = Object.keys(SIDES), REVEAL = .8, PUBLIC_BOTS = ['easy', 'normal', 'hard'];
+const SIDES = CLUBS, CLUB_KEYS = Object.keys(SIDES), REVEAL = .8, PUBLIC_BOTS = ['easy', 'normal', 'hard', 'boss'];
+const SKULL_SVG = '<svg class="skull" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C7.03 2 3 5.8 3 10.5c0 2.75 1.4 5.18 3.55 6.72V20a1 1 0 0 0 1 1h1.45v-2.2h1.6V21h2.8v-2.2H15V21h1.45a1 1 0 0 0 1-1v-2.78C19.6 15.68 21 13.25 21 10.5 21 5.8 16.97 2 12 2zm-3.4 10.6a2.1 2.1 0 1 1 0-4.2 2.1 2.1 0 0 1 0 4.2zm3.4 3.2-1.3-2.1h2.6L12 15.8zm3.4-3.2a2.1 2.1 0 1 1 0-4.2 2.1 2.1 0 0 1 0 4.2z"/></svg>';
+const botBtn = (attr, k, active) => k === 'boss'
+  ? `<button class="skullbtn" data-${attr}="boss" aria-pressed="${active}" aria-label="Boss CPU" data-tip="Boss CPU|Deepest search, zero aim error, checks your best replies.">${SKULL_SVG}</button>`
+  : `<button data-${attr}="${k}" aria-pressed="${active}">${BOTS[k].name}</button>`;
 const set = {
   mode: 'qualifier', foe: 'normal', side: 'van', oppSide: 'bus', seat: 0, name: 'Player',
   turned: null, aim: 'drag', ball: 'classic', light: 'day', soloClock: 'off', carBtn: null, btnPos: null,
@@ -1012,7 +1016,7 @@ function crownBtnHtml() {
   return `<button id="crownbtn" class="crownbtn" aria-pressed="${on}" data-tip="League Crown|${cs.goals} goals · ${cs.wins} wins · ${cs.saves} saves while wearing the Crown. Click to ${on ? 'take off' : 'equip'}.">Crown: ${on ? 'On' : 'Off'} <small>${cs.goals}G</small></button>`;
 }
 
-function seasonSetup(pickClub = set.side, pickFoe = (BOTS[set.foe] && set.foe !== 'boss' ? set.foe : 'normal')) {
+function seasonSetup(pickClub = set.side, pickFoe = (BOTS[set.foe] ? set.foe : 'normal')) {
   phase = 'menu'; paused = false; then = null; inSeason = false;
   const clubs = playableClubs();
   if (!clubs.includes(pickClub)) pickClub = clubs[0];
@@ -1024,7 +1028,7 @@ function seasonSetup(pickClub = set.side, pickFoe = (BOTS[set.foe] && set.foe !=
     const tip = `${item.club}|${item.name}${lw ? ` · ${lw} League${lw > 1 ? 's' : ''}` : ''}${cw ? ` · ${cw} Cup${cw > 1 ? 's' : ''}` : ''}`;
     return `<button class="cpick" data-sclub="${k}" aria-pressed="${k === pickClub}" data-tip="${tip}">${clubBadge(k, item.c, item.d, true)}<span>${item.code}${pip ? ` ${pip}` : ''}</span></button>`;
   }).join('');
-  const diffRow = PUBLIC_BOTS.map(k => `<button data-sfoe="${k}" aria-pressed="${pickFoe === k}">${BOTS[k].name}</button>`).join('');
+  const diffRow = PUBLIC_BOTS.map(k => botBtn('sfoe', k, pickFoe === k)).join('');
   menu(`<div class="lhead"><h2>Sunday League</h2>${crownBtnHtml()}</div>
     <p class="lead">Play all 9 clubs. Finish 1st to earn the Crown and enter the 3-match Car Cup.</p>
     <div class="seasonpick">
@@ -1366,7 +1370,7 @@ function lobby() {
   const modeRow = isNet && !net.isHost
     ? `<p class="linfo">First to ${MODES[curMode].goals}${hasCpu ? ` · ${BOTS[curBot].name} CPU` : ''} · Waiting for host</p>`
     : `<div class="lopts"><fieldset><legend>Match length</legend><div class="row">${Object.entries(MODES).map(([k, q]) => `<button data-lmode="${k}" aria-pressed="${curMode === k}">First to ${q.goals}</button>`).join('')}</div></fieldset>${
-        hasCpu ? `<fieldset><legend>CPU skill</legend><div class="row">${PUBLIC_BOTS.map(k => `<button data-lbot="${k}" aria-pressed="${(curBot === 'friend' ? 'normal' : curBot) === k}">${BOTS[k].name}</button>`).join('')}</div></fieldset>` : ''
+        hasCpu ? `<fieldset><legend>CPU skill</legend><div class="row">${PUBLIC_BOTS.map(k => botBtn('lbot', k, (curBot === 'friend' ? 'normal' : curBot) === k)).join('')}</div></fieldset>` : ''
       }</div>`;
 
   const readyToStart = isNet ? (net.isHost && (pLeft.length > 0 || pRight.length > 0)) : true;
