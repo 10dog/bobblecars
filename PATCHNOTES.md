@@ -6,6 +6,7 @@
 - Added the League Crown roof topper cosmetic (unlocked and auto-equipped on winning the Sunday League, toggleable in the lobby and season hub) with tracked goals, wins, and saves while worn.
 - Upgraded the CPU AI with football role search (shots, bank shots, tackles, keeper cover), multi-round hill-climbing refinement, adversarial reply checks, simulated power-up placement, background pre-thinking while you aim, and consistent hidden playstyles for every club.
 - Added a skull button in CPU skill selectors (Quick Match, Online rooms, and Sunday League) to pick the Boss AI tier directly.
+- Removed the constant background crowd loop and random terrace drums/chants; crowd audio now only reacts to match events (goal roars, close-chance swell, cheers, near-miss "ooh"s, big crash boos, and full-time applause).
 - Reason: Gives solo play a full season-to-cup progression loop, stronger and more varied AI opponents, and concrete rewards for winning.
 
 ## 2026-12-29 — Real recorded match sound

@@ -11,10 +11,9 @@ const TRIM = { sfx: .72, engine: .6, crowd: 1, ui: 1 };
 export const CHANNELS = Object.keys(TRIM);
 const many = (name, n) => Array.from({ length: n }, (_, i) => name + (i + 1));
 const CLIPS = ['whistle', ...many('kick', 3), ...many('crash', 5), ...many('post', 3), 'clunk', ...many('bounce', 3), ...many('skid', 2)];
-const TERRACE = [...many('drums', 3), ...many('chant', 2)];
-const CROWD = ['bed', 'roar', ...many('goal', 3), ...many('cheer', 3), ...many('ooh', 4), 'groan', 'boo', 'applause', ...TERRACE];
+const CROWD = ['roar', ...many('goal', 3), ...many('cheer', 3), ...many('ooh', 4), 'groan', 'boo', 'applause'];
 // Exact loop length in seconds. Files carry extra audio at both ends so MP3 padding never lands inside the loop.
-const LOOPS = { bed: 53.94624, roar: 15.23156, idle_van: 2.40401, idle_bus: 3.04948, idle_cab: 1.79467, idle_fourby: 2.03658, idle_mini: 3.32556, idle_tractor: 2.10553, idle_rally: 2.49596, idle_muscle: 1.66594, idle_camper: 2.41753, idle_pickup: 1.86832 }, LOOP_IN = .1;
+const LOOPS = { roar: 15.23156, idle_van: 2.40401, idle_bus: 3.04948, idle_cab: 1.79467, idle_fourby: 2.03658, idle_mini: 3.32556, idle_tractor: 2.10553, idle_rally: 2.49596, idle_muscle: 1.66594, idle_camper: 2.41753, idle_pickup: 1.86832 }, LOOP_IN = .1;
 // Clubs without their own horn or engine borrow one at a different pitch: [clip, rate].
 const HORNS = { fourby: ['van', .84], tractor: ['bus', .8], camper: ['mini', 1.16], rally: ['mini', 1.24], gt: ['mini', 1.32], limo: ['bus', 1.14] };
 const ENGINES = { gt: 'rally', limo: 'muscle' };
@@ -31,7 +30,6 @@ export class Noise {
     this.clubs = [];
     this.motors = [];
     this.match = false;
-    this.nextSong = 0;
   }
 
   get volume() { return this._vol; }
@@ -98,12 +96,11 @@ export class Noise {
     this.load(clubs.flatMap(c => ['idle_' + engOf(c), 'rev_' + engOf(c), 'beep_' + (HORNS[c]?.[0] || c)]));
   }
 
-  // Match atmosphere on or off: a real stadium murmur that keeps running until the match ends.
+  // Match sound state on or off: fades out active loops when leaving a match.
   setAmbient(on) {
     this.match = on;
-    if (on) { this.nextSong = 16; return; }
-    this.song?.fade(1.5); this.song = null;
-    for (const k of ['bed', 'roar']) { this[k]?.fade(3); this[k] = null; }
+    if (on) return;
+    this.roar?.fade(1.5); this.roar = null;
     this.motors.forEach(o => o?.fade(.3)); this.motors = [];
   }
 
@@ -126,13 +123,11 @@ export class Noise {
     };
   }
 
-  // Called every frame. danger 0-1 swells the crowd; cars is [{ speed: 0-1, on }] per team; pace is the slow-mo rate.
+  // Called every frame. danger 0-1 swells the crowd during live threats; cars is [{ speed: 0-1, on }] per team; pace is the slow-mo rate.
   update(dt, danger, cars, pace = 1) {
     if (!this.match || !this.live) return;
-    this.bed ||= this.loop('bed', 'crowd');
-    this.roar ||= this.loop('roar', 'crowd');
-    this.bed?.set(.26 + danger * .14, 1, .5);
-    this.roar?.set(danger * .5, 1, danger > .4 ? .18 : .7);
+    if (danger > .05) this.roar ||= this.loop('roar', 'crowd');
+    this.roar?.set(danger > .05 ? danger * .5 : 0, 1, danger > .4 ? .18 : .5);
     cars.forEach((c, t) => {
       const club = this.clubs[t];
       if (!club) return;
@@ -140,12 +135,6 @@ export class Noise {
       if (moving) this.motors[t] ||= this.loop('idle_' + engOf(club), 'engine', t ? .3 : -.3);
       this.motors[t]?.set(moving ? c.speed * .42 : 0, (.96 + c.speed * .85) * (.72 + .28 * pace), moving ? .09 : .25);
     });
-    this.nextSong -= dt;
-    if (this.nextSong <= 0 && danger < .3) {
-      const name = this.fresh('song', TERRACE), pan = rnd(-.6, .6), song = this.clip(name, rnd(.18, .28), 1, 0, 'crowd', pan);
-      if (song) this.song = song;
-      this.nextSong = (this.clips[name]?.duration || 0) + rnd(22, 42);
-    }
   }
 
   // Random pick that never repeats the previous one.
@@ -233,7 +222,6 @@ export class Noise {
 
   // Goal: the stadium erupts, then the scoring club leans on its horn.
   goal(club) {
-    this.song?.fade(.6); this.song = null; this.nextSong = rnd(14, 24);
     this.any('goal', 3, .85, rnd(.98, 1.02), 0, 'crowd') || this.crowdSynth(1);
     const [beep, rate] = HORNS[club] || [club, 1];
     this.clip('beep_' + beep, .45, rate, .7);
