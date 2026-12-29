@@ -873,16 +873,25 @@ function onNet(msg) {
   }
 }
 
-function menu(html, how = '') {
+let bgDown = false;
+function menu(html, how = '', onBack = null) {
   const el = $('#menu'), had = el.contains(document.activeElement), off = !m || phase === 'menu';
+  modalBack = onBack;
   el.className = how; el.innerHTML = `<div>${html}</div>`; el.hidden = false; el.scrollTop = 0;
   $('#board').hidden = $('#corner').hidden = off;
   $('#dock').hidden = off || phase === 'form' || phase === 'wait_form' || paused;
   $('#hint').hidden = true;
-  el.onpointerdown = () => snd.wake();
+  el.onpointerdown = e => { snd.wake(); bgDown = e.target === el; };
+  el.onclick = e => {
+    if (bgDown && e.target === el && modalBack) {
+      snd.ui('click');
+      const fn = modalBack; modalBack = null; fn();
+    }
+    bgDown = false;
+  };
   if (had) el.querySelector('.main')?.focus();
 }
-function close() { $('#menu').hidden = true; $('#board').hidden = $('#corner').hidden = $('#dock').hidden = false; }
+function close() { modalBack = null; $('#menu').hidden = true; $('#board').hidden = $('#corner').hidden = $('#dock').hidden = false; }
 const opts = (key, l, cur = set[key]) => `<div class="row">${l.map(([k, a, b]) => `<button data-s="${key}" data-k="${k}" aria-pressed="${cur === k}">${a}${b ? `<small>${b}</small>` : ''}</button>`).join('')}</div>`;
 function choices(after) {
   const all = $('#menu').querySelectorAll('[data-s]');
@@ -917,7 +926,6 @@ function title() {
 }
 
 function settingsModal(back) {
-  modalBack = back;
   const touch = isTouch() || isPhoneSize();
   const curCarBtn = carBtnMode(), curBtnPos = btnPosMode();
   const sRow = (labelTxt, tip, html) => `<div class="setrow" data-tip="${tip}"><span class="setlbl">${labelTxt}</span>${html}</div>`;
@@ -945,7 +953,7 @@ function settingsModal(back) {
         ${chRow('ui', 'UI', 'Menu & UI sounds|Clicks, lock-in chimes, and countdown ticks.')}
       </div>
     </div>
-    <div class="acts"><button class="main" id="done" style="width:100%">Done</button></div>`, 'settings');
+    <div class="acts"><button class="main" id="done" style="width:100%">Done</button></div>`, 'settings', back);
   choices((s, k) => {
     if (s === 'light') stage.setLight(k);
     if (s === 'carBtn' || s === 'btnPos' || s === 'soloClock') { bars = null; hud(); }
@@ -989,18 +997,17 @@ function settingsModal(back) {
 }
 
 function rulesModal(back) {
-  modalBack = back;
   menu(`<h2>How to Play</h2>
     <p>Aim your cars, then both teams launch at once. On touch, drag again to continue from your current arrow; double-tap anywhere or pull back to the car to clear it. You can also pre-aim cars that stop moving during a turn.</p>
     <p>Drive into a supply crate on the halfway line to win a power-up (up to two crates can sit on the pitch at once).</p>
     <dl>${Object.entries(POWERS).map(([k, p]) => `<div>${icon(k)}<dt>${p.name}</dt><dd>${p.text}</dd></div>`).join('')}</dl>
-    <div class="acts"><button class="main" id="done" style="width:100%">Back</button></div>`, 'rules');
+    <div class="acts"><button class="main" id="done" style="width:100%">Back</button></div>`, 'rules', back);
   $('#done').onclick = () => { snd.ui('click'); back(); };
 }
 
 function pauseMenu() {
   if (!m || phase === 'menu') return;
-  paused = true; modalBack = resumeMatch;
+  paused = true;
   const restartBtn = !online() ? `<button id="prestart">Restart match</button>` : '';
   const leaveRoomBtn = online() ? `<button class="danger" id="pleaveroom">Leave room</button>` : '';
   menu(`<h2>Match Paused</h2>
@@ -1011,7 +1018,7 @@ function pauseMenu() {
       ${restartBtn}
       <button id="pleave">Back to lobby</button>
       ${leaveRoomBtn}
-    </div>`, 'pause');
+    </div>`, 'pause', resumeMatch);
   $('#presume').onclick = () => { snd.ui('click'); resumeMatch(); };
   $('#psettings').onclick = () => { snd.ui('click'); settingsModal(pauseMenu); };
   $('#prules').onclick = () => { snd.ui('click'); rulesModal(pauseMenu); };
@@ -1388,6 +1395,7 @@ addEventListener('keydown', e => {
   if (e.key === 'd' || e.key === 'D') debugFlip();
   if (DBG.on && (e.key === 'r' || e.key === 'R')) again();
   if (e.key === 'Escape') {
+    if (modalBack) { snd.ui('click'); const fn = modalBack; modalBack = null; fn(); return; }
     if (paused) { resumeMatch(); return; }
     if (placing || drag || undo || sel) { placing = false; spot = null; drop(); snd.ui('cancel'); hud(); return; }
     if (m && phase !== 'menu') pauseMenu();
