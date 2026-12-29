@@ -1,9 +1,9 @@
 // The 3D stage: camera, pitch, stands, goals, ball, decals, and particles. Pitch (x, y, height) is world (x, height, z).
-import { AX, AY, GOAL_W, GOAL_H, DEEP, ROUND, TRIM, CORNERS, HALF, padOf } from './rules.js';
+import { AX, AY, GOAL_W, SMALL_W, GOAL_H, DEEP, ROUND, TRIM, CORNERS, HALF, PIECE, padOf } from './rules.js';
 import { TAU, hex, hash, vn, BAY } from './bots.js';
 import { THREE, INK, toon, bake, solid, box, drum, hull, fade, lamps } from './toon.js';
 import { makeCar, updateCar, dentCar } from './cars.js';
-import { makePiece, updatePiece, makeCrate, updateCrate, makeBumper, updateBumper } from './props.js';
+import { makePiece, makeCone, updatePiece, makeCrate, updateCrate, makeBumper, updateBumper } from './props.js';
 
 export let W = 10, H = 10, rot = 0;
 export const DARK = INK, CHALK = '#ebede9', RISE = 50 * Math.PI / 180;
@@ -70,13 +70,29 @@ function stands() {
   return Object.assign(g, { seats, bodies, heads, signs });
 }
 
+// Everything that stretches with the mouth sits in `wide`; posts keep their thickness and just slide.
 function goal(s) {
-  const g = new THREE.Group(), h = GOAL_H, x = s * AX, b = s * (AX + DEEP), pole = (at, len, r, rot = [0, 0, 0], color = CHALK) => ({ geo: drum(r, len, 8), color, at, rot });
-  g.add(solid(bake([pole([x, h / 2, -GOAL_W], h, 4), pole([x, h / 2, GOAL_W], h, 4), pole([x, h, 0], GOAL_W * 2 + 8, 3.4, [Math.PI / 2, 0, 0]), ...[-1, 1].map(k => pole([b, h * .4, k * GOAL_W], h * .8, 1.8, [0, 0, 0], '#8b9290'))]), undefined, .7));
+  const root = new THREE.Group(), g = new THREE.Group(), h = GOAL_H, x = s * AX, b = s * (AX + DEEP), pole = (at, len, r, rot = [0, 0, 0], color = CHALK) => ({ geo: drum(r, len, 8), color, at, rot });
+  g.add(solid(bake([pole([x, h, 0], GOAL_W * 2 + 2, 3.4, [Math.PI / 2, 0, 0])]), undefined, .7));
+  const posts = [-1, 1].map(() => solid(bake([pole([x, h / 2 + 1, 0], h + 2, 4), pole([b, h * .4, 0], h * .8, 1.8, [0, 0, 0], '#8b9290')]), undefined, .7));
+  // Hoardings that slide out behind the posts to fill the gap when the goal shrinks.
+  const fills = [-1, 1].map(() => { const m = solid(box(3, 8, 1), toon('#efe8d5'), 0); m.position.set(x + s * 1.5, 4, 0); return m; });
   const L = [], seg = (...p) => L.push(...p), top = h * .8; for (let y = -GOAL_W; y <= GOAL_W + .1; y += 10.5) seg(x, h, y, b, top, y, b, top, y, b, 0, y); for (let k = 0; k <= 4; k++) seg(b, top * k / 4, -GOAL_W, b, top * k / 4, GOAL_W); for (let k = 1; k < 5; k++) { const u = x + (b - x) * k / 5, v = h + (top - h) * k / 5; seg(u, v, -GOAL_W, u, v, GOAL_W); for (const e of [-1, 1]) seg(u, 0, e * GOAL_W, u, v, e * GOAL_W); } for (const e of [-1, 1]) for (let k = 1; k < 4; k++) seg(x, h * k / 4, e * GOAL_W, b, top * k / 4, e * GOAL_W);
   const net = new THREE.BufferGeometry(); net.setAttribute('position', new THREE.Float32BufferAttribute(L, 3)); g.add(new THREE.LineSegments(net, new THREE.LineBasicMaterial({ color: '#efe8d5', transparent: true, opacity: .38, depthWrite: false })));
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(DEEP - 3, GOAL_W * 2 - 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: .4, depthWrite: false })); floor.rotation.x = -Math.PI / 2; floor.position.set(s * (AX + DEEP / 2 + 1), .5, 0); floor.renderOrder = -1;
-  const tag = solid(box(5, 5, GOAL_W * 1.1), toon('#ffffff'), .65); tag.position.set(x, h + 4, 0); g.add(floor, tag); g.userData = { floor, tag }; return g;
+  const tag = solid(box(5, 5, GOAL_W * 1.1), toon('#ffffff'), .65); tag.position.set(x, h + 4, 0); g.add(floor, tag); root.add(g, ...posts, ...fills); root.userData = { floor, tag, wide: g, posts, fills }; return root;
+}
+function goalWidth(g, w) {
+  const { wide, posts, fills } = g.userData, gap = GOAL_W - w; wide.scale.z = w / GOAL_W;
+  [-1, 1].forEach((k, i) => { posts[i].position.z = k * w; fills[i].visible = gap > .5; fills[i].scale.z = Math.max(.01, gap); fills[i].position.z = k * (w + gap / 2); });
+}
+// Through Ball's red hologram across a goal mouth.
+function barrier(s) {
+  const c = canvasOf(32, 32); c.strokeStyle = '#ffffff'; c.lineWidth = 5; for (const o of [-32, 0, 32]) { c.beginPath(); c.moveTo(o, 0); c.lineTo(o + 32, 32); c.moveTo(o + 32, 0); c.lineTo(o, 32); c.stroke(); }
+  const t = texture(c.canvas); t.wrapS = t.wrapT = THREE.RepeatWrapping; const g = new THREE.Group(), mat = o => new THREE.MeshBasicMaterial({ color: '#ff2a2a', transparent: true, depthWrite: false, side: THREE.DoubleSide, ...o });
+  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, GOAL_H).rotateY(Math.PI / 2).translate(0, GOAL_H / 2, 0), mat({ map: t, opacity: .75, color: '#ff9c90' })), glow = new THREE.Mesh(sheet.geometry, mat({ opacity: .2, color: '#ff4a3a' }));
+  const bars = [0, GOAL_H].map(y => { const m = new THREE.Mesh(box(1.6, 1.6, 2), mat({ opacity: .95 })); m.position.y = y + (y ? -.8 : .8); return m; });
+  g.add(glow, sheet, ...bars); g.children.forEach(m => { m.renderOrder = 3; }); g.position.x = s * AX; g.visible = false; g.userData = { map: t, sheet, glow }; return g;
 }
 
 export const BALLS = {
@@ -160,7 +176,7 @@ function ballSkin(kind) {
 const rings = {}, ringGeo = (thin, dash) => rings[thin + '/' + dash] ??= (() => { const g = dash ? bake(Array.from({ length: dash }, (_, i) => ({ geo: new THREE.RingGeometry(1 - thin, 1, 3, 1, i / dash * TAU, TAU / dash / 2) }))) : new THREE.RingGeometry(1 - thin, 1, 40); return g.rotateX(-Math.PI / 2); })();
 const FLAT = new THREE.PlaneGeometry(1, 1).translate(.5, 0, 0).rotateX(-Math.PI / 2), HEAD = new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(0, -.5), new THREE.Vector2(1, 0), new THREE.Vector2(0, .5)])).rotateX(-Math.PI / 2);
 const decal = (geo, o = {}) => { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, ...o })); m.renderOrder = -1; return m; };
-const MAX_BITS = 220, SPOTS = 4;
+const MAX_BITS = 220, MAX_FIRE = 260, SPOTS = 4, FIRE = ['#fff2a8', '#ffc53a', '#ff7a1a', '#d13a12'];
 
 // Hanging cloth goal net that bulges when the ball or cars hit it.
 const NET_COLS = 23, NET_ROWS = 11, NET_LINE = new THREE.LineBasicMaterial({ color: '#f4eedd', transparent: true, opacity: .55, depthWrite: false });
@@ -168,10 +184,11 @@ class Net {
   constructor(s) {
     const home = this.home = [], top = GOAL_H * .8, ix = []; this.s = s;
     for (let r = 0; r < NET_ROWS; r++) for (let c = 0; c < NET_COLS; c++) { const t = r / (NET_ROWS - 1), y = -GOAL_W + c / (NET_COLS - 1) * GOAL_W * 2, k = Math.min(1, t * 1.9), d = Math.max(0, (t - 1 / 1.9) / (1 - 1 / 1.9)); home.push(s * (AX + DEEP * k), d ? top * (1 - d) : GOAL_H + (top - GOAL_H) * k - Math.sin(k * Math.PI) * 4, y); const i = r * NET_COLS + c; if (c) ix.push(i - 1, i); if (r) ix.push(i - NET_COLS, i); }
-    this.pos = Float32Array.from(home); this.vel = new Float32Array(home.length); this.live = 0; const g = new THREE.BufferGeometry(); g.setAttribute('position', this.attr = new THREE.BufferAttribute(this.pos, 3)); g.setIndex(ix); this.mesh = new THREE.LineSegments(g, NET_LINE); this.mesh.frustumCulled = false; this.mesh.renderOrder = 2;
+    this.k = 1; this.pos = Float32Array.from(home); this.vel = new Float32Array(home.length); this.live = 0; const g = new THREE.BufferGeometry(); g.setAttribute('position', this.attr = new THREE.BufferAttribute(this.pos, 3)); g.setIndex(ix); this.mesh = new THREE.LineSegments(g, NET_LINE); this.mesh.frustumCulled = false; this.mesh.renderOrder = 2;
   }
-  step(dt, bodies) {
-    const near = bodies.filter(b => b.x * this.s > AX - 5 && Math.abs(b.y) < GOAL_W + 20); if (near.some(b => Math.hypot(b.vx, b.vy) > 8)) this.live = 2.5; if ((this.live -= dt) <= 0) return;
+  width(k) { this.k = k; this.mesh.scale.z = k; }
+  step(dt, all) {
+    const bodies = this.k === 1 ? all : all.map(b => ({ ...b, y: b.y / this.k })), near = bodies.filter(b => b.x * this.s > AX - 5 && Math.abs(b.y) < GOAL_W + 20); if (near.some(b => Math.hypot(b.vx, b.vy) > 8)) this.live = 2.5; if ((this.live -= dt) <= 0) return;
     const { pos: P, vel: V, home: H } = this, N = Math.min(4, Math.ceil(dt / .012)), h = Math.min(dt, .048) / N;
     for (let n = 0; n < N; n++) {
       for (let r = 1; r < NET_ROWS - 1; r++) for (let c = 1; c < NET_COLS - 1; c++) { const i = (r * NET_COLS + c) * 3; for (let a = 0; a < 3; a++) { const j = i + a, off = P[j] - H[j], pull = (P[j - 3] - H[j - 3] + P[j + 3] - H[j + 3] + P[j - NET_COLS * 3] - H[j - NET_COLS * 3] + P[j + NET_COLS * 3] - H[j + NET_COLS * 3]) / 4 - off; V[j] = (V[j] + (pull * 900 - off * 45) * h) * (1 - 2.6 * h); } }
@@ -212,7 +229,10 @@ export class Stage {
     this.skins = { beach: ballSkin('beach') }; for (const k of Object.keys(BALLS)) this.skins[k] = ballSkin(k);
     this.ballKind = 'classic';
     this.ball = solid(hull(new THREE.SphereGeometry(1, 24, 16)), toon('#ffffff', { map: this.skins.classic }), .62); this.ball.visible = false; this.turn = new THREE.Quaternion(); this.squash = { k: 0, v: 0, a: 0 }; this.holder = new THREE.Group(); this.holder.add(this.ball);
-    this.crates = new Map(); this.root.add(this.holder);
+    this.crates = new Map(); this.root.add(this.holder); this.goalW = GOAL_W; this.shields = [-1, 1].map(barrier); this.root.add(...this.shields); this.flung = []; this.swell = -9;
+    this.goals.forEach(g => goalWidth(g, GOAL_W));
+    this.beam = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 260, 20, 1, true).translate(0, 130, 0), new THREE.MeshBasicMaterial({ color: '#fff0b0', transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })); this.beam.visible = false; this.root.add(this.beam);
+    this.fire = new THREE.InstancedMesh(new THREE.ConeGeometry(.5, 1, 5).translate(0, .5, 0), new THREE.MeshBasicMaterial(), MAX_FIRE); this.fire.frustumCulled = false; this.fire.count = 0; this.root.add(this.fire);
     this.dust = new THREE.InstancedMesh(box(1, 1, 1), toon(), MAX_BITS); this.dust.frustumCulled = false; this.dust.count = 0; this.root.add(this.dust);
     this.pool = { ring: [], arrow: [] }; this.used = { ring: 0, arrow: 0 }; this.pieces = []; this.pads = []; this.previews = {}; this.cars = []; this.castKey = ''; this.beat = 0; this.bodies = [];
     this.zoom = { k: 1, x: 0, z: 0, prog: 0, on: false }; this.baseCam = null; this.camAt = new THREE.Vector3(); this.camLook = new THREE.Vector3(); this.camInit = false;
@@ -266,10 +286,12 @@ export class Stage {
   dent(i, b, yaw, x, y, hit) { const dx = x - b.x, dy = y - b.y, c = Math.cos(yaw), s = Math.sin(yaw); dentCar(this.cars[i], dx * c + dy * s, dy * c - dx * s, hit); }
   squeeze(a, hit) { this.squash.a = a; this.squash.v = Math.min(8, this.squash.v + hit / 70); }
   sync(m, looks, shown, T, o) {
-    const { dt, clock, calm, pops, boxAges } = o; this.ball.visible = !!m; this.actors.visible = !!m;
-    this.goals.forEach((g, i) => { const own = m && m.home[1] === (i ? 1 : -1) ? 1 : m ? 0 : i, swapped = m && m.home[0] === 1; g.userData.floor.material.color.set(T(own).c); g.userData.floor.material.opacity = swapped ? .8 : .4; g.userData.tag.material.color.set(T(own).c); });
-    const pad = padOf(m?.fx.bumpers), key = Object.values(pad).join(); if (key !== this.padKey) { this.padKey = key; this.pads.forEach(p => this.root.remove(p)); this.pads = CORNERS.map(([x, y]) => { const g = makeBumper(m?.fx.bumpers), d = pad.face * HALF; g.position.set(x * (AX - ROUND + d), 0, y * (AY - ROUND + d)); g.rotation.y = -Math.atan2(-y, -x); this.root.add(g); return g; }); }
-    this.pads.forEach((g, i) => updateBumper(g, calm ? 9 : clock - (pops[CORNERS[i]] ?? -9)));
+    const { dt, clock, calm, pops, boxAges, beat = null, snap = false, zap = 9 } = o; for (const g of this.cars) g.visible = false;
+    this.mouth(m, snap || calm ? 9 : dt, calm ? 0 : clock, beat, zap); this.beam.visible = false; if (beat && m) this.signal(beat, m, T);
+    this.ball.visible = !!m; this.actors.visible = !!m;
+    this.goals.forEach((g, i) => { const own = m && m.home[1] === (i ? 1 : -1) ? 1 : m ? 0 : i, swapped = m && m.home[0] === 1; g.userData.floor.material.color.set(T(own).c); g.userData.floor.material.opacity = Math.max(swapped ? .8 : .4, this.netFlash || 0); g.userData.tag.material.color.set(T(own).c); });
+    const pad = padOf(m?.fx.bumpers), key = Object.values(pad).join(); if (key !== this.padKey) { this.swell = this.padKey && m?.fx.bumpers && !snap ? clock : -9; this.padKey = key; this.pads.forEach(p => this.root.remove(p)); this.pads = CORNERS.map(([x, y]) => { const g = makeBumper(m?.fx.bumpers), d = pad.face * HALF; g.position.set(x * (AX - ROUND + d), 0, y * (AY - ROUND + d)); g.rotation.y = -Math.atan2(-y, -x); this.root.add(g); return g; }); }
+    this.pads.forEach((g, i) => updateBumper(g, calm ? 9 : clock - (pops[CORNERS[i]] ?? -9), calm ? 9 : clock - this.swell));
     const activeBoxes = m?.boxes || [];
     for (const [id, g] of this.crates) {
       if (!activeBoxes.some(b => b.id === id)) { this.root.remove(g); this.crates.delete(id); }
@@ -280,9 +302,9 @@ export class Stage {
       g.position.x = bx.x; g.position.z = bx.y;
       updateCrate(g, boxAges?.[bx.id] ?? 9, calm ? 0 : clock + bx.id * 1.1);
     }
-    this.bodies = m ? [...m.bobbles.slice(0, shown), m.ball] : []; if (!m) { this.pieces.forEach(p => this.root.remove(p.g)); this.pieces = []; return; }
+    this.bodies = m ? [...m.bobbles.slice(0, shown), m.ball] : []; if (!m) { this.pieces.forEach(p => this.root.remove(p.g)); this.pieces = []; this.flung.forEach(q => this.root.remove(q.g)); this.flung = []; return; }
     const night = this.lightMode === 'night';
-    m.bobbles.forEach((b, i) => { const g = this.cars[i], l = looks[i]; if (!g) return; g.visible = i < shown; g.position.set(b.x, b.z, b.y); g.rotation.y = -l.yaw; g.scale.setScalar(b.r / 17.5); updateCar(g, { ...l, night }, dt); });
+    m.bobbles.forEach((b, i) => { const g = this.cars[i], l = looks[i]; if (!g) return; g.visible = i < shown; g.position.set(b.x, b.z, b.y); g.rotation.y = -l.yaw; g.scale.setScalar(b.r / 17.5); updateCar(g, { ...l, night, cam: rot }, dt); });
     const b = m.ball, beach = !!m.fx.beach, q = this.squash; for (let n = 3, h = Math.min(dt, .05) / 3; n--;) { q.v += (-520 * q.k - 12 * q.v) * h; q.k += q.v * h; }
     const flat = 1 - Math.min(.32, Math.max(-.22, q.k * .28)), wide = 1 / Math.sqrt(flat);
     this.holder.position.set(b.x, b.z + b.r, b.y); this.holder.rotation.y = -q.a; this.holder.scale.set(b.r * flat, b.r * wide, b.r * wide);
@@ -290,7 +312,37 @@ export class Stage {
     const skin = beach ? this.skins.beach : this.skins[this.ballKind] || this.skins.classic;
     if (this.ball.material.map !== skin) this.ball.material.map = skin;
     this.pieces = this.pieces.filter(p => m.fields.some(f => f.kind === p.kind && f.x === p.x && f.y === p.y && f.a === p.a) || (this.root.remove(p.g), false));
-    for (const f of m.fields) { let p = this.pieces.find(p => f.kind === p.kind && f.x === p.x && f.y === p.y && f.a === p.a); if (!p) { p = { ...f, g: makePiece(f.kind) }; p.g.position.set(f.x, 0, f.y); p.g.rotation.y = -f.a; this.root.add(p.g); this.pieces.push(p); } updatePiece(p.g, calm ? 0 : clock); }
+    for (const f of m.fields) { let p = this.pieces.find(p => f.kind === p.kind && f.x === p.x && f.y === p.y && f.a === p.a); if (!p) { p = { ...f, g: makePiece(f.kind) }; p.g.position.set(f.x, 0, f.y); p.g.rotation.y = -f.a; this.root.add(p.g); this.pieces.push(p); } if (f.kind === 'cones') { const now = f.down || 0, gone = now & ~(p.down || 0); p.down = now; if (gone && !calm) for (let i = 0; i < 3; i++) if (gone >> i & 1) this.fling(f, i - 1, m); } updatePiece(p.g, calm ? 0 : clock, f, m.t); }
+    this.flung = this.flung.filter(q => { q.t += dt; q.up -= 420 * dt; const p = q.g.position; p.x += q.vx * dt; p.z += q.vy * dt; p.y += q.up * dt; if (p.y < 5) { p.y = 5; q.up *= -.45; q.vx *= .7; q.vy *= .7; q.rate *= .6; } q.g.rotation.x += q.rate * dt; q.g.rotation.z += q.rate * .7 * dt; q.g.scale.setScalar(Math.min(1, Math.max(.01, (1.9 - q.t) * 3))); return q.t < 1.9 || (this.root.remove(q.g), false); });
+  }
+  // A cone a car has just hit goes tumbling the way the car was heading. Only for show: its hitbox is already gone.
+  fling(f, i, m) {
+    const x = f.x - Math.sin(f.a) * i * PIECE.cones.gap, y = f.y + Math.cos(f.a) * i * PIECE.cones.gap, b = m.bobbles.reduce((p, q) => Math.hypot(q.x - x, q.y - y) < Math.hypot(p.x - x, p.y - y) ? q : p);
+    const g = new THREE.Group(), c = makeCone(), v = Math.hypot(b.vx, b.vy); c.position.y = -8; g.add(c); g.position.set(x, 8, y); this.root.add(g);
+    this.flung.push({ g, t: 0, vx: b.vx * .75 + (x - b.x) * 3, vy: b.vy * .75 + (y - b.y) * 3, up: 110 + v * .22, rate: (i % 2 ? -1 : 1) * (7 + v / 60) });
+  }
+  // Slides the goalposts to the width the rules use and shows Through Ball's barrier. zap is seconds since the barrier last stopped the ball.
+  mouth(m, dt, clock, beat, zap) {
+    const to = m?.goalW ?? GOAL_W, most = (GOAL_W - SMALL_W) / .5 * dt, was = this.goalW; this.goalW += Math.max(-most, Math.min(most, to - was));
+    if (this.goalW !== was) { this.goals.forEach(g => goalWidth(g, this.goalW)); this.nets.forEach(n => n.width(this.goalW / GOAL_W)); }
+    this.shields.forEach((g, i) => { g.visible = !!m?.shut(i ? 1 : -1) && m.scored == null; if (!g.visible) return; const { map, sheet, glow } = g.userData, hot = Math.max(0, 1 - zap / .5), up = beat?.k === 'through' ? Math.min(1, beat.t / .4) : 1;
+      g.scale.set(1, up || .01, this.goalW); map.repeat.set(this.goalW / 12, GOAL_H / 24); map.offset.x = clock * .25 % 1; sheet.material.opacity = .8 + .12 * Math.sin(clock * 5) + hot * .08; glow.material.opacity = .28 + hot * .5; });
+  }
+  // The half-second show when an instant power-up goes off. beat is { k, t: seconds since }.
+  signal({ k, t }, m, T) {
+    const p = Math.min(1, t / .5), go = 1 - (1 - p) ** 3, a = Math.min(1, Math.max(0, (.95 - t) / .35)), on = Math.sin(t * 26) > 0; if (a <= 0) return;
+    if (k === 'swap') { const L = AX - 34; for (const s of [-1, 1]) this.arrow(s * L, s * 58, s > 0 ? Math.PI : 0, 0, 30 + (L * 2 - 30) * go, T(s > 0 ? 1 : 0).c, t, a); }
+    if (k === 'small') for (const x of [-1, 1]) for (const y of [-1, 1]) this.arrow(x * (AX - 24), y * (GOAL_W + 28), y > 0 ? -Math.PI / 2 : Math.PI / 2, 0, 28 + (GOAL_W - SMALL_W) * go, '#efe8d5', t, a);
+    if (k === 'bumpers') for (const [x, y] of CORNERS) this.ring(x * (AX - 34), y * (AY - 34), 20 + 75 * go, '#e8c170', 7, 0, a * (1 - p * .6));
+    if (k === 'moveball') { const { x, y } = m.ball; this.beam.visible = true; this.beam.position.set(x, 0, y); this.beam.scale.set(8 + 20 * (1 - go), 1, 8 + 20 * (1 - go)); this.beam.material.opacity = .28 * a; this.ring(x, y, 95 - 72 * go, '#fff0b0', 6, 0, a); this.ring(x, y, 26 + 60 * go, '#e8c170', 3, 12, a * .7); }
+    if (k === 'beach') this.ring(m.ball.x, m.ball.y, m.ball.r + 60 * go, '#f2ede0', 6, 8, a);
+    this.netFlash = k === 'swap' || k === 'small' ? (on ? a : a * .25) : 0;
+  }
+  // Little ground flames: [{ x, y, t: age, life, s }].
+  flames(list) {
+    const d = this.fire, c = this.tmp ??= new THREE.Color(); d.count = Math.min(MAX_FIRE, list.length);
+    for (let i = 0; i < d.count; i++) { const f = list[list.length - 1 - i], k = f.t / f.life, h = f.s * (1 - k) * (1.5 + .6 * Math.sin(f.t * 40 + i * 1.7)), w = f.s * (1 - k * .6); Z.makeRotationY(i).scale(V.set(w, Math.max(.1, h), w)).setPosition(f.x, .3, f.y); d.setMatrixAt(i, Z); d.setColorAt(i, c.set(FIRE[Math.min(3, Math.floor(k * 4))])); }
+    d.instanceMatrix.needsUpdate = true; if (d.instanceColor) d.instanceColor.needsUpdate = true;
   }
   // Rolls the ball picture by a distance on the pitch, plus side-spin about its upright axis.
   roll(dx, dy, twist = 0) { const l = Math.hypot(dx, dy), q = new THREE.Quaternion(); if (l > .0001) { q.setFromAxisAngle(V.set(dy / l, 0, -dx / l), l / Math.max(1, this.holder.scale.y)); this.turn.premultiply(q); } if (twist) { q.setFromAxisAngle(V.set(0, 1, 0), -twist); this.turn.premultiply(q); } }
@@ -363,6 +415,7 @@ export class Stage {
     }
     this.spots.forEach((l, i) => { const [x, y] = spots[i]; l.position.set(x * 1.45, 390, y * 1.65); l.target.position.set(x, 0, y); });
     for (const n of this.nets) n.step(dt, this.bodies);
+    NET_LINE.opacity = .55 + .45 * (this.netFlash || 0); NET_LINE.color.set(this.netFlash > .3 ? '#ffffff' : '#f4eedd'); this.netFlash = 0;
     if (this.crowd && (this.beat ^= 1)) { const { seats, bodies, heads, signs } = this.crowd, A = bodies.instanceMatrix.array, B = heads.instanceMatrix.array; seats.forEach((s, i) => { const active = s.h * 7 % 1 < .34 + hype * .66, wave = Math.sin(clock * (2.6 + s.h * 4.2 + hype * 3.5) + s.h * 40), up = active ? Math.max(0, wave) * (1.4 + hype * 4.8) : 0; A[i * 16 + 13] = s.y + 5.5 + up; B[i * 16 + 13] = s.y + 13.5 + up; }); bodies.instanceMatrix.needsUpdate = heads.instanceMatrix.needsUpdate = true;
       for (const { q, y, h } of signs) q.position.y = y + Math.sin(clock * (1.8 + h * 1.4 + hype * 8) + h * 20) * (1.3 + hype * 4.6); }
     this.r.render(this.scene, cam);

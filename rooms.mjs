@@ -245,7 +245,7 @@ export function handleMsg(client, msg) {
     for (const c of sidePlayers(r, 1 - s)) {
       if (r.plans.delete(c.id)) unlocked = true;
     }
-    broadcast(r, { type: 'power', side: s, kind: msg.kind, at: msg.at || {}, unlocked });
+    broadcast(r, { type: 'power', side: s, kind: msg.kind, at: msg.at || {}, turn: Number(msg.turn) || 0, unlocked });
     return;
   }
 

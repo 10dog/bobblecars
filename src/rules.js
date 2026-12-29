@@ -13,11 +13,20 @@ export const TUNE = {
   pad: { wide: 27, out: 10, tall: 38, pop: 108, back: .8, top: 480, bigWide: 37, bigOut: 23, bigTall: 46, bigPop: 200, bigBack: 1, bigTop: 660 },
   bighead: { r: 25, mass: 1.9, launch: .85, kick: 1.45 },
   beach: { r: 19, mass: .34, grav: .68, bounce: .52, lift: .22 },
+  oil: { time: .8, grip: .1 },                       // how long tyres stay oily, share of friction left
+  late: { hold: .4 },
+  nos: { launch: 1.45 },
+  camera: { limit: 260 },                            // the slowest speed that gets flashed
+  brake: { rub: 2600, time: .6 },                    // extra friction and light-up time while a car brakes
+  honk: { reach: 95, car: 200, ball: 270 },          // how far the blast goes, and the push right next to the car
+  magnet: { reach: 100, pull: 620 },
+  bump: { keep: .5 },                                // share of speed left after a Speed Bump
   grav: 420,
   longest: 7,
 };
 
 export const AX = 330, AY = 219, GOAL_W = 105, GOAL_H = 48, DEEP = 56, BOX_Y = 144, ROUND = 53, TRIM = 16, STEP = 1 / 120;
+export const SMALL_W = 63; // half width of the mouth under Small Goals
 
 export const MODES = {
   scrimmage: { name: 'Scrimmage', goals: 1, turns: 30 },
@@ -56,6 +65,18 @@ export const POWERS = {
   goo: { name: 'Sticky Goo', use: 'field', weight: 3, text: 'Stops whatever touches it dead.' },
   ramp: { name: 'Ramp', use: 'field', aim: true, weight: 3, text: 'Launches whatever runs up it. Drag to turn it.' },
   block: { name: 'Block', use: 'field', aim: true, weight: 3, text: 'A solid square block. Drag to turn it.' },
+  oil: { name: 'Oil Slick', use: 'field', weight: 3, text: 'Whatever crosses it loses its grip and slides much further.' },
+  camera: { name: 'Speed Camera', use: 'field', aim: true, weight: 3, text: 'Fast cars get flashed and slam on the brakes. Slow cars and the ball are fine. Drag to turn it.' },
+  cones: { name: 'Roadworks Cones', use: 'field', aim: true, weight: 3, text: 'Three cones that stop the ball. Any car knocks them flying. Drag to turn them.' },
+  bump: { name: 'Speed Bump', use: 'field', aim: true, weight: 3, text: 'Slows every car that crosses it. The ball rolls straight over. Drag to turn it.' },
+  roundabout: { name: 'Mini-Roundabout', use: 'field', weight: 3, text: 'Cars get swept round it clockwise. The ball rolls straight over.' },
+  small: { name: 'Small Goals', use: 'now', weight: 2, text: 'Both goals shrink for this turn.' },
+  through: { name: 'Through Ball', use: 'now', weight: 2, text: 'After its first touch the ball passes through every car. It cannot go in their goal, but yours stays open.' },
+  late: { name: 'Late Run', use: 'bobble', weight: 3, text: 'One of your cars waits on the handbrake, then sets off late.' },
+  nos: { name: 'NOS', use: 'bobble', weight: 2.5, text: 'One of your cars launches much faster.' },
+  handbrake: { name: 'Handbrake', use: 'bobble', weight: 3, text: 'One of your cars stops dead at its first hit on the ball or a car.' },
+  honk: { name: 'Honk', use: 'bobble', weight: 3, text: 'One of your cars blasts its horn at launch, shoving everything close by.' },
+  magnet: { name: 'Magnet', use: 'bobble', weight: 3, text: 'One of your cars gently pulls nearby balls to its bonnet.' },
   bighead: { name: 'Big Lad', use: 'bobble', weight: 3, text: 'One car gets bigger, heavier, and kicks harder.' },
   ghost: { name: 'Ghosted', use: 'bobble', weight: 3, text: 'One car passes straight through other cars.' },
   moveplayer: { name: 'Move Car', use: 'bobble', resets: true, weight: 1.5, text: 'Any car, yours or theirs, goes to the middle. Clock restarts.' },
@@ -70,15 +91,29 @@ export function pickPower(roll) {
 }
 
 export const PIECE = {
-  boost: { r: 23 },
+  boost: { hx: 20, hy: 16, r: 26 },
   goo: { r: 26 },
-  ramp: { hx: 20, hy: 16, r: 21, h: 15 },
-  block: { hx: 13, hy: 13, r: 18.5, h: 24 },
+  oil: { r: 27 },
+  ramp: { hx: 20, hy: 16, r: 21, h: 15, solid: true },
+  block: { hx: 13, hy: 13, r: 18.5, h: 24, solid: true },
+  camera: { hx: 15, hy: 32, r: 36 },                  // the painted lines; the camera itself is only scenery
+  cones: { hx: 6.5, hy: 33.5, r: 34.5, h: 17, cone: 6.5, gap: 27, solid: true },
+  bump: { hx: 6, hy: 36, r: 37 },
+  roundabout: { r: 38, lane: 26 },                    // lane: how far from the middle cars go round
 };
+// Where the three cones of a row stand.
+export const conesOf = f => [-1, 0, 1].map(i => [f.x - Math.sin(f.a) * i * PIECE.cones.gap, f.y + Math.cos(f.a) * i * PIECE.cones.gap]);
+// A car's top launch speed with whatever it is carrying.
+export const launchOf = b => TUNE.launch * (b.big ? TUNE.bighead.launch : 1) * (b.nos ? TUNE.nos.launch : 1);
+// Per-turn car power-ups that are just a mark on the car.
+const MARKS = ['ghost', 'late', 'nos', 'handbrake', 'honk', 'magnet'];
+// Everything on a body that has to be back at nothing between turns.
+const IDLE = { vx: 0, vy: 0, vz: 0, z: 0, skip: 0, zip: 0, hop: 0, oiled: 0, brake: 0, wait: 0, bump: 0, lap: 0 };
 
 export const HALF = Math.SQRT1_2;
 export const CORNERS = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
-export const POSTS = [[-AX, -GOAL_W], [-AX, GOAL_W], [AX, -GOAL_W], [AX, GOAL_W]];
+export const postsOf = w => [[-AX, -w], [-AX, w], [AX, -w], [AX, w]];
+const WIDE = postsOf(GOAL_W), NARROW = postsOf(SMALL_W);
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 const PASSES = 3;          // collision passes per step, so pile-ups and wall pinches settle
@@ -97,10 +132,13 @@ export class Match {
   static from(data) { return Object.assign(Object.create(Match.prototype), data); }
   clone() { const m = Match.from(this); m.say = null; m.score = [...this.score]; m.hand = [...this.hand]; m.boxes = this.boxes.map(b => ({ ...b })); m.fields = this.fields.map(f => ({ ...f })); m.fx = { ...this.fx }; m.home = [...this.home]; m.bobbles = this.bobbles.map(b => ({ ...b })); m.ball = { ...this.ball }; m.lastTouch = this.lastTouch ? { ...this.lastTouch } : null; return m; }
   get box() { return this.boxes[0] || null; }
+  get goalW() { return this.fx.small ? SMALL_W : GOAL_W; } // half width of the goal mouth right now
+  // Through Ball shuts the goal its user attacks. fx.through has bit 1 for team 0 and bit 2 for team 1.
+  shut(side) { return !!this.fx.through && [0, 1].some(t => this.fx.through >> t & 1 && this.home[1 - t] === side); }
   get all() { return [...this.bobbles, this.ball]; }
 
   kickoff(f0, f1) {
-    this.clearTurn(); this.lastTouch = null; const body = (x, y, o) => ({ x, y, z: 0, vx: 0, vy: 0, vz: 0, skip: 0, zip: 0, hop: 0, ...o });
+    this.clearTurn(); this.lastTouch = null; const body = (x, y, o) => ({ x, y, ...IDLE, ...o });
     this.bobbles = [f0, f1].flatMap((f, team) => FORMATIONS[f].at.map(([x, y], i) => body(team ? -x : x, y, { team, i, r: TUNE.bobble.r, mass: TUNE.bobble.mass })));
     const a = [f0, f1].map(f => FORMATIONS[f].side === 'Attack'); this.ball = body(a[0] === a[1] ? 0 : a[0] ? -26 : 26, 0, { ball: true, spin: 0, r: TUNE.ball.r, mass: TUNE.ball.mass });
   }
@@ -112,7 +150,7 @@ export class Match {
     for (let n = 0; n < 40 && this.solve(all); n++);
     all.forEach((b, i) => { [b.vx, b.vy] = was[i]; }); this.say = say;
   }
-  clearTurn() { this.fields = []; this.fx = {}; this.home = [-1, 1]; for (const b of this.bobbles) b.big = b.ghost = false; this.resize(); }
+  clearTurn() { this.fields = []; this.fx = {}; this.home = [-1, 1]; for (const b of this.bobbles) { b.big = b.oily = false; for (const k of MARKS) b[k] = false; } if (this.ball) this.ball.loose = this.ball.oily = false; this.resize(); }
   startTurn() {
     this.clearTurn(); this.turn++; this.fresh = [];
     if (this.boxes.length < 2 && --this.untilBox <= 0) {
@@ -140,7 +178,7 @@ export class Match {
       if (p.hx) {
         const lx = dx * c + dy * s, ly = -dx * s + dy * c;
         const qx = clamp(lx, -p.hx, p.hx), qy = clamp(ly, -p.hy, p.hy);
-        if (Math.hypot(lx - qx, ly - qy) <= b.r + 2) return false;
+        if (Math.hypot(lx - qx, ly - qy) <= (p.solid ? b.r + 2 : b.r * .4 + 3)) return false;
       } else {
         if (Math.hypot(dx, dy) <= p.r + b.r * .4 + 3) return false;
       }
@@ -155,23 +193,41 @@ export class Match {
   freeSpot(b) { for (let d = 0; d < 200; d += 6) for (let k = 0; k < 12; k++) { const x = Math.cos(k * Math.PI / 6) * d, y = Math.sin(k * Math.PI / 6) * d; if (Math.abs(y) < AY - 20 && this.all.every(o => o === b || Math.hypot(o.x - x, o.y - y) > o.r + b.r + 1) && this.fields.every(f => Math.hypot(f.x - x, f.y - y) > PIECE[f.kind].r + b.r + 1)) return [x, y]; } return [b.x, b.y]; }
   use(team, at = {}) {
     const k = this.hand[team], p = POWERS[k]; if (!p) return false;
-    if (p.use === 'field') { const a = at.a ?? (team ? Math.PI : 0); if (!this.canPlace(k, at.x, at.y, a)) return false; this.fields.push({ kind: k, x: at.x, y: at.y, a, team }); }
+    if (p.use === 'field') { const a = at.a ?? (team ? Math.PI : 0); if (!this.canPlace(k, at.x, at.y, a)) return false; this.fields.push({ kind: k, x: at.x, y: at.y, a, team, ...(k === 'cones' ? { down: 0 } : {}) }); }
     else if (p.use === 'bobble') {
       const side = k === 'moveplayer' ? at.team ?? team : team, b = this.bobbles.find(q => q.team === side && q.i === at.i); if (!b) return false;
-      if (k === 'bighead') { b.big = true; this.resize(); } else if (k === 'ghost') b.ghost = true; else [b.x, b.y] = this.freeSpot(b);
+      if (k === 'bighead') { b.big = true; this.resize(); } else if (MARKS.includes(k)) b[k] = true; else [b.x, b.y] = this.freeSpot(b);
     }
     else if (k === 'beach') { this.fx.beach = true; this.resize(); } else if (k === 'bumpers') { this.fx.bumpers = true; this.separate(); }
     else if (k === 'moveball') [this.ball.x, this.ball.y] = this.freeSpot(this.ball); else if (k === 'swap') this.home = [1, -1];
+    else if (k === 'small') { this.fx.small = true; this.separate(); } else if (k === 'through') this.fx.through |= 1 << team;
     this.hand[team] = null; return true;
   }
   launch(plans) {
-    for (const b of this.bobbles) { let [x, y] = plans[b.team][b.i] || [0, 0]; const l = Math.hypot(x, y), s = TUNE.launch * (b.big ? TUNE.bighead.launch : 1) / Math.max(1, l); b.vx = x * s; b.vy = y * s; }
-    this.t = 0; this.scored = null; this.picked = [null, null];
+    for (const b of this.bobbles) { let [x, y] = plans[b.team][b.i] || [0, 0]; const l = Math.hypot(x, y), s = launchOf(b) / Math.max(1, l); b.vx = x * s; b.vy = y * s; b.face = l > .01 ? Math.atan2(y, x) : b.team ? Math.PI : 0; }
+    this.t = 0; this.scored = null; this.picked = [null, null]; this.ball.loose = false;
+    // Late Run sits still with its speed saved up. Horns go once everyone has set off.
+    for (const b of this.bobbles) if (b.late && (b.vx || b.vy)) { b.wait = TUNE.late.hold; b.goX = b.vx; b.goY = b.vy; b.vx = b.vy = 0; }
+    for (const b of this.bobbles) if (b.honk && !b.wait) this.blast(b);
   }
-  get resting() { return this.t > TUNE.longest || this.t > .15 && this.all.every(b => b.z <= 0 && b.vx * b.vx + b.vy * b.vy < 25); }
+  // Honk: shoves everything near the car straight away from it, less with distance.
+  blast(b) {
+    const H = TUNE.honk;
+    for (const o of this.all) { if (o === b) continue; const dx = o.x - b.x, dy = o.y - b.y, d = Math.hypot(dx, dy) || .01, gap = d - b.r - o.r; if (gap >= H.reach) continue; const v = (o.ball ? H.ball : H.car / o.mass) * (1 - .7 * Math.max(0, gap) / H.reach); o.vx += dx / d * v; o.vy += dy / d * v; }
+    this.say?.('honk', b);
+  }
+  // Magnet: bends the ball towards the front of the car. Short reach, gentle, and off once both are still.
+  attract(b, dt) {
+    const k = this.ball, M = TUNE.magnet, v = Math.hypot(b.vx, b.vy); if (v > 20) b.face = Math.atan2(b.vy, b.vx);
+    if (k.z > 30 || Math.hypot(k.vx - b.vx, k.vy - b.vy) < 25) return;
+    const dx = b.x + Math.cos(b.face) * b.r - k.x, dy = b.y + Math.sin(b.face) * b.r - k.y, d = Math.hypot(dx, dy); if (d < 6 || d > M.reach) return;
+    const pull = M.pull * (1 - d / M.reach) * dt; k.vx += dx / d * pull; k.vy += dy / d * pull;
+  }
+  get resting() { return this.t > TUNE.longest || this.t > .15 && this.all.every(b => b.wait <= 0 && b.z <= 0 && b.vx * b.vx + b.vy * b.vy < 25); }
   step() {
     const dt = STEP, all = this.all; this.t += dt;
     for (const b of all) this.move(b, dt);
+    for (const b of this.bobbles) if (b.magnet) this.attract(b, dt);
     for (const b of all) this.touch(b);
     for (let n = 0; n < PASSES && this.solve(all); n++);
     const b = this.ball; if (Math.abs(b.x) > AX + b.r) { if (this.scored === null) this.scored = this.home[0] === Math.sign(b.x) ? 1 : 0; return true; }
@@ -185,21 +241,25 @@ export class Match {
     return this.busy;
   }
   move(b, dt) {
-    b.x += b.vx * dt; b.y += b.vy * dt; if (b.skip > 0) b.skip -= dt; if (b.zip > 0) b.zip -= dt; if (b.hop > 0) b.hop -= dt; if (b.spin) { b.spin *= Math.exp(-TUNE.spin.fade * dt); if (Math.abs(b.spin) < .05) b.spin = 0; } const q = b.ball ? TUNE.ball : TUNE.bobble, beach = b.ball && this.fx.beach;
+    b.x += b.vx * dt; b.y += b.vy * dt; if (b.skip > 0) b.skip -= dt; if (b.zip > 0) b.zip -= dt; if (b.hop > 0) b.hop -= dt; if (b.oiled > 0) b.oiled -= dt; if (b.brake > 0) b.brake -= dt; if (b.bump > 0) b.bump -= dt;
+    if (b.wait > 0 && (b.wait -= dt) <= 0) { b.wait = 0; b.vx = b.goX; b.vy = b.goY; this.say?.('late', b); if (b.honk) this.blast(b); }
+    if (b.spin) { b.spin *= Math.exp(-TUNE.spin.fade * dt); if (Math.abs(b.spin) < .05) b.spin = 0; } const q = b.ball ? TUNE.ball : TUNE.bobble, beach = b.ball && this.fx.beach;
     if (b.z > 0 || b.vz > 0) { b.vz -= TUNE.grav * (beach ? TUNE.beach.grav : 1) * dt; b.z += b.vz * dt; if (b.z <= 0) { b.z = 0; const up = -b.vz * (b.ball ? beach ? TUNE.beach.bounce : .5 : .15); b.vz = up > 25 ? up : 0; if (up > 25) this.say?.('land', b); } return; }
-    const v = Math.hypot(b.vx, b.vy); if (!v) return; const n = Math.max(0, v * Math.exp(-q.drag * dt) - q.rub * dt) / v; b.vx *= n; b.vy *= n;
+    const v = Math.hypot(b.vx, b.vy), grip = b.oiled > 0 ? TUNE.oil.grip : 1; if (!v) return; const n = Math.max(0, v * Math.exp(-q.drag * grip * dt) - (q.rub + (b.brake > 0 || b.wait > 0 ? TUNE.brake.rub : 0)) * grip * dt) / v; b.vx *= n; b.vy *= n;
     if (b.spin) { const a = b.spin * TUNE.spin.curve * dt, c = Math.cos(a), s = Math.sin(a); [b.vx, b.vy] = [b.vx * c - b.vy * s, b.vx * s + b.vy * c]; }
   }
   knock(a, b) {
-    if (!a.ball && !b.ball && (a.ghost || b.ghost)) return; const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || .01, gap = a.r + b.r - d; if (gap <= 0 || Math.abs(a.z - b.z) > 34) return;
+    if (!a.ball && !b.ball && (a.ghost || b.ghost) || b.loose) return; const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || .01, gap = a.r + b.r - d; if (gap <= 0 || Math.abs(a.z - b.z) > 34) return;
     const nx = dx / d, ny = dy / d, ia = 1 / a.mass, ib = 1 / b.mass, rx = a.vx - b.vx, ry = a.vy - b.vy, speed = Math.hypot(rx, ry), part = ease(gap, speed) / (ia + ib); if (gap > .01) this.busy = true;
     a.x -= nx * part * ia; a.y -= ny * part * ia; b.x += nx * part * ib; b.y += ny * part * ib;
     const hit = rx * nx + ry * ny; if (hit <= 0) return; const slide = rx * ny - ry * nx, off = slide / speed * (a.r + b.r);
     const j = TUNE.hit * hit / (ia + ib), kick = b.ball && a.big ? TUNE.bighead.kick : 1;
     a.vx -= nx * j * ia; a.vy -= ny * j * ia; b.vx += nx * j * ib * kick; b.vy += ny * j * ib * kick; if (b.ball && this.fx.beach) b.vz = Math.max(b.vz, hit * TUNE.beach.lift);
     // A glancing hit drags the ball's skin round with it, but only as hard as the two are pressed together.
-    if (b.ball) { const S = TUNE.spin, most = hit * .08; b.spin = clamp(b.spin + clamp((slide / b.r - b.spin) * S.grip, -most, most), -S.top, S.top); this.lastTouch = { team: a.team, i: a.i }; }
+    if (b.ball) { const S = TUNE.spin, most = hit * .08; b.spin = clamp(b.spin + clamp((slide / b.r - b.spin) * S.grip, -most, most), -S.top, S.top); this.lastTouch = { team: a.team, i: a.i }; if (this.fx.through && hit > 20) b.loose = true; }
     this.say?.('knock', { x: a.x + nx * a.r, y: a.y + ny * a.r, hit, nx, ny, off, ball: !!b.ball, a, b });
+    // Handbrake: the hit goes through as normal, then the car stops on the spot.
+    for (const c of [a, b]) if (c.handbrake) { c.handbrake = false; c.vx = c.vy = 0; c.brake = TUNE.brake.time; this.say?.('handbrake', c); }
   }
   // Pushes a body out of something solid along (nx, ny) and turns it round. spring(speed in) gives the speed out; corner marks a bumper; kind overrides event name.
   bounce(b, nx, ny, gap, spring, corner = null, kind = null) {
@@ -239,9 +299,26 @@ export class Match {
     }
     for (const f of this.fields) {
       const p = PIECE[f.kind], dx = b.x - f.x, dy = b.y - f.y;
-      if (f.kind === 'boost') { const v = Math.hypot(b.vx, b.vy); if (b.zip <= 0 && b.z < 4 && v > 12 && Math.hypot(dx, dy) < p.r + b.r * .4) { const n = Math.min(TUNE.boost.top, Math.max(v * TUNE.boost.times, TUNE.boost.least)), c = Math.cos(f.a), s = Math.sin(f.a); b.vx = c * n; b.vy = s * n; b.zip = .4; this.say?.('boost', b); } }
+      if (f.kind === 'boost') { const v = Math.hypot(b.vx, b.vy); if (b.zip <= 0 && b.z < 4 && v > 12 && this.over(b, f)) { const n = Math.min(TUNE.boost.top, Math.max(v * TUNE.boost.times, TUNE.boost.least)), c = Math.cos(f.a), s = Math.sin(f.a); b.vx = c * n; b.vy = s * n; b.zip = .4; this.say?.('boost', b); } }
       else if (f.kind === 'goo' && b.z < 4 && Math.hypot(dx, dy) < p.r + b.r * .4) { if (Math.hypot(b.vx, b.vy) > 20) this.say?.('goo', b); b.vx = b.vy = b.vz = 0; if (b.ball) b.spin = 0; }
+      else if (f.kind === 'oil') { if (b.z < 4 && Math.hypot(dx, dy) < p.r + b.r * .4 && Math.hypot(b.vx, b.vy) > 12) { if (b.oiled <= 0) this.say?.('oil', b); b.oiled = TUNE.oil.time; b.oily = true; } }
+      else if (b.ball) continue; // the rest only act on cars
+      else if (f.kind === 'camera') { if (b.brake <= 0 && b.z < 4 && Math.hypot(b.vx, b.vy) > TUNE.camera.limit && this.over(b, f)) { b.brake = TUNE.brake.time; f.shot = this.t; this.say?.('camera', { f, b }); } }
+      else if (f.kind === 'bump') { if (b.z < 4 && this.over(b, f)) { if (b.bump <= 0 && Math.hypot(b.vx, b.vy) > 12) { b.vx *= TUNE.bump.keep; b.vy *= TUNE.bump.keep; this.say?.('bump', b); } b.bump = .15; } }
+      else if (f.kind === 'roundabout') this.circle(b, f);
+      else if (f.kind === 'cones' && b.z < p.h) conesOf(f).forEach(([x, y], i) => { if (!(f.down >> i & 1) && Math.hypot(b.x - x, b.y - y) < b.r + p.cone) { f.down |= 1 << i; this.say?.('cone', { x, y, b, off: true }); } });
     }
+  }
+  // Is a body's middle on (or nearly on) a flat rectangle?
+  over(b, f) { const p = PIECE[f.kind], dx = b.x - f.x, dy = b.y - f.y, c = Math.cos(f.a), s = Math.sin(f.a), m = b.r * .4; return Math.abs(dx * c + dy * s) < p.hx + m && Math.abs(dy * c - dx * s) < p.hy + m; }
+  // Mini-Roundabout: turns a car into the lane, takes it half way round clockwise as seen from above, then lets go.
+  // b.lap is how far round is left to go; -1 means it has been round and has to leave before going again.
+  circle(b, f) {
+    const p = PIECE.roundabout, dx = b.x - f.x, dy = b.y - f.y, d = Math.hypot(dx, dy) || .01, v = Math.hypot(b.vx, b.vy);
+    if (d > p.r) { b.lap = 0; return; } if (b.z >= 4 || v < 30 || b.lap < 0) return;
+    const at = Math.atan2(dy, dx); if (!b.lap) { b.lap = Math.PI; this.say?.('roundabout', b); } else { const by = Math.atan2(Math.sin(at - b.at), Math.cos(at - b.at)); if (by > 0) b.lap -= by; if (b.lap <= 0) { b.lap = -1; return; } }
+    b.at = at; const to = at + Math.PI / 2 - clamp((p.lane - d) / p.lane * 1.6, -1, 1), now = Math.atan2(b.vy, b.vx), most = v * STEP / 11, turn = clamp(Math.atan2(Math.sin(to - now), Math.cos(to - now)), -most, most);
+    b.vx = Math.cos(now + turn) * v; b.vy = Math.sin(now + turn) * v;
   }
   // A ramp is a plain slope. Whatever is on it follows the surface, so it only ever trades speed for height.
   climb(b, p, c, s, top) {
@@ -252,10 +329,11 @@ export class Match {
     if (on > 120 && b.skip <= 0) { b.skip = .35; this.say?.('ramp', b); }
     const along = (on + b.vz * k) / len, flat = along / len - on; b.vx += c * flat; b.vy += s * flat; b.vz = along * k / len;
   }
-  // Ramps and Blocks: turned rectangles you bounce off, except up the low end of a ramp.
+  // Ramps and Blocks: turned rectangles you bounce off, except up the low end of a ramp. Cones only stop the ball.
   solid(b) {
     for (const f of this.fields) {
-      const p = PIECE[f.kind]; if (!p.hx || b.z > p.h) continue;
+      const p = PIECE[f.kind]; if (!p.solid || b.z > p.h) continue;
+      if (f.kind === 'cones') { if (b.ball) conesOf(f).forEach(([x, y], i) => { if (!(f.down >> i & 1)) this.round(b, x, y, p.cone, .7, 'cone'); }); continue; }
       const dx = b.x - f.x, dy = b.y - f.y, c = Math.cos(f.a), s = Math.sin(f.a), lx = dx * c + dy * s, ly = -dx * s + dy * c, qx = clamp(lx, -p.hx, p.hx), qy = clamp(ly, -p.hy, p.hy); let ox = lx - qx, oy = ly - qy, d = Math.hypot(ox, oy); if (d >= b.r) continue;
       const v = Math.hypot(b.vx, b.vy);
       if (f.kind === 'ramp') { const top = (qx + p.hx) / (p.hx * 2) * p.h; if (b.z > top) continue; if (top - b.z < 8) { if (d < .01) this.climb(b, p, c, s, top); continue; } }
@@ -267,16 +345,17 @@ export class Match {
     const e = (b.ball ? TUNE.ball : TUNE.bobble).bounce, back = v => v * e; this.pad(b, e);
     const u = Math.abs(b.x) - AX + ROUND, w = Math.abs(b.y) - AY + ROUND, far = Math.hypot(u, w);
     if (u > 0 && w > 0 && far > ROUND - b.r) this.bounce(b, -Math.sign(b.x) * u / far, -Math.sign(b.y) * w / far, far - ROUND + b.r, back);
-    if (b.z < GOAL_H) for (const [x, y] of POSTS) this.round(b, x, y, 4, .8, 'post');
+    if (b.z < GOAL_H) for (const [x, y] of this.fx.small ? NARROW : WIDE) this.round(b, x, y, 4, .8, 'post');
     if (Math.abs(b.y) > AY - b.r) this.bounce(b, 0, -Math.sign(b.y), Math.abs(b.y) - AY + b.r, back);
-    const ax = Math.abs(b.x), ay = Math.abs(b.y), top = b.ball ? b.z + b.r * 1.6 : b.z;
-    if (ax > AX + 2 || ax > AX - b.r && ay < GOAL_W && top < GOAL_H) {
-      if (ax > AX && ay > GOAL_W - b.r) this.bounce(b, 0, -Math.sign(b.y), ay - GOAL_W + b.r, back);
+    const ax = Math.abs(b.x), ay = Math.abs(b.y), top = b.ball ? b.z + b.r * 1.6 : b.z, W = this.goalW;
+    if (b.ball && ax > AX - b.r && ay < W && this.scored === null && this.shut(Math.sign(b.x))) return this.bounce(b, -Math.sign(b.x), 0, ax - AX + b.r, back, null, 'barrier');
+    if (ax > AX + 2 || ax > AX - b.r && ay < W && top < GOAL_H) {
+      if (ax > AX && ay > W - b.r) this.bounce(b, 0, -Math.sign(b.y), ay - W + b.r, back);
       if (ax > AX + DEEP - b.r) this.bounce(b, -Math.sign(b.x), 0, ax - AX - DEEP + b.r, b.ball ? v => v * .25 : back);
-    } else if (ax > AX - b.r) this.bounce(b, -Math.sign(b.x), 0, ax - AX + b.r, back, null, ay < GOAL_W && top >= GOAL_H && b.z < GOAL_H + 14 ? 'post' : null);
+    } else if (ax > AX - b.r) this.bounce(b, -Math.sign(b.x), 0, ax - AX + b.r, back, null, ay < W && top >= GOAL_H && b.z < GOAL_H + 14 ? 'post' : null);
   }
   settle() {
-    if (this.scored === null) for (const b of this.all) b.vx = b.vy = b.vz = b.z = b.skip = b.zip = b.hop = 0;
+    if (this.scored === null) for (const b of this.all) Object.assign(b, IDLE);
     if (this.scored === null) this.ball.spin = 0;
     const M = MODES[this.mode], s = this.score;
     if (this.scored !== null) { s[this.scored]++; if (s[this.scored] >= M.goals || this.golden) { this.winner = this.scored; return 'end'; } }

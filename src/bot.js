@@ -81,7 +81,7 @@ function idea(m, team, S) {
     if (b.i === keeperId && b.i !== strikerId && q < Math.min(.78, .38 * S.keep)) return keeper(m, b, own);
     if (b.i === strikerId) {
       if (q < S.bank) return bankShot(m, b, k.y >= 0 ? 1 : -1);
-      if (q < .74) return shot(m, b, R(GOAL_W * .82));
+      if (q < .74) return shot(m, b, R(m.goalW * .82));
       if (q < .84 && S.wide > .2) return shot(m, b, (k.y >= 0 ? -1 : 1) * (GOAL_W * .9 + 45), .62 + Math.random() * .25);
       return tackle(m, b, foes);
     }
@@ -90,7 +90,7 @@ function idea(m, team, S) {
       const box = m.boxes.reduce((a, c) => Math.hypot(c.x - b.x, c.y - b.y) < Math.hypot(a.x - b.x, a.y - b.y) ? c : a);
       return towards(b, box.x, box.y, .18);
     }
-    if (q < crateChance + .24 * S.atk) return shot(m, b, R(GOAL_W * .85));
+    if (q < crateChance + .24 * S.atk) return shot(m, b, R(m.goalW * .85));
     if (q < crateChance + .24 * S.atk + .18 * S.press) return tackle(m, b, foes);
     if (q < crateChance + .24 * S.atk + .18 * S.press + .18 * S.def) return keeper(m, b, own);
     if (q < .86 && S.wide > .25) {
@@ -106,10 +106,10 @@ function guess(m, team, n) {
   const own = m.home[team], foes = m.bobbles.filter(b => b.team !== team);
   return m.bobbles.filter(b => b.team === team).map(b => {
     if (n === 0) return [0, 0];
-    if (n === 1) return Math.hypot(b.x - m.ball.x, b.y - m.ball.y) > 230 ? [0, 0] : shot(m, b, R(GOAL_W * .55));
-    if (n === 2) return shot(m, b, R(GOAL_W * .65));
+    if (n === 1) return Math.hypot(b.x - m.ball.x, b.y - m.ball.y) > 230 ? [0, 0] : shot(m, b, R(m.goalW * .55));
+    if (n === 2) return shot(m, b, R(m.goalW * .65));
     if (n === 3) return Math.hypot(b.x - own * AX, b.y) < 190 ? keeper(m, b, own) : tackle(m, b, foes);
-    return shot(m, b, R(GOAL_W * .75));
+    return shot(m, b, R(m.goalW * .75));
   });
 }
 
@@ -247,14 +247,22 @@ export function botUse(m, team, club = 'van') {
   const us = m.bobbles.filter(q => q.team === team).sort((p, q) => Math.hypot(p.x - b.x, p.y - b.y) - Math.hypot(q.x - b.x, q.y - b.y));
   const danger = b.x * own;
   if ((k === 'moveball' || k === 'swap') && danger < 55) return null;
+  if (k === 'moveplayer') { const q = whoToMove(m, team, us); return m.use(team, { i: q.i, team: q.team }) ? k : null; }
+  // Plays the same few turns with and without a power-up in play, and says how much better it makes things on average.
+  const lines = [guess(m, team, 2), guess(m, team, 4)], replies = [guess(m, 1 - team, 1), guess(m, 1 - team, 2)];
+  const worth = q => { let sum = 0; for (const a of lines) for (const r of replies) sum += rate(q, team, a, r, S); return sum / 4; };
   if (POWERS[k].use === 'bobble') {
-    const q = k === 'moveplayer' ? whoToMove(m, team, us) : us[0];
-    return m.use(team, { i: q.i, team: q.team }) ? k : null;
+    // Give it to whichever car gains the most from it, leaning towards the one nearest the ball.
+    let pick = us[0], most = -1e9;
+    us.forEach((q, n) => { const probe = m.clone(); if (!probe.use(team, { i: q.i })) return; const sc = worth(probe) - n * 8; if (sc > most) { most = sc; pick = q; } });
+    return m.use(team, { i: pick.i }) ? k : null;
   }
+  // Small Goals protects a lead in trouble; Through Ball is only worth it for whoever reaches the ball first.
+  if (k === 'small' || k === 'through') { const probe = m.clone(); probe.use(team); if (worth(probe) < worth(m) && !(k === 'small' && danger > 90)) return null; }
   if (POWERS[k].use === 'now') return m.use(team) ? k : null;
 
   // Simulate candidate placements for field pieces and keep the best tactical spot.
-  const guard = k === 'goo' || k === 'block', gx = (guard ? own : -own) * AX;
+  const guard = ['goo', 'block', 'cones', 'bump', 'camera', 'roundabout'].includes(k), gx = (guard ? own : -own) * AX;
   const oppGuess = guess(m, 1 - team, 1), myShot = guess(m, team, 2);
   let best = null, bestScore = -1e9;
   for (let n = 0; n < 16; n++) {

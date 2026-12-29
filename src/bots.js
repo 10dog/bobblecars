@@ -290,6 +290,36 @@ export class Noise {
     this.hiss(420, 2.2, .16, .16, 'bandpass', .003, 'sfx');
   }
 
+  // Speed Camera: two shutter snaps with a flash-gun whine.
+  shutter() {
+    for (const at of [0, .13]) { this.tone(2400, 900, .16, .035, 'square', at); this.tone(5200, 3800, .08, .05, 'triangle', at + .02); }
+    this.hiss(3800, .8, .3, .05); this.tone(1500, 3600, .03, .35, 'sine', .2);
+  }
+  // Tyres locking up.
+  skid(p = .7) { this.any('skid', 2, .5 * p, rnd(.95, 1.08)) || this.hiss(1900, 2, .2 * p, .3); }
+  // Honk power-up: the car's own horn, twice, right in your ear.
+  horn(club) {
+    const [beep, rate] = HORNS[club] || [club, 1];
+    if (!this.clip('beep_' + beep, 1, rate)) for (const f of [370, 466]) this.tone(f * rate, f * rate, .22, .5, 'sawtooth');
+    this.tone(95, 40, .4, .35, 'sine');
+  }
+  splat() { this.hiss(520, 1.6, .18, .2, 'lowpass'); this.tone(260, 90, .14, .2, 'sine'); }
+  cone(off = false) { this.tone(off ? 520 : 380, off ? 170 : 260, .24, .1, 'triangle'); this.hiss(900, 1.2, off ? .2 : .1, .07); }
+  jolt() { this.thud(.55); this.tone(120, 60, .2, .12, 'sine', .1); }
+  fizz() { this.tone(180, 90, .12, .25, 'sawtooth'); this.tone(1200, 240, .1, .22, 'square'); }
+  backfire(p = 1) { this.hiss(420, .8, .34 * p, .07, 'lowpass'); this.tone(170, 60, .22 * p, .07, 'square'); }
+  nos() { this.backfire(1.2); this.hiss(1500, .7, .26, .75, 'bandpass', .03); this.tone(140, 520, .16, .5, 'sawtooth'); }
+  // The sound of an instant power-up going off. Each is its own half second.
+  trigger(kind) {
+    if (kind === 'swap') { this.tone(300, 900, .16, .4, 'triangle'); this.tone(900, 300, .16, .4, 'triangle'); this.hiss(1100, 1, .14, .4, 'bandpass', .15); }
+    else if (kind === 'bumpers') { this.tone(70, 210, .3, .35, 'sine'); this.thud(1); this.tone(110, 45, .4, .3, 'sine', .3); }
+    else if (kind === 'moveball') { this.tone(1400, 300, .14, .4, 'sine'); this.tone(180, 60, .3, .2, 'sine', .36); }
+    else if (kind === 'small') { this.hiss(700, 3, .14, .45, 'bandpass', .2); if (!this.clip('post1', .6, 1.1, .42)) this.tone(620, 600, .2, .3, 'sine', .42); this.clip('clunk', .5, 1.2, .42); }
+    else if (kind === 'through') { this.tone(120, 480, .12, .4, 'sawtooth'); this.tone(960, 940, .07, .4, 'square', .1); }
+    else if (kind === 'beach') { this.tone(200, 520, .2, .3, 'sine'); this.tone(520, 380, .14, .15, 'sine', .3); }
+    else this.ui('power');
+  }
+
   ramp() {
     if (!this.liveBus('sfx')) return;
     this.tone(160, 440, .2, .24, 'triangle', 0, 'sfx');

@@ -1,5 +1,33 @@
 # Patch Notes
 
+## 2026-12-29 — 12 new power-ups, Training mode, and clearer signals
+- New pitch power-ups:
+  - Oil Slick: cars and the ball lose their grip for 0.8 seconds and slide much further.
+  - Speed Camera: fast cars get flashed and slam on the brakes; slow cars and the ball pass through.
+  - Roadworks Cones: three cones stop the ball; any car knocks the ones it hits flying.
+  - Speed Bump: halves the speed of any car that crosses it; the ball rolls straight over.
+  - Mini-Roundabout: sweeps cars round clockwise; the ball rolls straight over.
+- New car power-ups, each for one of your cars:
+  - Late Run: waits 0.4 seconds on the handbrake before setting off, with a traffic light above the car.
+  - NOS: launches 1.45 times faster and leaves burning tyre tracks.
+  - Handbrake: stops dead at its first hit on the ball or another car.
+  - Honk: shoves nearby cars and the ball away at launch.
+  - Magnet: gently bends close balls towards the bonnet.
+- New instant power-ups:
+  - Small Goals: goal width 210 -> 126 for one turn.
+  - Through Ball: after its first touch the ball passes through every car. It bounces off a red barrier across your opponent's goal, while your own goal stays open.
+- Reason: More ways to set traps, time runs, and clear crowded corners.
+- Boost now sits on a flat rectangle the same size as the Ramp instead of a round pad, and works across the whole rectangle.
+- Added brake lights whenever a car is held or braking.
+- Swap Goals, Big Bumpers, Move Ball, and Small Goals now play a half-second show on the pitch with their own sound, and every instant power-up gets a banner saying what it does.
+- Reason: Makes it obvious what was just played and which way it points.
+- Added Training on the title screen: drag the ball, cars, and pieces anywhere, use any power-up as often as you like, switch opponents and the forecast line on or off, and press Reset Setup (or R) to retry the same shot.
+- Goals now play out on the normal view and pause for a beat before the replay.
+- Replays can be skipped with a click or any key; online rooms show the vote (`Skip 1/2`) and skip once everyone playing agrees.
+- Computer-only league results now follow each club's style: Double Deckers play tight, low-scoring games and Tractor Boys play high-scoring ones, with every club still about equally likely to win.
+- The computer picks which car gets a power-up by trying each one first.
+- Fixed online matches against the computer sometimes showing its power-ups in different places on each screen.
+
 ## 2026-12-29 — Sunday League, The Car Cup, upgraded AI playstyles, and League Crown
 - Added Sunday League single-player season mode: pick a club, play all 9 rivals in a saved round-robin table, and track per-car goals and saves across your squad (`#1`–`#4`).
 - Added The Car Cup: finishing 1st in the Sunday League unlocks a 3-match single-elimination cup against 3rd place, 2nd place, and a Cup Boss in the Final (`Scuderia Veloce` or `Gaffer United`). Beating a Cup Boss unlocks it as a playable club.

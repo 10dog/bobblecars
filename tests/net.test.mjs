@@ -109,6 +109,12 @@ test('multiplayer room supports 1v1 and 2vCPU co-op with bench seats', async () 
     assert.deepEqual(l1.plans[1], [[-.5, 0], null, null, null]);
     assert.deepEqual(l1.plans, l2.plans);
 
+    // Power-ups carry the turn they were played on, so a slower screen can hold them until it gets there
+    p1.send({ type: 'power', kind: 'cones', at: { x: 10, y: 20, a: 0 }, turn: 3 });
+    const pw = await p2.next(m => m.type === 'power' && m.kind === 'cones');
+    assert.equal(pw.turn, 3);
+    assert.deepEqual(pw.at, { x: 10, y: 20, a: 0 });
+
     // Online replay skip vote requires all seated players
     p1.send({ type: 'replay_skip' });
     const sv1 = await p2.next(m => m.type === 'replay_skip');

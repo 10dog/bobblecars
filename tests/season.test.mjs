@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Match } from '../src/rules.js';
 import { think, pickFormation, STYLES } from '../src/bot.js';
-import { defaultCareer, newSeason, nextFixture, recordSeasonMatch, sortedTable } from '../src/season.js';
+import { defaultCareer, newSeason, nextFixture, recordSeasonMatch, sortedTable, simAiMatch, LEAGUE_CLUBS } from '../src/season.js';
 
 const detRng = (seed = 42) => {
   let s = seed >>> 0;
@@ -77,4 +77,18 @@ test('Upgraded bot supports club playstyles, boss tier, and lastTouch attributio
   m.launch([[[1, 0], [0, 0], [0, 0], [0, 0]], [[0, 0], [0, 0], [0, 0], [0, 0]]]);
   while (!m.step());
   assert.ok(m.lastTouch === null || (typeof m.lastTouch.team === 'number' && typeof m.lastTouch.i === 'number'));
+});
+
+test('Quick-sim results are fair to every club, but each club plays its own kind of game', () => {
+  const rng = detRng(11), n = 700, stats = Object.fromEntries(LEAGUE_CLUBS.map(k => [k, { p: 0, w: 0, goals: 0 }]));
+  for (const h of LEAGUE_CLUBS) for (const a of LEAGUE_CLUBS) if (h !== a) for (let i = 0; i < n; i++) {
+    const [hg, ag] = simAiMatch(h, a, rng);
+    assert.ok(hg !== ag && Math.max(hg, ag) <= 3 && Math.min(hg, ag) >= 0 && Number.isInteger(hg + ag));
+    for (const [k, won] of [[h, hg > ag], [a, ag > hg]]) { stats[k].p++; stats[k].goals += hg + ag; if (won) stats[k].w++; }
+  }
+  const wins = LEAGUE_CLUBS.map(k => stats[k].w / stats[k].p), goals = k => stats[k].goals / stats[k].p;
+  for (const [i, w] of wins.entries()) assert.ok(w > .46 && w < .54, `${LEAGUE_CLUBS[i]} wins ${w}`);
+  assert.ok(goals('bus') < goals('van') - .3 && goals('van') < goals('tractor') - .3, `${goals('bus')} ${goals('van')} ${goals('tractor')}`);
+  for (const k of LEAGUE_CLUBS) assert.ok(goals(k) >= goals('bus') && goals(k) <= goals('tractor'), k);
+  assert.deepEqual(simAiMatch('bus', 'cab', detRng(3)), simAiMatch('bus', 'cab', detRng(3)));
 });

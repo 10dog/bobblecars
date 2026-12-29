@@ -1,5 +1,5 @@
 // Screens, lobby, online sync, aiming, power-up controls, replays, and the main simulation/render loop.
-import { TUNE, AX, AY, GOAL_W, GOAL_H, BOX_Y, STEP, MODES, FORMATIONS, POWERS, clamp, Match } from './rules.js';
+import { TUNE, AX, AY, GOAL_W, GOAL_H, BOX_Y, STEP, MODES, FORMATIONS, POWERS, PIECE, launchOf, clamp, Match } from './rules.js';
 import { BOTS, thinkAsync, botUse, pickFormation } from './bot.js';
 import { TAU, rnd, Noise, CHANNELS } from './bots.js';
 import { Stage, BALLS, LIGHTS } from './stage.js';
@@ -8,7 +8,7 @@ import { CREST, clubBadge } from './badges.js';
 import { Net } from './net.js';
 import { encodeGif } from './gif.js';
 import { loadCareer, saveCareer, loadSeason, saveSeason, newSeason, sortedTable, playerRank, nextFixture, recordSeasonMatch } from './season.js';
-import { DBG, debugReset, debugHit, debugTrail, debugDraw, tunePanel, tuned, $tip } from './debug.js';
+import { DBG, debugReset, debugHit, debugTrail, debugDraw, forecastDraw, tunePanel, tuned, $tip } from './debug.js';
 
 const $ = q => document.querySelector(q), canvas = $('#view'), calm = matchMedia('(prefers-reduced-motion:reduce)').matches, stage = new Stage(canvas), snd = new Noise();
 const SIDES = CLUBS, CLUB_KEYS = Object.keys(SIDES), REVEAL = .8, PUBLIC_BOTS = ['easy', 'normal', 'hard', 'boss'];
@@ -65,6 +65,10 @@ let netSeats = [[], []], netBot = 'normal', myCars = [0, 1, 2, 3], offSeat = set
 let ballPre = null, pendingSave = null, lastStrikeT = 0, saveCooldown = 0, gaspCooldown = 0;
 let drama = { onTarget: false, eta: 9, side: 0, postSoon: false }, tension = 0;
 let matchGoals = [], matchLog = null, turnUses = [], skipVote = { count: 0, total: 0, voted: false };
+// Training: { tool: 'aim' | 'move', line: forecast on, bench: opponents off the pitch or null, base: the setup to go back to }.
+let training = null;
+// beat: the instant power-up show that is running. fires, blasts, trails: NOS flames, Honk rings, where each car last left a mark. settling: a goal playing out before its replay.
+let beat = null, zapAt = -9, fires = [], blasts = [], trails = [], settling = null, latePowers = [];
 let lastTap = { t: 0, x: 0, y: 0 }, gifBusy = false;
 
 const net = new Net(onNet);
@@ -72,13 +76,13 @@ const online = () => net.online;
 const mySide = () => online() ? net.side : (friend() ? who : offSeat);
 const botSide = () => {
   if (online()) return netSeats[0].length === 0 ? 0 : netSeats[1].length === 0 ? 1 : -1;
-  return friend() ? -1 : 1 - offSeat;
+  return friend() || training ? -1 : 1 - offSeat;
 };
 const isCoop = () => online() && (netSeats[mySide()]?.length || 0) > 1;
 const isMine = b => online() && b.team === mySide() && myCars.includes(b.i);
 const canControl = b => b && b.team === who && (online() ? myCars.includes(b.i) : true);
-const friend = () => !online() && set.foe === 'friend';
-const clockActive = () => online() || friend() || set.soloClock === 'on';
+const friend = () => !online() && !training && set.foe === 'friend';
+const clockActive = () => !training && (online() || friend() || set.soloClock === 'on');
 const T = t => ({ ...SIDES[kinds[t]], ...kits[t] }), later = (s, f) => { wait = s; then = f; };
 const isTouch = () => matchMedia('(pointer: coarse)').matches;
 const carBtnMode = () => set.carBtn ?? (isTouch() ? 'left' : 'off');
@@ -115,6 +119,18 @@ const ICON = {
   block: '#########/#..#....#/#########/#....#..#/#########/#....#..#/#########/#..#....#/#########',
   bighead: '.#######./#########/##..#..##/##..#..##/#########/#########/.#######./...###.../..#####..',
   ghost: '..#####../.#######./##..#..##/##..#..##/#########/#########/#########/#########/#.##.##.#',
+  oil: '....#..../...###.../..#####../.#######./.##.####./.#.#####./..#####../........./.#######.',
+  late: '..#####../..#...#../..#.#.#../..#...#../..#.#.#../..#...#../..#####../....#..../....#....',
+  nos: '.....##../....##.../...##..../..######./.....##../....##.../...##..../..##...../..#......',
+  camera: '.#######./.#..#..#./.#..#..#./.#######./...###.../....#..../....#..../....#..../..#####..',
+  handbrake: '......##./.....###./....###../...###.../..###..../.###...../###....../#########/#########',
+  small: '#.......#/#.......#/#.#####.#/#.#...#.#/#.#...#.#/#.#...#.#/#.#...#.#/#.#...#.#/#.#...#.#',
+  honk: '...#...#./..##.#..#/####..#.#/####..#.#/####..#.#/####..#.#/..##.#..#/...#...#./.........',
+  through: '.#.#.#.#./#.#.#.#.#/.#.###.#./#.#####.#/.#######./#.#####.#/.#.###.#./#.#.#.#.#/.#.#.#.#.',
+  cones: '....#..../....#..../...###.../...###.../........./..#####../..#####../........./#########',
+  magnet: '.###.###./.###.###./........./.###.###./.###.###./.###.###./.#######./..#####../...###...',
+  bump: '........./........./........./...###.../..#####../.#.#.#.#./##.#.#.##/#########/.........',
+  roundabout: '..####.#./.#...###./#....###./#......../#...#...#/........#/.###....#/.###...#./.#.####..',
   moveplayer: '...###.../...###.../....#..../..#####../.#.###.#./....#..../...#.#.../..#...#../.##...##.',
 };
 const icon = k => `<svg viewBox="0 0 9 9" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="${(ICON[k] || ICON.mystery).split('/').map((r, y) => [...r.slice(0, 9)].map((c, x) => c === '#' ? `M${x} ${y}h1v1h-1z` : '').join('')).join('')}"/></svg>`;
@@ -208,7 +224,7 @@ const HEAR = {
   post: d => {
     if (d.hit < 40) return;
     const p = Math.min(1, d.hit / 320);
-    const crossbar = d.b.ball && Math.abs(d.y) < GOAL_W - 8 && (d.b.z + d.b.r * 1.6) >= GOAL_H - 2;
+    const crossbar = d.b.ball && Math.abs(d.y) < m.goalW - 8 && (d.b.z + d.b.r * 1.6) >= GOAL_H - 2;
     const kind = d.b.ball ? (crossbar ? 'crossbar' : 'post') : 'car';
     snd.post(.32 + p * .65, kind); logSfx('post', .32 + p * .65, kind);
     puff(d.x, d.y, d.b.z + 8, SPARK, d.b.ball ? 10 + p * 10 : 5 + p * 5);
@@ -230,7 +246,7 @@ const HEAR = {
       crunch(d.b, d.x, d.y, d.hit * .7);
       if (d.b.ball) {
         stage.squeeze(Math.atan2(d.y - d.b.y, d.x - d.b.x), d.hit * .8);
-        if (Math.abs(d.x) > AX - 10 && Math.abs(d.y) > GOAL_W && Math.abs(d.y) < GOAL_W + 48 && d.hit > 140 && gaspCooldown <= 0) {
+        if (Math.abs(d.x) > AX - 10 && Math.abs(d.y) > m.goalW && Math.abs(d.y) < m.goalW + 48 && d.hit > 140 && gaspCooldown <= 0) {
           snd.gasp(.55); cheer = Math.max(cheer, .62); gaspCooldown = 1.3;
         }
       }
@@ -247,6 +263,15 @@ const HEAR = {
   boost: b => { snd.boost(); logSfx('boost'); puff(b.x, b.y, 4, '#e8c170', 12); },
   goo: b => { snd.goo(); logSfx('goo'); puff(b.x, b.y, 4, ['#a8ca58', '#468232'], 10); },
   ramp: () => { snd.ramp(); logSfx('ramp'); },
+  oil: b => { snd.splat(); logSfx('splat'); puff(b.x, b.y, 3, ['#0b0c12', '#2a2440', '#1c3a40'], 12, 90, 2.4); if (!b.ball) twirl(b, rnd(-5, 5), .4); },
+  late: b => { snd.rev(.9, kinds[b.team], b.team ? .3 : -.3); logSfx('rev', .8, kinds[b.team], b.team ? .3 : -.3); kickDust(b); if (b.nos) { snd.nos(); logSfx('nos'); } },
+  camera: ({ b }) => { snd.shutter(); logSfx('shutter'); snd.skid(.8); logSfx('skid', .8); if (!calm) flash = Math.max(flash, .16); puff(b.x, b.y, 2, ['#d8d6cc', '#8c8a80'], 10, 70, 3); },
+  handbrake: b => { snd.skid(.7); logSfx('skid', .7); puff(b.x, b.y, 2, ['#d8d6cc', '#8c8a80'], 12, 70, 3); },
+  honk: b => { snd.horn(kinds[b.team]); logSfx('horn', kinds[b.team]); blasts = [...blasts, [b.x, b.y, 0]]; shake = Math.max(shake, 4); },
+  cone: d => { snd.cone(!!d.off); logSfx('cone', !!d.off); if (d.b.ball) stage.squeeze(Math.atan2(d.y - d.b.y, d.x - d.b.x), d.hit); if (d.hit > 60 && d.b.ball) predictDrama(); },
+  bump: b => { snd.jolt(); logSfx('jolt'); const l = look(b); if (l) l.bounce = 1; },
+  roundabout: () => { snd.skid(.35); logSfx('skid', .35); },
+  barrier: d => { zapAt = clock; snd.fizz(); logSfx('fizz'); puff(d.x, d.y, d.b.z + 10, ['#ff2a2a', '#ff8a6a', '#ffffff'], 16); stage.squeeze(Math.atan2(d.y - d.b.y, d.x - d.b.x), d.hit); shake = Math.max(shake, 3); predictDrama(); },
   land: b => { snd.thud(.4); logSfx('thud', .35); puff(b.x, b.y, 0, '#7a6a3c', 7, 60); },
   box: d => {
     snd.ui('box');
@@ -261,6 +286,17 @@ function shout(t, team, small) {
   s.textContent = t; o.className = small ? 'small' : '';
   o.style.setProperty('--c', team === undefined ? '#b53630' : T(team).c);
   o.replaceChildren(s);
+}
+// Big banner naming the power-up that has just gone off, and what it does.
+function callout(k, team) {
+  const s = document.createElement('span'), o = $('#shout'), p = POWERS[k];
+  s.innerHTML = `${icon(k)}<b>${p.name}</b><small>${p.text}</small>`; o.className = 'small call'; o.style.setProperty('--c', T(team).c); o.replaceChildren(s);
+}
+// Every power-up played by anyone comes through here: instant ones get their show, sound and banner.
+function announce(k, team) {
+  const now = POWERS[k].use === 'now';
+  if (now) { beat = { k, at: clock }; snd.trigger(k); if (!calm && k !== 'beach' && k !== 'through') shake = Math.max(shake, k === 'swap' ? 6 : 4); } else snd.ui('power');
+  if (now || team !== mySide()) callout(k, team);
 }
 function flashHint(text, sec = 3.2) { hintFlash = text; hintFlashT = sec; hud(); }
 
@@ -293,7 +329,7 @@ function initLog() {
 
 function start() {
   save();
-  inSeason = false; activeFx = null;
+  inSeason = false; activeFx = null; training = null;
   set.seat = offSeat;
   myCars = [0, 1, 2, 3];
   kinds = offSeat === 0 ? [set.side, set.oppSide] : [set.oppSide, set.side];
@@ -313,7 +349,7 @@ function startSeasonMatch() {
   if (!season) return seasonSetup();
   const fx = nextFixture(season);
   if (!fx) return seasonHub();
-  inSeason = true; activeFx = fx;
+  inSeason = true; activeFx = fx; training = null;
   offSeat = fx.playerSide;
   kitPrefs = [0, 0];
   myCars = [0, 1, 2, 3];
@@ -331,7 +367,7 @@ function startSeasonMatch() {
 }
 
 function startOnline(msg) {
-  inSeason = false; activeFx = null;
+  inSeason = false; activeFx = null; training = null; latePowers = [];
   kinds = [...msg.clubs];
   kitPrefs = Array.isArray(msg.kits) ? [msg.kits[0] ? 1 : 0, msg.kits[1] ? 1 : 0] : [0, 0];
   netSeats = msg.seats || [[], []];
@@ -362,6 +398,7 @@ function listen() { m.say = (k, d) => { if (k === 'knock') debugHit(d, m); HEAR[
 function fresh() {
   bits = []; tape = []; sfxLog = []; moments = []; film = null; reel = 0; pace = 1; pre = []; pops = {}; pendingSave = null; lastStrikeT = 0;
   drama = { onTarget: false, eta: 9, side: 0, postSoon: false }; tension = 0;
+  beat = null; zapAt = -9; fires = []; blasts = []; trails = []; settling = null;
   stage.setZoom(1); $('#letterbox').hidden = true;
   looks = m.all.map(b => ({ yaw: b.team ? Math.PI : 0, w: 0, arm: 0, spin: 0, lean: 0, prec: 0, tilt: 0, way: 0, tum: 0, speed: 0, steer: 0, roll: 0, fwd: 1 }));
 }
@@ -441,15 +478,15 @@ function newTurn() {
   oppReady = false; myLocked = false;
   if (m.fresh?.length) { for (const id of m.fresh) boxAges[id] = 0; snd.ui('drop'); }
   const bs = botSide();
-  if (bs >= 0) {
-    const beforeFields = m.fields.length, beforeHand = m.hand[bs];
-    const k = botUse(m, bs, kinds[bs]);
+  // Online only the host picks for the computer, and everyone plays what the room is told, so no two screens can differ.
+  if (bs >= 0 && (!online() || net.isHost)) {
+    const was = m.clone(), to = online() ? m.clone() : m, k = botUse(to, bs, kinds[bs]);
     if (k) {
-      const at = m.fields.length > beforeFields ? { x: m.fields.at(-1).x, y: m.fields.at(-1).y, a: m.fields.at(-1).a } : {};
-      if (beforeHand === 'bighead' || beforeHand === 'ghost') { const b = m.bobbles.find(q => q.team === bs && (q.big || q.ghost)); if (b) at.i = b.i; }
-      else if (beforeHand === 'moveplayer') { const b = m.bobbles.find(q => Math.hypot(q.x, q.y) < 80); if (b) { at.i = b.i; at.team = b.team; } }
-      turnUses.push({ t: bs, k, at });
-      shout(POWERS[k].name, bs, true); snd.ui('power');
+      const at = {}, use = POWERS[k].use;
+      if (use === 'field') { const f = to.fields.at(-1); Object.assign(at, { x: f.x, y: f.y, a: f.a }); }
+      else if (use === 'bobble') { const b = to.bobbles.find((q, i) => k === 'moveplayer' ? q.x !== was.bobbles[i].x || q.y !== was.bobbles[i].y : q.team === bs && q[k === 'bighead' ? 'big' : k]); if (b) Object.assign(at, { i: b.i, team: b.team }); }
+      if (online()) net.send({ type: 'power', side: bs, kind: k, at, turn: m.turn });
+      else { turnUses.push({ t: bs, k, at }); announce(k, bs); }
     }
   }
   snap = m.clone(); foePlan = null; foePromise = null;
@@ -459,11 +496,12 @@ function newTurn() {
   }
   turnFirst = friend() ? (atk + m.turn - 1) & 1 : mine;
   aim(turnFirst, !!(drag && !drag.shift) || !!sel);
+  const ripe = latePowers; latePowers = []; for (const msg of ripe) if (msg.turn >= m.turn) netPower(msg);
 }
 
 let snap = null, foePlan = null;
-function again() { if (online() || !snap || !m || !/plan|show|play|rest/.test(phase) || m.winner !== null) return; const mine = plans, s = offSeat; then = null; wait = 0; if (phase !== 'plan') foePlan = plans[1 - s]; debugReset(); m = snap.clone(); listen(); m.resize(); fresh(); plans = [[], []]; plans[s] = mine[s]; aim(s); }
-const canPre = () => !friend() && !paused && (phase === 'play' || (phase === 'rest' && m?.scored === null));
+function again() { if (training) return resetSetup(); if (online() || !snap || !m || !/plan|show|play|rest/.test(phase) || m.winner !== null) return; const mine = plans, s = offSeat; then = null; wait = 0; if (phase !== 'plan') foePlan = plans[1 - s]; debugReset(); m = snap.clone(); listen(); m.resize(); fresh(); plans = [[], []]; plans[s] = mine[s]; aim(s); }
+const canPre = () => !friend() && !training && !paused && (phase === 'play' || (phase === 'rest' && m?.scored === null));
 const readyCar = b => b && b.team === mySide() && (!online() || myCars.includes(b.i)) && Math.hypot(b.vx, b.vy) < 40 && b.z <= 1;
 const activePlans = () => phase === 'plan' ? plans[who] : pre;
 function closestCar() {
@@ -508,7 +546,7 @@ function lock() {
 
 let stepTick = 0;
 const snapFrame = () => ({
-  t: reel,
+  t: reel, mt: m.t, blasts,
   at: m.all.map(({ x, y, z, vx, vy, r }) => ({ x, y, z, vx, vy, r })),
   ballQ: [stage.turn.x, stage.turn.y, stage.turn.z, stage.turn.w],
   looks: looks.map(l => ({ ...l, phase: 'play' })),
@@ -520,7 +558,8 @@ const snapFrame = () => ({
 
 function revealAndLaunch() {
   phase = 'show'; hud();
-  later(REVEAL, () => {
+  if (training) training.base = { m: m.clone(), plans: plans.map(side => side.map(p => p && [...p])), bench: training.bench?.map(b => ({ ...b })) || null };
+  later(training ? .4 : REVEAL, () => {
     if (matchLog?.kicks.length) {
       const round = n => Math.round(n * 1000) / 1000;
       const cleanPlans = plans.map(side => [0, 1, 2, 3].map(i => side[i] ? [round(side[i][0]), round(side[i][1])] : null));
@@ -530,20 +569,23 @@ function revealAndLaunch() {
     tape = []; sfxLog = []; moments = []; reel = 0; stepTick = 0; lastStrikeT = 0;
     tape.push(snapFrame());
     reel = .45;
-    m.launch(plans); phase = 'play'; acc = 0; pendingSave = null;
+    phase = 'play'; m.launch(plans); acc = 0; pendingSave = null;
     tape.push(snapFrame());
     predictDrama();
     plans.forEach((side, t) => {
       if (side.some(p => p && Math.hypot(...p) > .05)) { snd.rev(.9, kinds[t], t ? .3 : -.3); logSfx('rev', .8, kinds[t], t ? .3 : -.3); }
     });
+    if (m.bobbles.some(b => b.nos && !b.wait && Math.hypot(b.vx, b.vy) > 60)) { snd.nos(); logSfx('nos'); }
     kickOff(); hud();
   });
 }
 
 const MUD = ['#5f4d32', '#7c6a41', '#36612e'];
-function kickOff() { for (const b of m.bobbles) { const v = Math.hypot(b.vx, b.vy); if (v < 220) continue; const n = calm ? 1 : Math.round(v / 130); for (let i = 0; i < n; i++) bits.push({ x: b.x - b.vx / v * 14 + rnd(-7, 7), y: b.y - b.vy / v * 14 + rnd(-7, 7), z: 2, vx: -b.vx * rnd(.1, .3) + rnd(-30, 30), vy: -b.vy * rnd(.1, .3) + rnd(-30, 30), vz: rnd(50, 130), c: choose(MUD), t: rnd(.35, .7), s: rnd(2, 4.5) }); } }
+function kickOff() { for (const b of m.bobbles) kickDust(b); }
+function kickDust(b) { { const v = Math.hypot(b.vx, b.vy); if (v < 220) return; const n = calm ? 1 : Math.round(v / 130); for (let i = 0; i < n; i++) bits.push({ x: b.x - b.vx / v * 14 + rnd(-7, 7), y: b.y - b.vy / v * 14 + rnd(-7, 7), z: 2, vx: -b.vx * rnd(.1, .3) + rnd(-30, 30), vy: -b.vy * rnd(.1, .3) + rnd(-30, 30), vz: rnd(50, 130), c: choose(MUD), t: rnd(.35, .7), s: rnd(2, 4.5) }); } }
 
 function over() {
+  if (training) return trainOver();
   const goal = m.scored, r = m.settle(); phase = 'rest'; pendingSave = null;
   drama = { onTarget: false, eta: 9, side: 0, postSoon: false }; tension = 0;
   if (goal !== null || r === 'end') { pre = []; drag = sel = undo = null; }
@@ -555,6 +597,8 @@ function over() {
     tagMoment('goal', 1.4);
     film = { goal: reel, strike: lastStrikeT, scorer: goal, score: [...m.score], turn: m.turn };
     goalBoard(goal);
+    skipVote = { count: 0, total: online() ? netSeats[0].length + netSeats[1].length : 1, voted: false };
+    if (online() && calm && mySide() >= 0) net.send({ type: 'replay_skip' }); // reduced motion shows no replay, so never hold the others up
     snd.goal(kinds[goal]); logSfx('goal', kinds[goal]);
     shake = calm ? 0 : 9; flash = calm ? 0 : .32;
     wave(m.ball.x, m.ball.y, 1);
@@ -590,14 +634,15 @@ function over() {
     matchGoals.push(clip);
     replay(next, clip);
   };
-  later(goal !== null ? 2.15 : r === 'golden' ? 1.4 : .25, goal !== null && !calm && tape.length > 8 ? captureAndReplay : next);
+  if (goal !== null && !calm && tape.length > 8) settling = { t: 0, held: false, go: captureAndReplay };
+  else later(goal !== null ? 2.15 : r === 'golden' ? 1.4 : .25, next);
 }
 
 function replayBarHtml(f) {
   const tag = f.label || 'Goal Replay';
   const skipText = f.onlineMatch
-    ? (skipVote.voted ? `Skip ${skipVote.count}/${skipVote.total}` : skipVote.count ? `Skip ${skipVote.count}/${skipVote.total} · Tap to skip` : 'Tap to skip')
-    : 'Tap or Space to skip';
+    ? `Skip ${skipVote.count}/${skipVote.total}${skipVote.voted ? '' : isTouch() ? ' · Tap to skip' : ' · Click or press a key'}`
+    : isTouch() ? 'Tap to skip' : 'Click or press a key to skip';
   return `<div class="rbar"><span class="rtag">${tag}</span><span class="rsub">${T(f.scorer).club} · ${skipText}</span><button class="rbtn" id="savegif">${gifBusy ? 'Saving...' : 'Save GIF'}</button></div>`;
 }
 function bindReplayBar() {
@@ -610,7 +655,7 @@ function bindReplayBar() {
 // Broadcast goal replay: letterbox overlay, smooth ball zoom, moment-driven slow-mo, recorded audio, Rocket League-style skip, GIF export.
 function replay(next, clip, labelText = null) {
   phase = 'replay';
-  skipVote = { count: 0, total: online() ? (netSeats[0].length + netSeats[1].length) : 1, voted: false };
+  fires = []; blasts = []; trails = []; beat = null; settling = null;
   const clipTape = clip.tape;
   const audio = clip.sfx.map(e => ({ ...e, done: false }));
   const baseM = m ? m.clone() : new Match('qualifier', 1);
@@ -636,7 +681,7 @@ function replay(next, clip, labelText = null) {
 function requestSkip() {
   if (!film) return;
   if (film.onlineMatch) {
-    if (!skipVote.voted) {
+    if (!skipVote.voted && mySide() >= 0) {
       skipVote.voted = true;
       net.send({ type: 'replay_skip' });
       const o = $('#shout');
@@ -661,6 +706,7 @@ function applyTapeFrame(f, t) {
   f.m.fields = a.fields || [];
   if (a.fx) f.m.fx = a.fx;
   if (a.home) f.m.home = a.home;
+  f.m.t = a.mt || 0; f.blasts = a.blasts || [];
   f.m.all.forEach((q, i) => {
     for (const p of ['x', 'y', 'z', 'vx', 'vy', 'r']) q[p] = a.at[i][p] + (b.at[i][p] - a.at[i][p]) * k;
     const l = f.looks[i], A = a.looks[i], B = b.looks[i];
@@ -732,7 +778,8 @@ async function exportGoalGif(clip, btn) {
       const prog = clamp((t - clip.start) / Math.max(.2, clip.goal - clip.start), 0, 1);
       stage.setZoom(1.06 + .44 * (prog * prog * (3 - 2 * prog)), tmp.m.ball.x, tmp.m.ball.y, prog);
       stage.begin();
-      stage.sync(tmp.m, tmp.looks, tmp.m.bobbles.length, T, { dt: 1 / fps, clock: t, calm: false, pops: {}, boxAges: {} });
+      stage.sync(tmp.m, tmp.looks, tmp.m.bobbles.length, T, { dt: 1 / fps, clock: t, calm: false, pops: {}, boxAges: {}, snap: true });
+      stage.flames([]);
       stage.draw({ shake: 0, flash: 0, spots, clock: t, hype: t >= clip.goal ? 1 : .4, dt: 1 / fps, sunProg: m0 ? clamp(m0.turn / Math.max(12, MODES[m0.mode].goals * 6), 0, 1) : 0 });
       ctx.drawImage(canvas, 0, 0, W, H);
       frames.push({ rgba: ctx.getImageData(0, 0, W, H).data, delayCs: Math.round(100 / fps) });
@@ -797,7 +844,7 @@ function loadSharedReplay(log) {
     m.kickoff(kick.forms[0], kick.forms[1]);
     looks = m.all.map(b => ({ yaw: b.team ? Math.PI : 0, w: 0, arm: 0, spin: 0, lean: 0, prec: 0, tilt: 0, way: 0, tum: 0, speed: 0, steer: 0, roll: 0, fwd: 1 }));
     let r = 0; const tBuf = [], mBuf = [];
-    const cap = () => ({ t: r, at: m.all.map(({ x, y, z, vx, vy, r: rad }) => ({ x, y, z, vx, vy, r: rad })), looks: looks.map(l => ({ ...l, phase: 'play' })), fields: m.fields.map(f => ({ ...f })), fx: { ...m.fx }, home: [...m.home] });
+    const cap = () => ({ t: r, at: m.all.map(({ x, y, z, vx, vy, r: rad }) => ({ x, y, z, vx, vy, r: rad })), looks: looks.map(l => ({ ...l, phase: 'play' })), fields: m.fields.map(f => ({ ...f })), fx: { ...m.fx }, home: [...m.home], mt: m.t });
     for (const turn of kick.turns) {
       m.startTurn();
       if (turn.u) for (const u of turn.u) { m.hand[u.t] = u.k; m.use(u.t, u.at || {}); }
@@ -811,7 +858,7 @@ function loadSharedReplay(log) {
         for (let bi = 0; bi < m.bobbles.length; bi++) {
           const b = m.bobbles[bi], v = Math.hypot(b.vx, b.vy);
           if (v > 20) looks[bi].yaw = Math.atan2(b.vy, b.vx);
-          looks[bi].speed = v; looks[bi].big = !!b.big; looks[bi].ghost = !!b.ghost;
+          looks[bi].speed = v; signs(looks[bi], b, v, true);
         }
         if (i % 2 === 0) tBuf.push(cap());
         if (end) {
@@ -916,18 +963,8 @@ function onNet(msg) {
   if (msg.type === 'opp_form') { oppFormReady = true; hud(); return; }
   if (msg.type === 'kickoff') { forms = msg.forms; kickoffPlay(); return; }
   if (msg.type === 'power') {
-    if (m && m.use(msg.side, msg.at)) {
-      turnUses.push({ t: msg.side, k: msg.kind, at: msg.at || {} });
-      if (msg.kind === 'swap') shake = 6;
-      if (msg.side !== mySide()) {
-        shout(POWERS[msg.kind].name, msg.side, true);
-        if (msg.unlocked && phase === 'wait_net') {
-          myLocked = false; phase = 'plan'; left = Math.max(left, 5);
-          flashHint(`Opponent used ${POWERS[msg.kind].name} — adjust your moves`);
-        }
-      }
-      spent(msg.kind);
-    }
+    // Played for a turn this screen has not reached yet: keep it until then.
+    if (m && msg.turn && (msg.turn > m.turn || !/plan|wait_net/.test(phase))) latePowers.push(msg); else netPower(msg);
     return;
   }
   if (msg.type === 'replay_skip') {
@@ -949,6 +986,16 @@ function onNet(msg) {
     plans = msg.plans.map(p => (p || []).map(v => v || undefined));
     revealAndLaunch();
   }
+}
+function netPower(msg) {
+  if (!m?.use(msg.side, msg.at)) return;
+  turnUses.push({ t: msg.side, k: msg.kind, at: msg.at || {} });
+  if (msg.side === mySide()) return spent(msg.kind, msg.side);
+  if (msg.unlocked && phase === 'wait_net') {
+    myLocked = false; phase = 'plan'; left = Math.max(left, 5);
+    flashHint(`Opponent used ${POWERS[msg.kind].name} — adjust your moves`);
+  }
+  spent(msg.kind, msg.side);
 }
 
 let bgDown = false;
@@ -983,7 +1030,7 @@ function choices(after) {
 
 function title() {
   if (online()) net.leave();
-  inSeason = false; activeFx = null;
+  inSeason = false; activeFx = null; training = null; settling = null; fires = []; blasts = []; trainBar();
   phase = 'menu'; paused = false; then = null; m = null;
   stage.setZoom(1); $('#letterbox').hidden = true; $('#shout').replaceChildren();
   snd.setAmbient(false);
@@ -994,12 +1041,13 @@ function title() {
     : 'Sunday League';
   menu(`<div class="hero">${CREST}<div class="brand"><small class="sub">Sunday League</small><h1>Proper Car Football</h1></div></div>
     ${note}
-    <div class="cta"><button class="main" id="season">${seasonLabel}</button><button id="play">Quick Match</button><button id="online">Online Room</button></div>
+    <div class="cta"><button class="main" id="season">${seasonLabel}</button><button id="play">Quick Match</button><button id="online">Online Room</button><button id="training" class="wide">Training</button></div>
     <div class="subcta"><button id="rules">How to Play</button><button id="settings">Settings</button><button id="soundbtn">${snd.on ? 'Sound: On' : 'Sound: Muted'}</button></div>`, 'title');
   netNotice = '';
   $('#season').onclick = () => { snd.ui('click'); lockLandscape(); if (hasRun) seasonHub(); else seasonSetup(); };
   $('#play').onclick = () => { snd.ui('click'); lockLandscape(); offSeat = set.seat; kitPrefs = [0, 0]; lobby(); };
   $('#online').onclick = () => { snd.ui('click'); lockLandscape(); onlineMenu(); };
+  $('#training').onclick = () => { snd.ui('click'); lockLandscape(); startTraining(); };
   $('#settings').onclick = () => { snd.ui('click'); settingsModal(title); };
   $('#rules').onclick = () => { snd.ui('click'); rulesModal(title); };
   $('#soundbtn').onclick = () => {
@@ -1226,6 +1274,61 @@ function settingsModal(back) {
   $('#done').onclick = () => { snd.ui('click'); back(); };
 }
 
+// --- Training: one screen to set things up, try a shot, and put it all back for another go. Offline, no score, no clock.
+function startTraining() {
+  offSeat = 0; training = { tool: 'aim', line: true, bench: null, base: null }; inSeason = false; activeFx = null;
+  kitPrefs = [0, 0]; myCars = [0, 1, 2, 3]; kinds = [set.side, set.oppSide]; names = ['You', 'Opponents']; atk = 0;
+  m = new Match('qualifier', 1); matchCarStats = Array.from({ length: 4 }, () => ({ goals: 0, saves: 0 })); paused = false; boxAges = {}; snap = null; foePlan = foePromise = null;
+  initLog(); listen(); repair(); m.kickoff('forward', 'zone'); fresh(); setupBoard(); snd.setAmbient(true); close(); trainPlan();
+}
+function trainPlan() { m.scored = null; plans = [[], []]; pre = []; aim(0); }
+function trainOver() {
+  const goal = m.scored; phase = 'rest'; pendingSave = null; drama = { onTarget: false, eta: 9, side: 0, postSoon: false }; tension = 0; hud();
+  if (goal === null) { m.settle(); m.ball.loose = false; m.separate(); later(.15, trainPlan); return; }
+  shout('Goal!', goal, true); snd.goal(kinds[goal]); shake = calm ? 0 : 7; flash = calm ? 0 : .25; puff(m.ball.x, m.ball.y, 20, [T(goal).c, '#ebede9', '#e8c170'], 40, 240); later(1.8, resetSetup);
+}
+// Every car, the ball, every piece and the arrows, exactly as they were when Ready was last pressed.
+function resetSetup() {
+  if (!training?.base || paused) return; const { m: was, plans: p, bench } = training.base;
+  then = null; wait = 0; asked++; m = was.clone(); training.bench = bench?.map(b => ({ ...b })) || null; listen(); repair(); fresh(); plans = p.map(side => side.map(v => v && [...v])); $('#shout').replaceChildren(); aim(0);
+}
+function trainOpponents() {
+  if (training.bench) { m.bobbles.push(...training.bench); training.bench = null; m.resize(); } else training.bench = m.bobbles.splice(4);
+  fresh(); aim(0);
+}
+function trainClear() { if (training.bench) m.bobbles.push(...training.bench); m.clearTurn(); if (training.bench) m.bobbles.splice(4); m.hand[0] = null; placing = false; spot = null; hud(); }
+function trainPick(k) {
+  if (phase !== 'plan' || paused) return; if (undo) drop();
+  if (placing && m.hand[0] === k) { placing = false; spot = null; m.hand[0] = null; snd.ui('cancel'); hud(); return; }
+  placing = false; spot = null; m.hand[0] = k; usePower(); hud();
+}
+function trainBar() {
+  const el = $('#trainbar'); el.hidden = !training || paused; if (!training) return;
+  if (!el.childElementCount) {
+    const btn = (id, text, tip) => `<button data-t="${id}" data-tip="${text}|${tip}">${text}</button>`;
+    el.innerHTML = `<div class="ttools">${btn('aim', 'Aim', 'Drag from your cars to aim. The ball can still be dragged around.')}${btn('move', 'Move', 'Drag the ball, any car or any placed piece wherever you like.')}<i></i>${btn('opp', 'Opponents', 'Opponent cars on or off the pitch.')}${btn('line', 'Forecast', 'Dotted lines showing where the ball and your cars will go.')}<i></i>${btn('clear', 'Clear Power-ups', 'Takes every power-up off the pitch and the cars.')}${btn('reset', 'Reset Setup', 'Puts everything back to how it was before your last launch (R).')}</div>
+      <div class="tpowers">${Object.entries(POWERS).map(([k, p]) => `<button data-p="${k}" aria-label="${p.name}" data-tip="${p.name}|${p.text}">${icon(k)}</button>`).join('')}</div>`;
+    el.onclick = e => {
+      const b = e.target.closest('button'); if (!b || !training) return; snd.wake(); const { t, p } = b.dataset; if (p) return trainPick(p);
+      if (t === 'reset') { snd.ui('click'); return resetSetup(); } if (t === 'line') training.line = !training.line; else if (phase !== 'plan') return;
+      snd.ui('click'); if (undo) drop(); if (t === 'aim' || t === 'move') { training.tool = t; placing = false; spot = null; m.hand[0] = null; if (t === 'move') sel = null; } if (t === 'opp') trainOpponents(); if (t === 'clear') trainClear(); hud();
+    };
+  }
+  const on = phase === 'plan', lit = { aim: training.tool === 'aim', move: training.tool === 'move', opp: !training.bench, line: training.line };
+  for (const b of el.querySelectorAll('button')) { const { t, p } = b.dataset; b.disabled = t === 'reset' ? !training.base : t !== 'line' && !on; if (p) b.setAttribute('aria-pressed', !!(placing && m.hand[0] === p)); else if (t in lit) b.setAttribute('aria-pressed', lit[t]); }
+}
+// What a press in Training picks up: anything under the Move tool, only the ball under Aim. Returns a drag, or null to aim as usual.
+function trainGrab(e) {
+  const [x, y] = stage.world(e, 8), far = b => Math.hypot(b.x - x, b.y - y), b = m.all.reduce((p, q) => far(q) < far(p) ? q : p), reach = e.pointerType === 'mouse' ? 24 : 40;
+  if (far(b) < reach && (training.tool === 'move' || b.ball)) return { b, id: e.pointerId, shift: true, ox: b.x - x, oy: b.y - y };
+  if (training.tool !== 'move') return null;
+  const f = m.fields.find(f => far(f) < PIECE[f.kind].r); return f ? { b: f, id: e.pointerId, shift: true, piece: true, ox: f.x - x, oy: f.y - y, from: [f.x, f.y] } : null;
+}
+function trainDrop(d) {
+  if (d.piece) { const rest = m.fields.filter(f => f !== d.b), all = m.fields; m.fields = rest; const ok = m.canPlace(d.b.kind, d.b.x, d.b.y, d.b.a); m.fields = all; if (!ok) { [d.b.x, d.b.y] = d.from; snd.ui('cancel'); } }
+  else m.separate();
+}
+
 function rulesModal(back) {
   menu(`<h2>How to Play</h2>
     <p>Aim your cars, then both teams launch at once. On touch, drag again to continue from your current arrow; double-tap anywhere or pull back to the car to clear it. You can also pre-aim cars that stop moving during a turn.</p>
@@ -1238,10 +1341,10 @@ function rulesModal(back) {
 function pauseMenu() {
   if (!m || phase === 'menu') return;
   paused = true;
-  const restartBtn = !online() && !inSeason ? `<button id="prestart">Restart match</button>` : '';
-  const leaveLabel = inSeason ? 'Back to season' : 'Back to lobby';
+  const restartBtn = !online() && !inSeason && !training ? `<button id="prestart">Restart match</button>` : '';
+  const leaveLabel = training ? 'Leave training' : inSeason ? 'Back to season' : 'Back to lobby';
   const leaveRoomBtn = online() ? `<button class="danger" id="pleaveroom">Leave room</button>` : '';
-  menu(`<h2>Match Paused</h2>
+  menu(`<h2>${training ? 'Training' : 'Match Paused'}</h2>
     <div class="stack">
       <button class="main" id="presume">Resume</button>
       <button id="psettings">Settings</button>
@@ -1256,7 +1359,9 @@ function pauseMenu() {
   if ($('#prestart')) $('#prestart').onclick = () => { snd.ui('click'); paused = false; start(); };
   $('#pleave').onclick = () => {
     snd.ui('click'); paused = false; then = null; snd.setAmbient(false); stage.setZoom(1); $('#letterbox').hidden = true;
-    if (inSeason) { inSeason = false; activeFx = null; seasonHub(); }
+    settling = null;
+    if (training) title();
+    else if (inSeason) { inSeason = false; activeFx = null; seasonHub(); }
     else if (online()) net.send({ type: 'lobby' });
     else lobby();
   };
@@ -1457,7 +1562,8 @@ function hud() {
   const on = phase === 'plan', waiting = phase === 'wait_net', aimed = on ? aimedCount() : 0;
   const maxTurns = MODES[m.mode].turns, remTurns = Math.max(0, maxTurns - m.turn);
   [0, 1].forEach(t => $('#s' + t).textContent = m.score[t]);
-  $('#turn').textContent = m.golden ? 'Golden Goal' : remTurns <= 10 && m.turn > 0 ? `${remTurns} turns left` : `First to ${MODES[m.mode].goals}`;
+  trainBar();
+  $('#turn').textContent = training ? 'Training' : m.golden ? 'Golden Goal' : remTurns <= 10 && m.turn > 0 ? `${remTurns} turns left` : `First to ${MODES[m.mode].goals}`;
 
   // Ready + Clock only visible during planning / waiting (hidden while touch placement bar is open)
   const touchPlace = on && placing && !!spot?.touch;
@@ -1474,7 +1580,7 @@ function hud() {
   const bs = botSide();
   const mineTeam = online() ? mySide() : (friend() ? who : offSeat);
   const myK = m.hand[mineTeam], myP = POWERS[myK];
-  const canUseMine = on && !paused && mineTeam === who && mineTeam !== bs && !!myP;
+  const canUseMine = on && !paused && !training && mineTeam === who && mineTeam !== bs && !!myP;
   const mp = $('#my-pow');
   mp.hidden = !myP || !canUseMine || touchPlace;
   mp.disabled = !canUseMine;
@@ -1526,7 +1632,8 @@ function hud() {
       : isTouch()
         ? (p.aim ? `Drag pitch to position, rotate below, then tap Place` : `Drag pitch to position, then tap Place`)
         : (p.aim ? `Drag on the pitch to place and turn ${p.name}` : `Click the pitch to place ${p.name}`);
-  } else if (on && m.turn <= 1 && aimed === 0) {
+  } else if (on && training?.tool === 'move') msg = 'Drag the ball, any car or any piece';
+  else if (on && m.turn <= 1 && aimed === 0) {
     msg = set.aim === 'click'
       ? `Click a car, then click where to aim it`
       : `Drag from your cars to aim, then hit Ready`;
@@ -1549,8 +1656,8 @@ function tools() {
     b.dataset.tip = tip; b.setAttribute('aria-label', t);
   }
 }
-function spent(k) {
-  placing = false; spot = null; snd.ui('power');
+function spent(k, team = who) {
+  placing = false; spot = null; announce(k, team);
   const p = POWERS[k]; if (p.resets) left = TUNE.planTime;
   hud();
 }
@@ -1575,7 +1682,7 @@ function commitSpot() {
   const k = m.hand[who];
   if (m.canPlace(k, spot.x, spot.y, spot.a)) {
     const at = { x: spot.x, y: spot.y, a: spot.a };
-    if (online()) { net.send({ type: 'power', kind: k, at }); placing = false; spot = null; hud(); }
+    if (online()) { net.send({ type: 'power', kind: k, at, turn: m.turn }); placing = false; spot = null; hud(); }
     else if (m.use(who, at)) { turnUses.push({ t: who, k, at }); spent(k); }
   } else snd.ui('cancel');
 }
@@ -1583,8 +1690,8 @@ const usePower = () => {
   snd.wake(); const k = m?.hand[who]; if (phase !== 'plan' || paused || !k) return;
   if (undo) drop();
   if (POWERS[k].use === 'now') {
-    if (online()) { net.send({ type: 'power', kind: k, at: {} }); return; }
-    if (m.use(who)) { turnUses.push({ t: who, k, at: {} }); if (k === 'swap') shake = 6; spent(k); }
+    if (online()) { net.send({ type: 'power', kind: k, at: {}, turn: m.turn }); return; }
+    if (m.use(who)) { turnUses.push({ t: who, k, at: {} }); spent(k); }
   } else {
     placing = !placing; sel = null;
     spot = placing && POWERS[k].use === 'field' && isTouch() ? defaultSpot(k) : null;
@@ -1615,7 +1722,7 @@ $('#my-pow').onclick = () => usePower();
 $('#rotl').onclick = () => { if (!spot) return; snd.ui('click'); spot.a -= Math.PI / 8; syncPlaceBar(); };
 $('#rotr').onclick = () => { if (!spot) return; snd.ui('click'); spot.a += Math.PI / 8; syncPlaceBar(); };
 $('#placeok').onclick = () => commitSpot();
-$('#placecancel').onclick = () => { placing = false; spot = null; snd.ui('cancel'); hud(); };
+$('#placecancel').onclick = () => { placing = false; spot = null; if (training) m.hand[0] = null; snd.ui('cancel'); hud(); };
 $('#go').onclick = () => { snd.wake(); if (phase === 'plan') drop(); lock(); };
 $('#mute').onclick = () => { snd.wake(); set.muted = !set.muted; snd.setMute(set.muted); save(); tools(); if (snd.on) snd.ui('click'); };
 $('#quit').onclick = () => { snd.wake(); snd.ui('click'); if (paused) resumeMatch(); else pauseMenu(); };
@@ -1629,6 +1736,8 @@ $('#ui').addEventListener('click', e => { if (e.detail && !e.target.closest('inp
 addEventListener('keydown', e => {
   const on = e.target.tagName, go = e.key === 'Enter' || e.key === ' ';
   if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(on) || go && /BUTTON|SUMMARY/.test(on)) return;
+  if (phase === 'replay' && !paused && !/^(Escape|Tab|Shift|CapsLock|d|D|F\d+)$/.test(e.key)) { e.preventDefault(); snd.wake(); requestSkip(); return; }
+  if (training && !paused && (e.key === 'r' || e.key === 'R')) { resetSetup(); return; }
   if (go) { e.preventDefault(); snd.wake(); if (phase === 'replay') requestSkip(); else if ($('#menu').hidden) lock(); else $('#menu .main')?.click(); }
   if (e.key === 'p' || e.key === 'P') usePower();
   if (e.key === 'd' || e.key === 'D') debugFlip();
@@ -1636,7 +1745,7 @@ addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     if (modalBack) { snd.ui('click'); const fn = modalBack; modalBack = null; fn(); return; }
     if (paused) { resumeMatch(); return; }
-    if (placing || drag || undo || sel) { placing = false; spot = null; drop(); snd.ui('cancel'); hud(); return; }
+    if (placing || drag || undo || sel) { placing = false; spot = null; if (training) m.hand[0] = null; drop(); snd.ui('cancel'); hud(); return; }
     if (m && phase !== 'menu') pauseMenu();
   }
 });
@@ -1647,7 +1756,7 @@ const near = (e, any, onlyReady = false) => {
   for (const b of m.bobbles) { const q = Math.min(Math.hypot(b.x - gx, b.y - gy), Math.hypot(b.x - bx, b.y - by)); if ((any || canControl(b)) && (!onlyReady || readyCar(b)) && q < d) { d = q; best = b; } }
   return best;
 };
-const DEAD = 10, HALFWAY = 55, FULL = 110, LEAST = 36, top = b => TUNE.launch * (b.big ? TUNE.bighead.launch : 1);
+const DEAD = 10, HALFWAY = 55, FULL = 110, LEAST = 36, top = launchOf;
 function rollOf(v) { const { drag: d, rub: r } = TUNE.bobble; return d < .001 ? r ? v * v / 2 / r : v : r ? v / d - r / d / d * Math.log1p(v * d / r) : v / d; }
 const floorOf = b => Math.min(.4, LEAST / rollOf(top(b)));
 function powerOf(b, d) {
@@ -1684,12 +1793,13 @@ canvas.onpointerdown = e => {
   const [x, y] = stage.world(e), k = m.hand[who];
   canvas.setPointerCapture(e.pointerId);
   if (!preAim && DBG.move && !online()) { const [px, py] = stage.world(e, 5), b = m.all.reduce((a, b) => Math.hypot(b.x - px, b.y - py) < Math.hypot(a.x - px, a.y - py) ? b : a); if (Math.hypot(b.x - px, b.y - py) < 40) drag = { b, id: e.pointerId, shift: true }; return; }
+  if (training && !placing) { drag = trainGrab(e); if (drag || training.tool === 'move') return; }
   if (!preAim && placing) {
     if (POWERS[k].use === 'bobble') {
       const b = near(e, k === 'moveplayer');
       if (b) {
         const at = { i: b.i, team: b.team };
-        if (online()) net.send({ type: 'power', kind: k, at });
+        if (online()) net.send({ type: 'power', kind: k, at, turn: m.turn });
         else if (m.use(who, at)) { turnUses.push({ t: who, k, at }); spent(k); }
       }
     } else if (e.pointerType !== 'mouse') {
@@ -1727,6 +1837,7 @@ canvas.onpointermove = e => {
   }
   if (!drag && sel && set.aim === 'click' && e.pointerType === 'mouse') setAim(sel, e, true);
   if (!drag || e.pointerId !== drag.id) return;
+  if (drag.shift && training) { const [gx, gy] = stage.world(e, 8), edge = drag.piece ? 20 : drag.b.r + 1; drag.b.x = clamp(gx + drag.ox, -AX + edge, AX - edge); drag.b.y = clamp(gy + drag.oy, -AY + edge, AY - edge); return; }
   if (drag.shift) { drag.b.x = clamp(x, -AX + 30, AX - 30); drag.b.y = clamp(y, -AY + 30, AY - 30); return; }
   if (Math.hypot(x - drag.x, y - drag.y) > (drag.click ? 14 : 5)) drag.moved = true;
   if (!drag.moved) return;
@@ -1735,7 +1846,7 @@ canvas.onpointermove = e => {
 };
 canvas.onpointerup = e => {
   if (drag && e.pointerId !== drag.id) return;
-  if (drag?.shift) snap = m.clone();
+  if (drag?.shift) { if (training) trainDrop(drag); else snap = m.clone(); }
   if (drag && !drag.shift && !drag.moved && (phase === 'plan' || canPre())) {
     const now = performance.now();
     // Double-tap anywhere on screen while a car is selected clears its arrow.
@@ -1759,7 +1870,7 @@ canvas.onpointerup = e => {
     else { spot = null; snd.ui('cancel'); }
   }
 };
-canvas.onpointercancel = e => { spot = null; if (drag && e.pointerId === drag.id) { if (drag.shift) drag = null; else drop(); } };
+canvas.onpointercancel = e => { spot = null; if (drag && e.pointerId === drag.id) { if (drag.shift) { if (training) trainDrop(drag); drag = null; } else drop(); } };
 
 function debugFlip() { DBG.on = !DBG.on; $tip(); if (!DBG.on) { DBG.freeze = DBG.move = false; DBG.speed = 1; $('#tune').innerHTML = ''; } else tunePanel($('#tune'), { again, shut: debugFlip, changed: () => m?.resize(), give: k => { if (!m || phase !== 'plan' || online()) return; m.hand[who] = k; if (snap) snap.hand[who] = k; placing = false; spot = null; hud(); } }); $('#tune').hidden = !DBG.on; document.body.classList.toggle('tuning', DBG.on); }
 $('#fps').onclick = debugFlip;
@@ -1768,7 +1879,7 @@ let bars = null; document.fonts?.ready.then(() => { bars = null; });
 function room() {
   const cw = canvas.clientWidth, ch = canvas.clientHeight, form = phase === 'form', lock = portraitLock();
   $('#rotate').hidden = !lock;
-  const mob = cw > ch && (isTouch() || ch <= 500), k = [cw, ch, turned(), form && picking + 1, mob, lock].join(); if (bars?.k === k) return bars;
+  const mob = cw > ch && (isTouch() || ch <= 500), k = [cw, ch, turned(), form && picking + 1, mob, lock, !!training && $('#trainbar').offsetHeight].join(); if (bars?.k === k) return bars;
   const wide = cw > ch, fit = wide ? Math.min(cw / 1280, ch / 800) : Math.min(cw / 600, ch / 900);
   const z = mob ? Math.min(1, ch / 350) : isTouch() ? Math.max(1, fit) : Math.max(.45, fit), w = cw / z, h = ch / z, ui = $('#ui');
   ui.style.cssText = `width:${w}px;height:${h}px;transform:scale(${z});--vw:${w / 100}px;--vh:${h / 100}px`;
@@ -1776,7 +1887,8 @@ function room() {
   const board = $('#board'), hid = board.hidden; board.hidden = false;
   // Never reserve a bottom strip (Ready floats bottom-right over lower stands); on phones, split top bar frees top height too.
   const top = mob ? 6 * z : (board.offsetTop + board.offsetHeight + 6) * z;
-  const bottom = (mob ? 6 : 8) * z;
+  const bar = training ? $('#trainbar').offsetHeight : 0; ui.classList.toggle('training', !!training); ui.style.setProperty('--bar', bar + 'px');
+  const bottom = (mob ? 6 : 8) * z + (bar && (bar + 4) * z);
   board.hidden = hid;
   return bars = { k, top, bottom, mob };
 }
@@ -1810,7 +1922,8 @@ function draw() {
   if (film0) { m = film0.m; looks = film0.looks; }
   try {
     const men = m ? m.bobbles : [];
-    stage.sync(m, looks, men.length, T, { dt: frameDt, clock, calm, pops, boxAges });
+    stage.sync(m, looks, men.length, T, { dt: frameDt, clock, calm, pops, boxAges, snap: !!film0, zap: clock - zapAt, beat: beat && !film0 && !calm && clock - beat.at < 1 ? { k: beat.k, t: clock - beat.at } : null });
+    stage.flames(fires); if (m) drawSigns(m, looks, film0 ? film0.blasts || [] : blasts);
     if (m && phase !== 'replay') {
       const beat = calm ? 0 : Math.sin(clock * 7) * 1.4, coop = isCoop();
       for (const y of [-BOX_Y, BOX_Y]) stage.ring(0, y, 19, '#ebede9', 2, 12, .65);
@@ -1829,6 +1942,8 @@ function draw() {
         if (coop && phase === 'plan' && isMine(b)) stage.ring(b.x, b.y, b.r + 10.5, '#efe8d5', 1.6, 10, .65);
       }
       if (phase === 'plan') stage.ring(m.ball.x, m.ball.y, m.ball.r + 4, '#ebede9', 1.5, 0, .75);
+      // While aiming: how far a Honk will reach, and which car has the Handbrake on.
+      if (/plan|show|wait_net/.test(phase)) for (const b of men) { if (b.honk) stage.ring(b.x, b.y, b.r + TUNE.honk.reach, '#e8c170', 2, 24, .5); if (b.handbrake) stage.ring(b.x, b.y, b.r + 9, '#ff3a2a', 2.4, 8, .85); }
       if (phase === 'plan') for (const b of m.bobbles) { const k = placing && m.hand[who], hot = k && (b.team === who && POWERS[k].use === 'bobble' || k === 'moveplayer'); if (hot) stage.ring(b.x, b.y, b.r + 11 + beat, '#efe8d5', 3); }
       if ((phase === 'plan' || canPre()) && sel && !placing) stage.ring(sel.x, sel.y, sel.r + 10 + beat * .45, '#f2da78', 2.8, 0, .95);
       const aiming = (drag && !drag.shift ? drag.b : null) || ((phase === 'plan' || canPre()) ? sel : null);
@@ -1840,6 +1955,7 @@ function draw() {
     const k = m && placing && spot && m.hand[who];
     stage.preview(k, spot?.x, spot?.y, spot?.a, k && m.canPlace(k, spot.x, spot.y, spot.a));
     stage.bits(bits);
+    if (training?.line && !DBG.on && /plan|show/.test(phase) && !paused) forecastDraw(stage.g, m, [plans[0], []], t => T(t).c);
     if (DBG.on && $('#dbg') && m && /plan|show|play|rest/.test(phase)) { debugDraw(stage.g, m, plans, phase, who, sel, t => T(t).c); if ($('#dbg').textContent !== DBG.text) $('#dbg').textContent = DBG.text; }
     const sunProg = m ? clamp((m.turn / Math.max(12, MODES[m.mode].goals * 6)) + (m.golden ? .35 : 0), 0, 1) : 0;
     stage.draw({ shake: calm ? 0 : shake, flash, spots, clock: calm ? 0 : clock % 1000, hype: calm ? 0 : cheer, dt: frameDt, sunProg });
@@ -1848,6 +1964,35 @@ function draw() {
 }
 
 const SPOTS = [[-170, -95], [170, -95], [-170, 95], [170, 95]], spots = SPOTS.map(s => [...s]); let cheer = 0;
+// Marks on a car's look for whatever power-up it carries, so live play, replays and shared links all draw the same signals.
+function signs(l, b, v, playing) {
+  const since = playing ? m.t - (b.late ? TUNE.late.hold : 0) : 0;
+  l.big = !!b.big; l.ghost = !!b.ghost; l.magnet = !!b.magnet; l.oily = !!b.oily && v > 25 && b.z <= 0;
+  l.lamp = !b.late ? 0 : !playing ? 1 : b.wait > 0 ? b.wait > TUNE.late.hold * .4 ? 1 : 2 : v > 60 && since < .55 ? 3 : 0;
+  l.brake = b.wait > 0 || b.brake > 0 && (calm || Math.floor(b.brake * 14) % 2 === 0) || !playing && !!(b.late || b.handbrake);
+  l.burn = !!b.nos && playing && !b.wait && since < 1 && v > 200 && b.z <= 0;
+  l.jet = l.burn ? Math.max(.25, 1 - since * .8) : 0;
+}
+// Tracks left behind: NOS sets its tyre tracks alight and scorches the grass, oil smears until the end of the turn.
+function layTracks(match, list) {
+  match.all.forEach((b, i) => {
+    const l = list[i]; if (!l?.burn && !l?.oily) { trails[i] = null; return; }
+    const was = trails[i] || [b.x, b.y], dx = b.x - was[0], dy = b.y - was[1], d = Math.hypot(dx, dy); trails[i] ||= was; if (d < 4) return; trails[i] = [b.x, b.y]; if (d > 90) return;
+    const c = dx / d, s = dy / d, n = Math.ceil(d / 5), back = b.ball ? 0 : 11;
+    for (let k = 1; k <= n; k++) for (const o of b.ball ? [0] : [-6.5, 6.5]) {
+      const x = was[0] + dx * k / n - c * back - s * o, y = was[1] + dy * k / n - s * back + c * o;
+      if (l.burn) { stage.mark(x, y, 3, '#17110b', .42); if (!calm) fires.push({ x, y, t: 0, life: rnd(.55, 1), s: rnd(5, 8.5) }); }
+      else stage.mark(x, y, b.ball ? 4 : 3, '#0f0e18', .42);
+    }
+  });
+  if (fires.length > 260) fires.splice(0, fires.length - 260);
+}
+// Rings on the turf round marked cars, and Honk's shockwave.
+function drawSigns(match, list, rings) {
+  match.bobbles.forEach((b, i) => { if (!list[i]?.magnet) return; for (let n = 0; n < 3; n++) { const k = calm ? (n + .5) / 3 : (clock * .7 + n / 3) % 1; stage.ring(b.x, b.y, b.r + 4 + (TUNE.magnet.reach - b.r) * (1 - k), n % 2 ? '#dfe6ee' : '#ff5a4a', 2.4, 0, Math.sin(k * Math.PI) * .5); } });
+  for (const [x, y, t] of rings) { const k = Math.min(1, t / .4), r = 18 + (TUNE.honk.reach + 20) * (1 - (1 - k) ** 2); stage.ring(x, y, r, '#fff3c4', 9 * (1 - k) + 2, 0, 1 - k); stage.ring(x, y, r * .72, '#e8c170', 5 * (1 - k) + 1, 0, (1 - k) * .7); }
+}
+
 function lights(dt) {
   cheer = Math.max(0, cheer - dt * .3);
   const goal = phase === 'rest' && m?.scored !== null && m?.scored !== undefined;
@@ -1883,7 +2028,13 @@ function tick(dt) {
   if (hintFlashT > 0) { hintFlashT -= dt; if (hintFlashT <= 0) { hintFlash = ''; hud(); } }
   for (const id of Object.keys(boxAges)) boxAges[id] += dt;
   lights(dt); shake = Math.max(0, shake - dt * 22); flash = Math.max(0, flash - dt * 1.4); pace += (1 - pace) * Math.min(1, dt * 7);
-  if (phase === 'replay' && film && !paused) roll(dt);
+  if (phase === 'replay' && film && !paused) { roll(dt); if (film) layTracks(film.m, film.looks); }
+  if (!paused || online()) {
+    const go = phase === 'replay' ? dt : dt * pace;
+    fires = fires.filter(f => (f.t += go) < f.life); if (blasts.length) blasts = blasts.map(([x, y, t]) => [x, y, t + go]).filter(b => b[2] < .4);
+    // Let a goal play out on the normal view until things calm down, hold still for a beat, then cut to the replay.
+    if (settling && !settling.held && m && phase === 'rest') { settling.t += dt; if (settling.t > 3 || settling.t > 1.7 && m.all.every(b => b.z <= 0 && Math.hypot(b.vx, b.vy) < 45)) { settling.held = true; later(.45, settling.go); } }
+  }
   waves = waves.map(([x, y, t, w]) => [x, y, t + dt, w]).filter(w => w[2] < 1.2);
   if (phase === 'menu' && idleCars.length && !$('#menu').hidden && $('#menu').className.includes('lobby')) {
     for (const item of idleCars) if (item.c.isConnected) item.p.tick(item.c, dt, calm);
@@ -1912,7 +2063,7 @@ function tick(dt) {
       pendingSave = null;
     }
   }
-  const live = () => phase === 'play' || (phase === 'rest' && m.scored !== null);
+  const live = () => phase === 'play' || (phase === 'rest' && m.scored !== null && !settling?.held);
   if (live()) {
     if (phase === 'play' && m.scored === null) {
       if (drama.onTarget) drama.eta = Math.max(0, drama.eta - dt * pace);
@@ -1959,7 +2110,10 @@ function tick(dt) {
     l.yaw += l.w * dt; l.w *= Math.exp(-2.2 * dt); l.arm = Math.max(0, l.arm - dt * 3); l.spin = (l.spin + dt * (phase === 'play' ? 10 + v * .06 : 4)) % TAU; l.lean = l.lean < .02 ? 0 : l.lean * Math.exp(-2.5 * dt);
     if (phase === 'show' && shown) l.way = to; else if (v > 20) l.way = Math.atan2(b.vy, b.vx);
     const tilt = calm || b.z > 0 ? 0 : phase === 'show' && shown ? -.1 * Math.hypot(...p) : phase === 'play' ? .16 * Math.min(1, v / TUNE.launch) : 0; l.tilt += (tilt - l.tilt) * Math.min(1, dt * 12);
-    l.prec += dt * 14; l.tum = b.z > 0 ? l.tum + dt * 7 : 0; Object.assign(l, { speed: v, air: b.z > 0, big: !!b.big, ghost: !!b.ghost, still: v < 15 && b.z <= 0 && phase !== 'play', phase, power: shown ? Math.hypot(...p) : 0, calm });
+    l.prec += dt * 14; l.tum = b.z > 0 ? l.tum + dt * 7 : 0; l.bounce = l.bounce > .02 ? l.bounce * Math.exp(-4.5 * dt) : 0; signs(l, b, v, phase === 'play' || phase === 'rest');
+    // NOS coughs flames out of its exhausts while it waits.
+    l.flame = Math.max(l.jet, (l.flame || 0) - dt * 7); if (b.nos && !calm && (b.wait > 0 || /plan|show|wait_net/.test(phase)) && Math.random() < dt * (phase === 'show' ? 5 : 1.1)) { l.flame = .7; snd.backfire(phase === 'show' ? .8 : .4); puff(b.x - Math.cos(l.yaw) * 22, b.y - Math.sin(l.yaw) * 22, 4, ['#ffd98a', '#ff9a3a', '#6b6660'], 3, 40, 1.8); }
+    Object.assign(l, { speed: v, air: b.z > 0, still: v < 15 && b.z <= 0 && phase !== 'play', phase, power: shown ? Math.hypot(...p) : 0, calm });
     if (phase === 'show' && shown && !calm && Math.hypot(...p) > .15 && Math.random() < dt * 5) {
       const c = Math.cos(l.yaw), s = Math.sin(l.yaw), side = Math.random() < .5 ? -6 : 6;
       bits.push({ x: b.x - c * 11 - s * side, y: b.y - s * 11 + c * side, z: 1.5, vx: -c * rnd(25, 55) + rnd(-15, 15), vy: -s * rnd(25, 55) + rnd(-15, 15), vz: rnd(20, 46), c: choose(MUD), t: rnd(.22, .42), s: rnd(1.3, 2.2) });
@@ -1973,6 +2127,7 @@ function tick(dt) {
       if (!calm && skid > 150 && Math.random() < dt * 12) bits.push({ x: b.x, y: b.y, z: 2, vx: b.vx * .18 + rnd(-35, 35), vy: b.vy * .18 + rnd(-35, 35), vz: rnd(34, 76), c: choose(MUD), t: rnd(.28, .5), s: rnd(1.8, 3.1) });
     }
   });
+  if (m && (phase === 'play' || phase === 'rest')) { const l = looks[m.bobbles.length]; if (l) signs(l, m.ball, Math.hypot(m.ball.vx, m.ball.vy), true); layTracks(m, looks); }
   bits = bits.filter(b => { b.t -= dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.vz -= 420 * dt; return b.t > 0; });
 }
 

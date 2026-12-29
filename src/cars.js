@@ -559,6 +559,36 @@ const shapes = (kind, c, d) => cache[kind + c + d] ??= (() => {
   };
 })();
 
+// Signals a car can show: brake lights, a Late Run traffic light, and NOS flames. Built the first time they are needed.
+const glowTex = () => { const c = document.createElement('canvas'); c.width = c.height = 64; const ctx = c.getContext('2d'), g = ctx.createRadialGradient(32, 32, 2, 32, 32, 31); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.35, 'rgba(255,255,255,.5)'); g.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); };
+const LAMPS = [['#ff2a1f', '#3a1210'], ['#ffb01f', '#3a2a0e'], ['#3cf25a', '#0f3316']];
+let signs = null;
+const signals = () => signs ??= {
+  red: new THREE.MeshBasicMaterial({ color: '#ff2418' }),
+  halo: new THREE.SpriteMaterial({ map: glowTex(), color: '#ff2a1a', transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending }), // over the body, so it shows whichever way the car faces
+  lamp: box(1.1, 2.3, 3.4),
+  case: bake([part(box(5.4, 13.6, 2.6), '#15171c', [0, 0, 0]), part(box(1, 4, 1), '#15171c', [0, -8.4, 0])]),
+  bulb: new THREE.CircleGeometry(1.75, 14),
+  on: LAMPS.map(([c]) => new THREE.MeshBasicMaterial({ color: c })), off: LAMPS.map(([, c]) => new THREE.MeshBasicMaterial({ color: c })),
+  jet: new THREE.ConeGeometry(1, 1, 8).translate(0, .5, 0).rotateZ(PI / 2), // base at the exhaust, tip along -X
+  hot: new THREE.MeshBasicMaterial({ color: '#ff7a1a', transparent: true, opacity: .85, depthWrite: false }), core: new THREE.MeshBasicMaterial({ color: '#fff0a0' }),
+};
+function showBrakes(g, on) {
+  const u = g.userData; if (!u.brakes) { if (!on) return; const K = signals(), { rx, halfW } = u.shapes; u.brakes = new THREE.Group(); u.body.add(u.brakes);
+    for (const s of [-1, 1]) { const m = new THREE.Mesh(K.lamp, K.red), h = new THREE.Sprite(K.halo); m.position.set(rx - .5, 7 - REST, s * (halfW - 1.9)); h.position.set(rx - 2.2, 7 - REST, s * (halfW - 1.9)); h.scale.setScalar(21); u.brakes.add(m, h); } }
+  u.brakes.visible = on;
+}
+// lamp: 0 none, 1 red, 2 amber, 3 green. The light always faces the camera, whichever way the car points.
+function showLight(g, lamp, turn) {
+  const u = g.userData; if (!u.light) { if (!lamp) return; const K = signals(); u.light = new THREE.Group(); u.light.add(solid(K.case, PAINT, .5)); u.bulbs = [0, 1, 2].map(i => { const m = new THREE.Mesh(K.bulb, K.off[i]); m.position.set(0, 4.2 - i * 4.2, 1.4); u.light.add(m); return m; }); u.light.position.y = (ROOF_AT[u.kind]?.[1] || 16) * SCALE_Y + 15; g.add(u.light); }
+  u.light.visible = !!lamp; if (!lamp) return; const K = signals(); u.light.rotation.set(-.45, turn, 0, 'YXZ'); u.bulbs.forEach((m, i) => { m.material = lamp === i + 1 ? K.on[i] : K.off[i]; m.scale.setScalar(lamp === i + 1 ? 1.12 : .9); });
+}
+// Twin exhaust flames, k from 0 (out) to 1 (flat out).
+function showFlames(g, k, t) {
+  const u = g.userData; if (!u.jets) { if (!k) return; const K = signals(), { rx } = u.shapes; u.jets = new THREE.Group(); u.pivot.add(u.jets); for (const s of [-1, 1]) for (const [mat, w] of [[K.hot, 1], [K.core, .55]]) { const m = new THREE.Mesh(K.jet, mat); m.position.set(rx - .4, 3.6 - MID, s * 4); m.userData.w = w; u.jets.add(m); } }
+  u.jets.visible = k > .02; if (k > .02) u.jets.children.forEach((m, i) => { const f = .75 + .25 * Math.sin(t * 61 + i * 2.3), w = m.userData.w; m.scale.set((5 + 15 * k) * f * w, 2.6 * w * (.6 + k * .4), 2.6 * w * (.6 + k * .4)); });
+}
+
 // Built facing +X, wheels on y = 0, centred on the origin, with a unified crisp silhouette outline and ground contact shadow.
 const SCALE_X = 1.04, SCALE_Y = 1.08, SCALE_Z = 1.2;
 export function makeCar(kind, color, dark, hat = null) {
@@ -656,8 +686,11 @@ export function updateCar(g, s, dt) {
   const beat = u.t * (30 * u.rpm + (revving ? 24 : 14) * pow);
   const hum = (Math.sin(beat) * .65 + Math.sin(beat * 1.63) * .35) * rev;
   u.steer += ((s.steer || 0) - u.steer) * Math.min(1, dt * 14);
-  body.position.set(s.arm * 2.2, REST - MID + hum, 0);
-  body.rotation.set(lr * .3 + tr + (s.roll || 0) * .22 + Math.sin(beat * .77) * rev * .045, 0, -(lf * .3 + tf));
+  // A Speed Bump throws the body up on its springs; it lands and settles.
+  const jolt = s.bounce && !s.calm ? s.bounce * Math.abs(Math.sin((1 - s.bounce) * 11)) : 0;
+  body.position.set(s.arm * 2.2, REST - MID + hum + jolt * 7, 0);
+  body.rotation.set(lr * .3 + tr + (s.roll || 0) * .22 + Math.sin(beat * .77) * rev * .045, 0, -(lf * .3 + tf) + (s.bounce && !s.calm ? Math.cos((1 - s.bounce) * 11) * s.bounce * .2 : 0));
+  showBrakes(g, !!s.brake); showLight(g, s.lamp || 0, s.yaw + (s.cam ? -PI / 2 : 0)); showFlames(g, s.flame || 0, u.t);
   const spin = revving && !s.calm ? pow * 20 * dt : Math.min(s.speed / WHEEL, 26) * dt * (s.fwd ?? 1);
   u.wheels.forEach((w, i) => { w.rotation.z = (w.rotation.z - spin) % (2 * PI); if (i >= 2) w.rotation.y = -u.steer; });
 

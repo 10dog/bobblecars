@@ -1,5 +1,5 @@
 // Debug panel: hitboxes, forecast, live TUNE sliders, and turn redo tools (D key).
-import { TUNE, AX, AY, GOAL_W, DEEP, ROUND, padOf, POWERS, PIECE, HALF, POSTS } from './rules.js';
+import { TUNE, AX, AY, DEEP, ROUND, padOf, POWERS, PIECE, HALF, postsOf, conesOf } from './rules.js';
 import { TAU } from './bots.js';
 import { flat, P, px, line } from './stage.js';
 
@@ -12,9 +12,19 @@ export function debugHit(d, m) { DBG.hits.push({ ...d, av: [d.a.vx, d.a.vy], bv:
 export function debugTrail(m) { const n = DBG.trail.length; if (!n || m.t - DBG.trail[n - 1].t > .025) DBG.trail.push({ t: m.t, at: m.all.map(b => [b.x, b.y, b.z]) }); }
 
 export function debugGuess(m, plans) {
-  const key = JSON.stringify([TUNE, plans, m.fields, m.fx, m.all.map(b => [b.x, b.y, b.r])]); if (key === DBG.key) return; DBG.key = key;
+  const key = JSON.stringify([TUNE, plans, m.fields, m.fx, m.home, m.all.map(b => [b.x, b.y, b.r, b.ghost, b.late, b.nos, b.handbrake, b.honk, b.magnet])]); if (key === DBG.key) return; DBG.key = key;
   const c = m.clone(), path = []; let first = null; c.say = (k, d) => { if (k === 'knock' && d.ball && !first) first = { ...d, bv: [d.b.vx, d.b.vy] }; }; c.launch(plans);
   for (let i = 0, end = false; !end && i < 1000; i++) { if (i % 3 === 0) path.push(c.all.map(b => [b.x, b.y, b.z])); end = c.step(); } DBG.guess = { path, first, scored: c.scored };
+}
+
+// Training's forecast: a dotted ball line with a ring where it stops, and a fainter line for each car that moves.
+export function forecastDraw(g, m, plans, colour) {
+  debugGuess(m, plans); const { path, scored } = DBG.guess, last = m.all.length - 1;
+  m.all.forEach((b, i) => {
+    const pts = path.map(f => f[i]), end = pts.at(-1), ball = i === last; if (Math.max(...pts.map(p => Math.hypot(p[0] - b.x, p[1] - b.y))) < 2) return;
+    const c = ball ? scored === null ? '#ffffff' : '#8ef07a' : colour(b.team), w = ball ? 3 : 2; pts.forEach((p, n) => { if (n % (ball ? 2 : 3) === 0) px(g, ...P(...p), w, w, c); });
+    for (let n = 0; n < 24; n++) px(g, ...P(end[0] + Math.cos(n / 24 * TAU) * b.r, end[1] + Math.sin(n / 24 * TAU) * b.r, end[2]), w, w, c);
+  });
 }
 
 const offText = d => { const o = Math.round(d.off * 10) / 10; return Math.abs(o) < .5 ? 'dead centre' : `${Math.abs(o)} off centre`; };
@@ -23,7 +33,7 @@ export function debugDraw(g, m, plans, phase, who, sel, colour) {
   const loop = (pts, c, shut = true) => pts.forEach((p, i) => { if (i || shut) line(g, at(...pts.at(i - 1)), at(...p), 1, c); }), circle = (x, y, r, c, z = 0) => loop(Array.from({ length: 28 }, (_, i) => [x + Math.cos(i / 28 * TAU) * r, y + Math.sin(i / 28 * TAU) * r, z]), c);
   const mine = phase === 'plan', shown = mine ? [0, 1].map(t => t === who ? plans[t] : []) : plans; if (mine || phase === 'show') debugGuess(m, shown);
   if (DBG.boxes) {
-    const p = padOf(m.fx.bumpers), W1 = '#73bed3';
+    const p = padOf(m.fx.bumpers), W1 = '#73bed3', GOAL_W = m.goalW;
     for (const s of [-1, 1]) {
       loop([[-AX + ROUND, AY * s], [AX - ROUND, AY * s]], W1, false);
       loop([[AX * s, -AY + ROUND], [AX * s, -GOAL_W], [(AX + DEEP) * s, -GOAL_W], [(AX + DEEP) * s, GOAL_W], [AX * s, GOAL_W], [AX * s, AY - ROUND]], W1, false);
@@ -33,11 +43,12 @@ export function debugDraw(g, m, plans, phase, who, sel, colour) {
         loop([-1, 1].map(k => c((p.face + k * p.half) * HALF, (p.face - k * p.half) * HALF)), '#e8c170', false);
       }
     }
-    for (const [x, y] of POSTS) circle(x, y, 4, '#e8c170');
+    for (const [x, y] of postsOf(GOAL_W)) circle(x, y, 4, '#e8c170');
     for (const bx of m.boxes) circle(bx.x, bx.y, 19, '#e8c170');
     for (const f of m.fields) {
       const q = PIECE[f.kind], c = Math.cos(f.a || 0), s = Math.sin(f.a || 0);
-      if (q.hx) loop([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [f.x + i * q.hx * c - j * q.hy * s, f.y + i * q.hx * s + j * q.hy * c]), '#e8c170');
+      if (f.kind === 'cones') conesOf(f).forEach(([x, y], i) => { if (!(f.down >> i & 1)) circle(x, y, q.cone, '#e8c170'); });
+      else if (q.hx) loop([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [f.x + i * q.hx * c - j * q.hy * s, f.y + i * q.hx * s + j * q.hy * c]), '#e8c170');
       else circle(f.x, f.y, q.r, '#e8c170');
       if (f.kind === 'boost') line(g, at(f.x, f.y), at(f.x + c * 60, f.y + s * 60), 1, '#e8c170');
     }

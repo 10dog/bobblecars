@@ -16,10 +16,10 @@ Turn-based car football. Plain ES modules, zero build step. The only runtime dep
 - `src/bots.js` — small maths helpers and the WebAudio synthesizer
 - `src/toon.js` — cel-shading kit: toon materials, ink outlines, `bake()` for merging parts, `fade()`, thumbnails
 - `src/cars.js` — the five car clubs: models, juice, cosmetic wear, thumbnails
-- `src/props.js` — power-up pieces, supply crate, corner bumpers
+- `src/props.js` — power-up pieces, traffic cones, supply crate, corner bumpers
 - `src/stage.js` — Three.js scene: camera, pitch, crowd, goals, ball, decals, particles, pointer-to-pitch picking
 - `src/debug.js` — debug overlay (`D` key), hitboxes, forecast, live `TUNE` sliders
-- `src/game.js` — screens, input/aiming, HUD, main loop
+- `src/game.js` — screens, input/aiming, HUD, Training mode, power-up signals, replays, main loop
 
 ## Invariants
 

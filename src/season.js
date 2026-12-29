@@ -150,11 +150,23 @@ export function nextFixture(season) {
   return null;
 }
 
-// Simulate a realistic 3-goal / Golden Goal AI-vs-AI league match score.
-function simAiMatch(rng) {
-  const winGoals = rng() < .75 ? 3 : 2;
-  const loseGoals = Math.floor(rng() * winGoals);
-  return rng() < .5 ? [winGoals, loseGoals] : [loseGoals, winGoals];
+// How each club plays when the computer plays itself. What a club gains up front it gives away at the back,
+// so attack x defence stays close to 1 and no style wins the league more often. It only shapes the scorelines.
+export const TENDENCY = {
+  van: { atk: 1, def: 1 }, bus: { atk: .62, def: 1.62 }, cab: { atk: .85, def: 1.18 }, fourby: { atk: .95, def: 1.06 }, mini: { atk: 1.12, def: .9 },
+  tractor: { atk: 1.6, def: .62 }, rally: { atk: 1.18, def: .85 }, muscle: { atk: 1.32, def: .76 }, camper: { atk: .84, def: 1.18 }, pickup: { atk: 1.05, def: .96 },
+  gt: { atk: 1.35, def: .78 }, limo: { atk: .82, def: 1.26 },
+};
+const CHANCES = 22, CHANCE = .11; // chances per side in a match, and how often a neutral one goes in
+
+// Quick computer-against-computer result: first to 3, or the leader when chances run out, or Golden Goal when level.
+export function simAiMatch(home, away, rng) {
+  const h = TENDENCY[home] || TENDENCY.van, a = TENDENCY[away] || TENDENCY.van, score = [0, 0], odds = [CHANCE * h.atk / a.def, CHANCE * a.atk / h.def];
+  for (let n = 0; Math.max(...score) < 3 && (n < CHANCES || score[0] === score[1]); n++) {
+    const first = rng() < .5 ? 0 : 1; // whoever attacks first in each spell is a coin toss, so home sides get no edge
+    for (const t of [first, 1 - first]) if (rng() < odds[t]) { score[t]++; if (score[t] === 3 || n >= CHANCES) break; }
+  }
+  return score;
 }
 
 function addResult(table, home, away, hg, ag) {
@@ -205,7 +217,7 @@ export function recordSeasonMatch(season, career, gf, ga, carStats = [], rng = M
       if (h === season.club || a === season.club) {
         addResult(season.table, h, a, h === season.club ? gf : ga, a === season.club ? gf : ga);
       } else {
-        const [hg, ag] = simAiMatch(rng);
+        const [hg, ag] = simAiMatch(h, a, rng);
         addResult(season.table, h, a, hg, ag);
       }
     }

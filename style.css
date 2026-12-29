@@ -78,6 +78,18 @@ body:not(.tuning) #fps{display:none}
 #ui.btns-side.cb-right #nextcar{left:auto;right:12px;top:calc(70% + 60px);bottom:auto}
 
 /* Touch field-item confirm & rotate bar */
+/* Training: tools on top, every power-up underneath */
+#trainbar{position:absolute;left:12px;right:236px;bottom:8px;display:grid;gap:6px;justify-items:start}
+#ui.btns-side #trainbar{right:12px}
+#trainbar>div{display:flex;flex-wrap:wrap;gap:5px;align-items:center;max-width:100%}
+#trainbar i{width:6px}
+#trainbar button{min-height:32px;height:32px;padding:0 11px;font-size:13px;border-width:2px;box-shadow:2px 2px 0 var(--ink)}
+#trainbar .tpowers button{width:36px;height:36px;padding:0;display:grid;place-items:center;background:var(--green);color:var(--glow)}
+#trainbar .tpowers button:hover:not(:disabled){background:var(--felt)}
+#trainbar .tpowers button[aria-pressed=true]{background:var(--glow);color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink),2px 2px 0 var(--ink)}
+#trainbar .tpowers svg{width:22px;height:22px}
+#trainbar [data-t=reset]{background:var(--brass)}
+#ui.training #placebar{bottom:calc(var(--bar) + 16px)}
 #placebar{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);display:flex;align-items:stretch;gap:6px;z-index:3}
 #placebar button{min-height:44px;height:44px;padding:0 14px;font:600 14px/1 var(--ui);background:var(--cream);color:var(--ink)}
 #placebar #rotl,#placebar #rotr{min-width:46px;padding:0;font-size:20px;background:var(--green);color:var(--glow)}
@@ -115,6 +127,11 @@ body:not(.tuning) #fps{display:none}
 /* Match notices, broadcast replay pill, and goal board */
 #shout{position:absolute;inset:0;display:grid;pointer-events:none;place-items:start center;padding-top:64px;z-index:2}
 #shout.small span{font:400 26px/1 var(--disp);letter-spacing:.5px;background:var(--ink);color:var(--cream);border:2px solid var(--brass);border-left:10px solid var(--c);padding:6px 16px;box-shadow:4px 4px 0 rgba(0,0,0,.45);animation:note 1.6s steps(8) both}
+/* Instant power-up banner */
+#shout.small.call span{display:grid;grid-template-columns:44px auto;column-gap:12px;align-items:center;max-width:min(560px,92%);padding:8px 18px 8px 10px;border-width:3px;border-left-width:12px}
+#shout.call svg{grid-row:1 / 3;width:44px;height:44px;padding:6px;background:var(--c);color:var(--ink)}
+#shout.call b{font:400 34px/1 var(--disp);letter-spacing:1px;text-transform:uppercase;color:var(--glow)}
+#shout.call small{font:600 13px/1.25 var(--ui);letter-spacing:0;color:var(--cream)}
 #shout.replay{place-items:end center;padding:0 0 14px}
 #shout.replay .rbar{display:flex;align-items:center;gap:12px;background:rgba(20,24,28,.94);color:var(--cream);border:2px solid var(--brass);border-left:8px solid var(--c);padding:6px 14px;box-shadow:4px 4px 0 var(--ink)}
 #shout.replay .rtag{font:400 24px/1 var(--disp);color:var(--glow);letter-spacing:2px;text-transform:uppercase}
@@ -160,6 +177,7 @@ legend{padding:0;margin-bottom:6px;font:700 12px/1 var(--ui);letter-spacing:.8px
 .brand .sub{display:block;font:700 12px/1 var(--ui);letter-spacing:2px;text-transform:uppercase;color:var(--red);margin-bottom:4px}
 .cta{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .cta .main{grid-column:1 / -1;min-height:56px;font-size:34px}
+.cta .wide{grid-column:1 / -1}
 .cta button{min-height:46px;font-size:15px}
 .subcta{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
 .subcta button{background:var(--shade);font-size:14px}
@@ -312,6 +330,15 @@ dd{margin:2px 0 0;color:var(--faded);font-size:13px;line-height:1.25}
   #shout.replay .rbar{padding:4px 12px;gap:8px}
   #shout.replay .rtag{font-size:18px}
   #shout.replay .rsub{font-size:11px}
+  #shout.small.call span{grid-template-columns:28px auto;column-gap:8px;padding:4px 10px 4px 6px}
+  #shout.call svg{width:28px;height:28px;padding:3px}
+  #shout.call b{font-size:20px}
+  #shout.call small{font-size:11px}
+  #trainbar{left:max(6px,var(--sal));right:150px;bottom:max(4px,var(--sab));gap:4px}
+  &.btns-side #trainbar{right:max(6px,var(--sar))}
+  #trainbar>div{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  #trainbar button{flex:none;min-height:28px;height:28px;padding:0 8px;font-size:12px}
+  #trainbar .tpowers button{width:31px;height:31px}
   #actions{right:10px;bottom:max(5px,var(--sab));gap:6px}
   #start{height:42px;box-shadow:3px 3px 0 var(--ink)}
   #clock{width:40px;font-size:26px;border-width:2px;border-right:0}
