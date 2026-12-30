@@ -1,16 +1,16 @@
-// The ten car clubs: gritty low-poly models, home/away kits, cosmetic juice, wear, and thumbnails.
+// The twelve car clubs: gritty low-poly models, home/away kits, cosmetic juice, wear, and thumbnails.
 // Looks only; never touches the rules.
 import { THREE, PAINT, toon, bake, solid, box, drum, fade, snapshot, renderThumb, refine } from './toon.js';
 
 export const CLUBS = {
   van: { name: 'White Van', club: 'Van United', code: 'VAN', c: '#f2b838', d: '#7a4a16', away: { c: '#f0ece1', d: '#5a6069' } },
-  bus: { name: 'Double Decker', club: 'Double Deckers', code: 'BUS', c: '#d9342b', d: '#6b1614', away: { c: '#2e7d4f', d: '#154028' } },
+  bus: { name: 'Double Decker', club: 'Double Deckers', code: 'BUS', c: '#d9342b', d: '#6b1614', away: { c: '#45a56c', d: '#154028' } },
   cab: { name: 'Black Cab', club: 'Black Cabs', code: 'CAB', c: '#30353d', d: '#14171c', away: { c: '#8f2d45', d: '#3d121d' } },
   fourby: { name: '4x4', club: '4x4x2s', code: '442', c: '#4f86d9', d: '#1e3660', away: { c: '#d9b878', d: '#5c4520' } },
   mini: { name: 'Mini', club: 'The Minis', code: 'MIN', c: '#38b6d9', d: '#195470', away: { c: '#f0c430', d: '#755710' } },
-  tractor: { name: 'Tractor', club: 'Tractor Boys', code: 'TRA', c: '#388c42', d: '#e8c238', away: { c: '#c9382b', d: '#e8dfc5' } },
+  tractor: { name: 'Tractor', club: 'Tractor Boys', code: 'TRA', c: '#379a46', d: '#e8c238', away: { c: '#c9382b', d: '#e8dfc5' } },
   rally: { name: '90s Rally', club: 'The Boy Racers', code: 'BOY', c: '#2d62d9', d: '#e3b530', away: { c: '#dde3ea', d: '#c92a2a' } },
-  muscle: { name: 'Muscle Car', club: 'Muscle Soccer Club', code: 'MSC', c: '#e6562e', d: '#691f10', away: { c: '#2b4c8c', d: '#142342' } },
+  muscle: { name: 'Muscle Car', club: 'Muscle Car Soccer Club', code: 'MSC', c: '#e6562e', d: '#691f10', away: { c: '#2b4c8c', d: '#142342' } },
   camper: { name: 'Camper', club: 'The Campers', code: 'CMP', c: '#3db89e', d: '#18574c', away: { c: '#e68a35', d: '#6e3810' } },
   pickup: { name: 'Pickup', club: 'Flatbed FC', code: 'FLT', c: '#d97e32', d: '#5e2f12', away: { c: '#8c58b8', d: '#3b1e54' } },
   gt: { name: 'Continental GT', club: 'Scuderia Veloce', code: 'VEL', boss: true, c: '#c92626', d: '#e3b530', away: { c: '#d8dde3', d: '#9c2020' } },
@@ -21,7 +21,7 @@ export const BOSS_CLUBS = Object.keys(CLUBS).filter(k => CLUBS[k].boss);
 
 // Roof topper anchor [x, y] per vehicle so hats sit flush on every silhouette.
 const ROOF_AT = {
-  van: [-5.5, 19.3], bus: [-1.0, 22.8], cab: [-3.0, 16.8], fourby: [-5.6, 17.5],
+  van: [-5.5, 18.3], bus: [-1.0, 22.8], cab: [-3.4, 16.6], fourby: [-5.6, 17.5],
   mini: [-4.2, 15.0], tractor: [-6.2, 21.8], rally: [-2.6, 14.3], muscle: [-3.8, 13.6],
   camper: [-2.4, 18.4], pickup: [2.0, 16.6], gt: [-1.5, 12.1], limo: [-1.5, 15.0],
 };
@@ -95,19 +95,31 @@ function cabin(color, [a, b, c, d], y0, y1, w, k, wins, rear = true) {
 
 const lower = (color, pts, w, k = .04, y0 = 3, y1 = 9) => part(side(pts, w, k, y0, y1), color, [0, 0, 0]);
 
-// Dark recessed wheel wells + underbody chassis + exhaust pipe + subtle road grime.
-function underbody(len, halfW, axF = AXLE, axR = -AXLE, trike = false) {
+// A curved wheel-arch flare over both wheels of an axle. It stays just inside the tyre, so it never widens the car.
+function arch(color, x, halfW, { r = 3.25, t = .95, y = WHEEL, out = .7, deep = 1.6, from = .1, to = PI - .1, n = 6 } = {}) {
+  const ring = R => Array.from({ length: n + 1 }, (_, i) => { const a = from + (to - from) * i / n; return new THREE.Vector2(Math.cos(a) * R, Math.sin(a) * R); });
+  const g = new THREE.ExtrudeGeometry(new THREE.Shape([...ring(r + t), ...ring(r).reverse()]), { depth: deep, bevelEnabled: false }).translate(0, 0, -deep / 2);
+  return twin(g, color, [x, y, halfW + out - deep / 2]);
+}
+
+// Round headlight sitting proud of its chrome ring.
+const lamp = (x, y, z, r = 1.35) => [
+  ...twin(drum(r + .25, .8, 10), CHROME, [x, y, z], [0, 0, PI / 2]),
+  ...twin(drum(r, .8, 10), LAMP, [x + .3, y, z], [0, 0, PI / 2]),
+];
+
+// Door mirrors, kept inside the width of the tyres.
+const mirrors = (x, y, halfW) => twin(box(.9, 1.9, 1.7), TRIM, [x, y, halfW + .05]);
+
+// Dark wheel wells + underbody chassis + exhaust tucked under the rear bumper + mud thrown up behind the front wheels.
+function underbody(len, halfW, axF = AXLE, axR = -AXLE) {
   const halfL = len / 2;
-  const frontWells = trike
-    ? [part(drum(3.35, 3.0, 12), DARK, [axF, 3.2, 0], [PI / 2, 0, 0])]
-    : twin(drum(3.35, 1.9, 12), DARK, [axF, 3.2, halfW - 1.35], [PI / 2, 0, 0]);
   return [
     part(box(len - 4, 2.0, halfW * 1.42), DARK, [0, 3.0, 0]),
-    ...frontWells,
-    ...twin(drum(3.35, 1.9, 12), DARK, [axR, 3.2, halfW - 1.35], [PI / 2, 0, 0]),
-    part(drum(.75, 3.4, 8), '#6b6f75', [-halfL - 1.0, 2.5, 3.6], [0, 0, PI / 2]),
-    ...twin(box(6.0, .9, .3), MUD, [1.5, 3.2, halfW + .05]),
-    ...twin(box(3.0, 1.4, .3), MUD, [-4.8, 3.5, halfW + .05]),
+    ...[axF, axR].flatMap(x => twin(drum(3.35, 1.9, 14), DARK, [x, 3.7, halfW - .8], [PI / 2, 0, 0])),
+    part(drum(.75, 3.4, 8), '#6b6f75', [-halfL + .5, 2.4, 3.6], [0, 0, PI / 2]),
+    ...twin(box(5.4, .9, .9), MUD, [axF - 7.0, 3.4, halfW - .25]),
+    ...twin(box(2.6, 1.55, .9), MUD, [axF - 5.4, 3.8, halfW - .25]),
   ];
 }
 
@@ -122,7 +134,7 @@ function lights(fx, rx, hy, ty, halfW) {
   ];
 }
 
-// Ten distinct silhouettes (all fit comfortably on the r=17.5 circle).
+// Twelve distinct silhouettes, all sized around the r=17.5 hitbox circle.
 const MODELS = {
   // Tall flat-nosed panel van: short stubby hood, high boxy cargo body, bold livery band, rear doors, roof rack + ladder.
   van: (c, d) => ({
@@ -130,17 +142,18 @@ const MODELS = {
     lid: [[12.6, 9.4], [17.0, 8.2], 11.8],
     bumper: TRIM,
     parts: [
-      part(side([[-17.0, 3.4], [7.2, 3.4], [7.2, 17.6], [-17.0, 17.6]], 14.8, .05, 3.4, 17.6), c, [0, 0, 0]),
+      part(side([[-17.0, 3.4], [7.2, 3.4], [7.4, 16.6], [6.4, 17.6], [-16.2, 17.6], [-17.0, 16.6]], 14.8, .05, 3.4, 17.6), c, [0, 0, 0]),
       lower(c, [[6.4, 3.2], [16.8, 3.2], [17.2, 8.2], [12.6, 9.6], [6.4, 9.6]], 14.6, .03),
       ...cabin(c, [6.2, 6.2, 9.6, 12.8], 9.4, 16.9, 14.2, .07, [[7.8, 7.8, 9.2, 11.4]], false),
       // Clean panel-van rubber side rub-strip (no coloured stripe on the white van)
       ...twin(box(24.0, 1.0, .32), TRIM, [-4.9, 5.4, 7.42]),
       part(box(.3, 12.4, .4), TRIM, [-17.05, 10.2, 0]),
       ...twin(box(.5, 3.6, 4.4), GLASS, [-17.0, 13.6, 3.3]),
-      // Roof rack bars + wooden ladder on one side
-      ...[-13.5, -5.5, 2.5].map(x => part(box(.9, .8, 12.4), TRIM, [x, 18.1, 0])),
-      ...[.8, 4.6].map(z => part(box(20.5, .8, .85), WOOD, [-5.5, 18.8, z])),
-      ...[-14, -10.5, -7, -3.5, 0, 3.5].map(x => part(box(.75, .55, 3.8), WOOD, [x, 18.8, 2.7])),
+      // Roof rack bolted to the roof + wooden ladder strapped along one edge, clear of the roof topper
+      ...[-13.5, -5.5, 2.5].map(x => part(box(.9, .9, 12.8), TRIM, [x, 17.85, 0])),
+      ...[3.7, 6.1].map(z => part(box(20.5, .8, .75), WOOD, [-5.5, 18.6, z])),
+      ...[-14, -10.5, -7, -3.5, 0, 3.5].map(x => part(box(.75, .5, 2.4), WOOD, [x, 18.6, 4.9])),
+      ...mirrors(11.0, 10.6, 7.1),
       ...lights(17.0, -17.0, 6.8, 6.8, 7.4),
       ...underbody(34, 7.4, 11.0, -10.6),
     ],
@@ -160,7 +173,7 @@ const MODELS = {
       part(side([[-17.2, 12.8], [16.6, 12.8], [17.0, 20.6], [15.4, 22.6], [-15.4, 22.6], [-17.2, 20.8]], 14.8, .05, 12.8, 22.6), c, [0, 0, 0]),
       // Subtle cream pinstripe along the sides between decks (leaves the front boldly red)
       ...twin(box(30.4, 1.0, .35), CREAM, [-2.0, 12.8, 7.45]),
-      part(box(34.0, 1.1, 15.0), d, [-.2, 4.1, 0]),
+      part(box(34.4, 1.1, 15.0), d, [-.1, 4.1, 0]),
       // Side windows: lower deck (3 bays) + upper deck (4 bays) with crisp red pillars between
       ...[-11.8, -3.4, 5.0].map(x => part(box(6.4, 3.4, 15.05), GLASS, [x, 9.6, 0])),
       ...[-12.4, -4.4, 3.6, 11.2].map(x => part(box(6.0, 3.8, 14.95), GLASS, [x, 17.6, 0])),
@@ -174,15 +187,16 @@ const MODELS = {
       part(box(.85, .65, 4.8), TAXI, [16.9, 14.4, 0]),
       // Rear upper & lower windows + recessed rear-left boarding alcove
       part(box(.7, 3.6, 10.8), GLASS, [-17.1, 17.6, 0]),
-      part(box(.7, 3.4, 7.6), GLASS, [-17.1, 9.6, -2.0]),
-      part(box(2.2, 8.6, 4.0), DARK, [-16.2, 7.8, 5.0]),
+      part(box(.7, 3.4, 7.6), GLASS, [-17.1, 9.6, 2.0]),
+      // Open boarding platform on the nearside rear corner, with its grab pole
+      part(box(3.6, 7.5, 4.4), DARK, [-15.5, 8.4, -5.3]),
+      part(drum(.35, 7.6, 6), CREAM, [-17.15, 8.45, -7.35]),
       // Roof vents only (keeps roof unmistakably solid red)
       ...[-7.5, 5.5].map(x => part(box(3.2, .7, 3.4), TRIM, [x, 22.9, 0])),
       // Proud chrome Routemaster radiator grille + round headlights on red front wings
       part(box(.9, 3.8, 5.0), CHROME, [17.15, 6.1, 0]),
       part(box(1.0, 3.0, 3.8), TRIM, [17.2, 6.1, 0]),
-      ...twin(drum(1.25, 1.2, 10), LAMP, [17.0, 6.2, 5.2], [0, 0, PI / 2]),
-      ...twin(drum(1.45, .8, 10), CHROME, [16.7, 6.2, 5.2], [0, 0, PI / 2]),
+      ...lamp(17.1, 6.3, 5.0, 1.3),
       ...twin(box(.9, 2.2, 1.8), RED, [-17.2, 6.4, 5.4]),
       ...underbody(34.4, 7.4, 11.2, -10.8),
     ],
@@ -193,6 +207,7 @@ const MODELS = {
     axF: 10.6, axR: -10.4, halfW: 7.2, fx: 16.8, rx: -16.6,
     lid: [[6.4, 9.4], [15.8, 8.2], 9.2],
     bumper: CHROME,
+    sign: [1.7, 17.75],
     parts: [
       // Lower body with proud upright nose & rounded boot
       lower(c, [[-16.2, 3.2], [16.4, 3.2], [16.8, 8.2], [6.4, 9.6], [-10.6, 9.6], [-16.4, 7.8]], 14.2, .05),
@@ -200,18 +215,18 @@ const MODELS = {
       ...cabin(c, [-11.0, -9.2, 3.6, 6.6], 9.4, 16.6, 13.6, .12, [[-9.2, -8.2, -3.4, -3.4], [-2.2, -2.2, 2.4, 5.2]]),
       // Bulbous front wings + chrome side trim
       ...twin(side([[6.0, 3.2], [16.2, 3.2], [16.4, 7.2], [12.4, 8.4], [6.6, 8.0]], 1.8), c, [0, 0, 6.4]),
-      ...twin(box(27.0, .45, .35), CHROME, [-.4, 7.2, 7.25]),
+      ...twin(box(30.4, .5, .8), CHROME, [.3, 7.35, 6.98]),
+      // Bright window line and roof gutters: these catch the light, so the paint can stay black
+      ...twin(box(17.0, .4, .7), CHROME, [-2.4, 9.75, 6.6]),
+      ...twin(box(12.4, .45, .45), CHROME, [-2.8, 16.6, 5.8]),
       // Iconic proud upright chrome radiator grille + round headlights
       part(box(1.1, 4.4, 5.0), CHROME, [16.5, 6.4, 0]),
       part(box(1.2, 3.6, 3.8), TRIM, [16.6, 6.4, 0]),
-      ...twin(drum(1.35, 1.4, 10), LAMP, [16.1, 7.1, 5.1], [0, 0, PI / 2]),
-      ...twin(drum(1.55, 1.0, 10), CHROME, [15.7, 7.1, 5.1], [0, 0, PI / 2]),
+      ...lamp(16.6, 6.9, 4.9, 1.45),
       ...twin(box(.9, 2.2, 1.8), RED, [-16.2, 6.4, 5.2]),
-      // Bright yellow TAXI sign on top of the windscreen (instant overhead read)
-      part(box(2.4, 1.7, 5.6), TRIM, [4.0, 17.3, 0]),
-      part(box(2.55, 1.2, 4.8), TAXI, [4.0, 17.35, 0]),
-      // Subtle top-down roof sheen strip
-      part(box(9.0, .3, 6.2), d, [-3.0, 16.65, 0]),
+      // Yellow TAXI sign standing on the front of the roof, yellow on top too so it reads from overhead
+      part(box(2.7, .7, 6.2), TRIM, [1.7, 16.75, 0]),
+      part(box(2.1, 1.5, 5.6), TAXI, [1.7, 17.75, 0]),
       ...underbody(32.5, 7.2, 10.6, -10.4),
     ],
   }),
@@ -223,15 +238,17 @@ const MODELS = {
     bumper: TRIM,
     parts: [
       lower(c, [[-15.2, 4.0], [15.6, 4.0], [16.0, 9.0], [5.2, 9.9], [-15.2, 9.9]], 14.6, .03, 4.0, 9.9),
-      ...cabin(c, [-14.8, -13.6, 2.2, 5.4], 9.8, 16.8, 14.0, .09, [[-13.0, -12.4, -7.2, -7.2], [-6.0, -6.0, 1.4, 4.2]]),
-      part(box(16.2, .7, 12.9), CREAM, [-5.6, 17.0, 0]),
-      ...twin(box(14.8, .65, .65), TRIM, [-5.8, 17.6, 5.2]),
-      ...twin(box(7.8, 2.6, 1.2), TRIM, [10.6, 5.0, 7.05]),
-      ...twin(box(7.8, 2.6, 1.2), TRIM, [-9.8, 5.0, 7.05]),
+      ...cabin(c, [-14.8, -13.8, 2.8, 5.0], 9.8, 16.8, 14.0, .08, [[-13.2, -12.8, -7.2, -7.2], [-6.0, -6.0, 2.0, 3.9]]),
+      part(box(17.4, .7, 13.2), WHITE, [-5.5, 17.0, 0]),
+      ...twin(box(14.8, .7, .65), TRIM, [-5.8, 17.55, 5.4]),
       part(box(30.6, 1.3, 14.85), d, [.2, 5.2, 0]),
-      ...twin(box(1.1, 4.4, .9), TRIM, [16.7, 6.6, 4.4]),
-      part(box(1.0, .9, 9.8), TRIM, [16.7, 8.2, 0]),
-      ...twin(drum(1.3, 1.2, 10), LAMP, [15.8, 7.5, 5.2], [0, 0, PI / 2]),
+      ...arch(TRIM, 10.6, 7.3, { t: 1.2 }),
+      ...arch(TRIM, -9.8, 7.3, { t: 1.2 }),
+      // Slatted grille between round lamps, behind a bullbar that leaves the lamps clear
+      part(box(.9, 3.0, 6.6), TRIM, [15.8, 7.0, 0]),
+      ...lamp(15.9, 7.3, 5.2, 1.3),
+      ...twin(box(1.1, 4.6, .8), TRIM, [16.7, 6.5, 2.6]),
+      part(box(1.0, .9, 8.4), TRIM, [16.7, 8.6, 0]),
       ...twin(box(.9, 2.2, 2.2), RED, [-15.2, 7.4, 5.3]),
       part(drum(3.4, 2.2, 14), TYRE, [-16.3, 9.4, 0], [0, 0, PI / 2]),
       part(drum(1.8, 2.4, 10), RIM, [-16.3, 9.4, 0], [0, 0, PI / 2]),
@@ -243,7 +260,7 @@ const MODELS = {
   // Classic compact Mini: stubby wheelbase, contrast white roof, twin bonnet stripes, round lamps.
   mini: (c, d) => ({
     axF: 8.6, axR: -8.6, halfW: 6.9, fx: 13.6, rx: -13.6,
-    lid: [[4.8, 8.8], [13.0, 7.4], 10.4, [2.2, 1.0]],
+    lid: [[4.8, 8.8], [13.0, 7.4], 10.4, [1.5, 1.5, 2.2]],
     bumper: CHROME,
     parts: [
       lower(c, [[-13.2, 3.0], [13.2, 3.0], [13.6, 7.4], [4.8, 8.9], [-13.4, 8.9]], 13.8, .05),
@@ -251,12 +268,11 @@ const MODELS = {
       // Classic contrast white roof cap
       part(box(12.6, .75, 11.6), WHITE, [-4.2, 14.55, 0]),
       // Chunky black arch flares + lower sill
-      ...twin(box(6.6, 2.0, .9), TRIM, [8.6, 4.6, 6.7]),
-      ...twin(box(6.6, 2.0, .9), TRIM, [-8.6, 4.6, 6.7]),
+      ...arch(TRIM, 8.6, 6.9, { t: .8 }),
+      ...arch(TRIM, -8.6, 6.9, { t: .8 }),
       part(box(26.4, .9, 14.0), d, [0, 4.6, 0]),
       // Cute round headlights + wide chrome grille
-      ...twin(drum(1.4, 1.3, 10), LAMP, [13.2, 6.8, 4.6], [0, 0, PI / 2]),
-      ...twin(drum(1.6, .9, 10), CHROME, [12.8, 6.8, 4.6], [0, 0, PI / 2]),
+      ...lamp(13.4, 6.7, 4.7, 1.55),
       part(box(.9, 2.0, 5.6), CHROME, [13.4, 6.1, 0]),
       part(box(1.0, 1.3, 4.8), TRIM, [13.45, 6.1, 0]),
       ...twin(box(.9, 2.2, 1.6), RED, [-13.2, 6.5, 5.2]),
@@ -268,26 +284,27 @@ const MODELS = {
   rally: (c, d) => ({
     axF: 10.8, axR: -10.6, halfW: 7.3, fx: 17.2, rx: -17.0,
     lid: [[6.4, 8.8], [16.6, 7.4], 11.4],
+    lidParts: [part(box(4.8, 1.3, 5.2), c, [4.0, .85, 0]), part(box(.5, .8, 4.4), DARK, [6.3, .95, 0])],
     bumper: TRIM,
     rimColor: d,
     parts: [
       lower(c, [[-16.8, 3.1], [16.8, 3.1], [17.2, 7.4], [6.4, 8.9], [-9.4, 8.9], [-17.0, 8.3]], 14.6, .04),
       ...cabin(c, [-9.6, -6.6, 2.0, 6.6], 8.8, 14.2, 13.6, .15, [[-7.2, -5.8, -1.8, -1.8], [-.7, -.7, 1.2, 5.0]]),
-      // Prominent bonnet air scoop + roof vent
-      part(box(4.8, 1.15, 5.2), c, [10.4, 8.9, 0], [0, 0, -.12]),
-      part(box(.6, .75, 4.2), DARK, [12.7, 8.75, 0]),
-      part(box(2.6, .75, 2.6), c, [.2, 14.45, 0]),
-      // Big 90s rally rear wing with endplates
-      ...twin(box(1.6, 4.2, .7), c, [-15.2, 10.4, 5.4]),
-      part(box(3.0, .7, 13.6), c, [-15.4, 12.6, 0], [0, 0, .08]),
-      ...twin(box(3.4, 1.8, .55), d, [-15.4, 12.6, 6.8]),
-      // Bold rally livery side slash + wide wheel arch flares
-      ...twin(box(28.0, 1.2, .35), d, [-.5, 5.5, 7.35]),
-      ...twin(box(7.2, 2.0, .9), c, [10.8, 4.7, 7.1]),
-      ...twin(box(7.2, 2.0, .9), c, [-10.6, 4.7, 7.1]),
+      // Roof vent (the bonnet scoop is on the lid)
+      part(box(1.5, .7, 2.6), c, [1.0, 14.4, 0]),
+      // Big 90s rally rear wing: accent blade between body-coloured endplates
+      ...twin(box(1.6, 4.4, .7), c, [-15.2, 10.3, 5.0]),
+      part(box(3.2, .7, 13.4), d, [-15.4, 12.6, 0], [0, 0, .08]),
+      ...twin(box(3.8, 2.0, .6), c, [-15.4, 12.6, 6.8]),
+      // Side slash, wide arches, and mud flaps
+      ...twin(box(28.0, 1.2, .5), d, [-.5, 5.5, 7.27]),
+      ...arch(c, 10.8, 7.3, { t: 1.1 }),
+      ...arch(c, -10.6, 7.3, { t: 1.1 }),
+      ...twin(box(.4, 2.6, 2.0), d, [6.9, 2.4, 6.9]),
+      ...twin(box(.4, 2.6, 2.0), d, [-14.5, 2.4, 6.9]),
       // Headlights + big yellow rally fog lights
       ...lights(16.9, -16.8, 6.4, 6.9, 7.3),
-      ...twin(drum(1.15, 1.0, 10), TAXI, [17.0, 4.6, 3.8], [0, 0, PI / 2]),
+      ...twin(drum(1.35, .9, 10), TAXI, [17.9, 5.1, 3.6], [0, 0, PI / 2]),
       ...underbody(34, 7.3, 10.8, -10.6),
     ],
   }),
@@ -296,13 +313,15 @@ const MODELS = {
   tractor: (c, d) => ({
     axF: 11.4, axR: -8.6, halfW: 7.4, fx: 16.8, rx: -15.6,
     wheelR: 1.62, wheelF: .95,
-    lid: [[1.8, 12.2], [15.4, 11.4], 6.4],
-    bumper: TRIM,
+    lid: [[1.8, 12.4], [14.4, 11.7], 6.4],
+    bumper: TRIM, bw: 8.4,
     rimColor: d,
     parts: [
       // Narrow tall engine bonnet + dark chassis block
-      part(box(14.8, 6.2, 6.8), c, [8.2, 9.2, 0]),
+      part(side([[.8, 6.1], [15.2, 6.1], [15.6, 10.9], [14.6, 11.8], [.8, 12.6]], 6.8), c, [0, 0, 0]),
       part(box(16.0, 3.2, 5.2), DARK, [6.0, 5.0, 0]),
+      // Front weight block carrying the bumper bar
+      part(box(3.4, 2.6, 4.6), DARK, [15.0, 4.6, 0]),
       // Exposed front axle beam
       part(box(2.2, 1.6, 13.4), TRIM, [11.4, 3.2, 0]),
       // Accent bonnet side stripe + front radiator grille
@@ -321,33 +340,33 @@ const MODELS = {
       ...cabin(c, [-12.8, -12.4, -.4, .8], 12.4, 20.6, 10.6, .06, [[-11.2, -11.0, -1.6, -.6]]),
       part(box(14.8, 1.2, 12.0), WHITE, [-6.2, 21.1, 0]),
       // Big curved rear mudguards over the massive rear tyres
-      ...twin(box(10.4, 1.1, 3.4), c, [-8.6, 11.4, 6.4]),
-      ...twin(box(2.0, 4.2, 3.4), c, [-13.8, 9.6, 6.4], [0, 0, .28]),
-      ...twin(box(2.0, 3.4, 3.4), c, [-3.4, 9.9, 6.4], [0, 0, -.25]),
+      ...arch(c, -8.6, 7.4, { r: 5.1, t: 1.0, y: 4.78, deep: 4.0, out: 1.3, from: .25, to: PI - .25, n: 8 }),
       // Rear hitch + taillights
       part(box(2.2, 2.6, 4.6), TRIM, [-14.2, 5.2, 0]),
-      ...twin(box(.9, 2.0, 1.8), RED, [-13.3, 11.2, 5.6]),
+      ...twin(box(.9, 1.8, 1.8), RED, [-13.9, 8.8, 6.8]),
     ],
   }),
 
-  // Classic American Muscle Car (Muscle Soccer Club): long low bonnet, fastback roof, twin white racing stripes, ducktail.
+  // Classic American Muscle Car (Muscle Car Soccer Club): long low bonnet, fastback roof, twin white racing stripes, ducktail.
   muscle: (c, d) => ({
     axF: 11.0, axR: -10.6, halfW: 7.4, fx: 17.6, rx: -17.4,
-    lid: [[4.4, 8.6], [17.0, 7.4], 11.4, [2.0, 2.0]],
+    lid: [[4.4, 8.6], [17.0, 7.4], 11.4, [1.8, 1.8, 1.7]],
+    lidParts: [part(box(4.2, 1.3, 2.6), TRIM, [5.6, .8, 0]), part(box(.5, .7, 1.9), CHROME, [7.7, .95, 0])],
     bumper: CHROME,
     parts: [
       lower(c, [[-17.2, 3.0], [17.2, 3.0], [17.6, 7.4], [4.4, 8.7], [-17.4, 8.4]], 14.8, .05),
       // Low slung fastback cabin
       ...cabin(c, [-14.2, -7.8, .4, 4.6], 8.6, 13.3, 13.8, .17, [[-9.2, -6.8, -2.4, -2.4], [-1.3, -1.3, .2, 3.4]]),
-      // Bold twin white racing stripes across bonnet, roof, and boot
-      ...twin(box(12.2, .3, 1.8), WHITE, [10.8, 8.3, 1.6], [0, 0, -.09]),
-      ...twin(box(8.8, .3, 1.8), WHITE, [-3.8, 13.4, 1.6]),
-      ...twin(box(4.8, .3, 1.8), WHITE, [-14.8, 8.55, 1.6]),
-      // Ducktail rear lip + dark recessed front grille with round lamps
-      part(box(1.8, 1.0, 14.0), d, [-16.6, 8.9, 0], [0, 0, .18]),
-      part(box(1.0, 2.4, 13.4), DARK, [17.3, 6.2, 0]),
-      ...twin(drum(1.15, 1.1, 10), LAMP, [17.35, 6.3, 5.2], [0, 0, PI / 2]),
+      // Twin white racing stripes in one line over the nose, roof, and boot (the bonnet ones are on the lid)
+      ...twin(box(8.0, .3, 1.8), WHITE, [-3.75, 13.38, 1.7]),
+      ...twin(box(2.0, .3, 1.8), WHITE, [-15.0, 8.55, 1.7]),
+      // Ducktail rear lip + full-width dark grille with quad round lamps + broad rear haunches
+      part(box(1.9, 1.2, 14.0), d, [-16.6, 8.9, 0], [0, 0, .18]),
+      part(box(1.0, 2.3, 13.4), DARK, [17.3, 6.15, 0]),
+      ...twin(drum(1.05, 1.1, 10), LAMP, [17.4, 6.2, 5.3], [0, 0, PI / 2]),
+      ...twin(drum(.85, 1.1, 10), LAMP, [17.35, 6.2, 3.1], [0, 0, PI / 2]),
       ...twin(box(.9, 1.8, 3.4), RED, [-17.3, 6.6, 4.6]),
+      ...arch(c, -10.6, 7.4, { t: 1.2 }),
       // Lower side rocker trim
       part(box(34.4, 1.1, 15.0), d, [0, 4.2, 0]),
       ...underbody(34.5, 7.4, 11.0, -10.6),
@@ -365,17 +384,20 @@ const MODELS = {
       // Upper cabin in classic cream
       part(side([[-16.4, 9.8], [16.4, 9.8], [15.4, 16.6], [-15.4, 16.6]], 14.4, .08, 9.8, 16.6), CREAM, [0, 0, 0]),
       // Clean cream V-nose dipping down on the front (no protruding emblem/wheel)
-      part(side([[-6.8, 9.85], [6.8, 9.85], [0, 5.2]], .36), d, [16.72, 0, 0], [0, PI / 2, 0]),
-      part(side([[-6.3, 9.85], [6.3, 9.85], [0, 5.7]], .4), CREAM, [16.78, 0, 0], [0, PI / 2, 0]),
+      part(side([[-6.8, 9.7], [6.8, 9.7], [0, 5.0]], .36), d, [16.72, 0, 0], [0, PI / 2, 0]),
+      part(side([[-6.1, 9.9], [6.1, 9.9], [0, 5.7]], .4), CREAM, [16.78, 0, 0], [0, PI / 2, 0]),
       // Side windows (cab window forward + 2 side bays) + bright split front windscreen + rear glass
-      ...[10.6, 3.0, -4.8].map(x => part(box(6.0, 4.0, 14.5), GLASS, [x, 13.0, 0])),
+      ...[10.6, 3.0, -4.8].map(x => part(box(6.0, 3.9, 14.3), GLASS, [x, 13.0, 0])),
       ...twin(box(.7, 4.0, 5.2), WINDSHIELD, [16.1, 13.0, 3.1], [0, 0, -.12]),
       part(box(.7, 3.8, 10.2), GLASS, [-16.0, 13.0, 0]),
-      // Original white pop-top camper roof cap + beltline trim
-      part(box(19.6, 1.7, 11.2), WHITE, [-2.4, 17.4, 0]),
-      ...twin(box(33.2, .65, .35), d, [0, 9.8, 7.35]),
-      // Classic round headlights flush on the front corners + taillights
-      ...twin(drum(1.35, 1.0, 10), LAMP, [16.7, 6.2, 5.0], [0, 0, PI / 2]),
+      // Pop-top: dark canvas under a white lid, with a club-colour panel so the kit reads from overhead
+      part(box(18.6, 1.4, 10.4), d, [-2.4, 17.0, 0]),
+      part(box(20.4, .7, 11.8), WHITE, [-2.4, 17.9, 0]),
+      part(box(15.6, .3, 7.4), c, [-2.4, 18.25, 0]),
+      ...twin(box(32.8, .65, .6), d, [0, 9.8, 7.1]),
+      // Classic round headlights on the front corners + rear engine vents + taillights
+      ...lamp(16.7, 6.4, 5.1, 1.35),
+      part(box(.5, 1.3, 7.0), TRIM, [-16.6, 8.3, 0]),
       ...twin(box(.9, 2.2, 1.6), RED, [-16.5, 6.6, 5.2]),
       ...underbody(33, 7.3, 11.6, -10.4),
     ],
@@ -390,13 +412,19 @@ const MODELS = {
       lower(c, [[-17.4, 3.6], [17.4, 3.6], [17.8, 8.6], [9.4, 9.8], [-1.8, 9.8], [-1.8, 6.4], [-17.4, 6.4]], 14.6),
       ...cabin(c, [-1.8, -1.4, 5.4, 9.4], 9.6, 16.4, 13.8, .12, [[-.4, -.2, 4.4, 7.4]]),
       ...twin(box(15.6, 3.6, 1.3), c, [-9.6, 8.0, 6.65]),
-      part(box(1.3, 3.6, 14.6), d, [-16.9, 8.0, 0]),
+      part(box(1.2, 3.3, 12.2), d, [-17.0, 7.95, 0]),
       part(box(15.2, .45, 12.2), '#33302b', [-9.4, 6.4, 0]),
       ...[-13.5, -9.5, -5.5].map(x => part(box(2.2, .5, 11.8), '#262420', [x, 6.65, 0])),
       part(box(3.8, 2.8, 11.4), '#4c5157', [-4.2, 7.9, 0]),
+      // Spare tyre lying in the bed
+      part(drum(2.7, 1.5, 12), TYRE, [-11.6, 7.55, 1.6]),
+      part(drum(1.4, 1.6, 10), RIM, [-11.6, 7.6, 1.6]),
+      ...arch(d, 11.4, 7.3),
+      ...arch(d, -10.6, 7.3),
+      ...mirrors(6.6, 11.0, 7.1),
       ...twin(box(1.1, 7.6, 1.1), TRIM, [-2.6, 13.2, 5.6]),
       part(box(1.2, 1.2, 12.4), TRIM, [-2.6, 16.8, 0]),
-      ...twin(box(34.4, .9, .35), CREAM, [0, 7.0, 7.35]),
+      ...twin(box(34.4, .8, .5), CREAM, [0, 7.7, 7.27]),
       ...lights(17.5, -17.5, 7.2, 7.4, 7.3),
       ...underbody(35, 7.3, 11.4, -10.6),
     ],
@@ -406,6 +434,7 @@ const MODELS = {
   gt: (c, d) => ({
     axF: 11.2, axR: -10.8, halfW: 7.7, fx: 18.0, rx: -17.4,
     lid: [[6.4, 7.4], [17.4, 5.2], 12.2],
+    lidParts: [part(box(10.8, .3, 1.8), d, [5.5, .5, 0])],
     bumper: TRIM,
     rimColor: d,
     parts: [
@@ -413,12 +442,16 @@ const MODELS = {
       // Sleek forward-set bubble canopy
       ...cabin(c, [-8.4, -4.8, 2.6, 7.2], 7.4, 11.9, 13.0, .24, [[-5.6, -4.0, 1.8, 5.2]]),
       // Rear engine deck louvres + side air intakes
-      ...[-10.2, -12.4, -14.6].map(x => part(box(1.1, .35, 7.6), DARK, [x, 7.85, 0])),
+      ...[-9.8, -11.6, -13.4].map(x => part(box(1.0, .5, 7.6), DARK, [x, 8.45 + x * .06, 0])),
       ...twin(box(5.6, 2.2, .7), DARK, [-4.2, 5.4, 7.55]),
       // Low wide GT wing + gold centre stripe
-      ...twin(box(1.4, 2.4, .7), TRIM, [-15.8, 8.7, 5.2]),
-      part(box(2.8, .55, 14.6), d, [-16.0, 10.0, 0], [0, 0, .06]),
-      part(box(11.6, .28, 1.8), d, [12.0, 6.45, 0], [0, 0, -.19]),
+      ...twin(box(1.4, 2.8, .7), TRIM, [-15.8, 8.6, 5.2]),
+      part(box(3.0, .55, 14.4), d, [-16.0, 10.0, 0], [0, 0, .06]),
+      ...twin(box(3.4, 1.7, .5), TRIM, [-16.0, 9.9, 7.2]),
+      part(box(7.0, .3, 1.8), d, [-1.1, 11.95, 0]),
+      // Swollen arches over both axles
+      ...arch(c, 11.2, 7.7, { t: 1.0, out: .55 }),
+      ...arch(c, -10.8, 7.7, { t: 1.1, out: .55 }),
       // Sharp front splitter + recessed lamps + quad taillights
       part(box(2.0, .6, 15.6), TRIM, [17.4, 3.0, 0]),
       ...twin(box(1.2, 1.1, 3.2), LAMP, [17.3, 5.2, 4.9]),
@@ -430,24 +463,28 @@ const MODELS = {
 
   // Cup Boss 2 — The Executive (Gaffer United): stretched luxury saloon, gold coachline, tinted windows, proud chrome grille.
   limo: (c, d) => ({
-    axF: 12.2, axR: -11.8, halfW: 7.4, fx: 18.2, rx: -18.0,
-    lid: [[7.8, 9.0], [17.6, 8.2], 12.2],
+    axF: 12.0, axR: -11.8, halfW: 7.4, fx: 17.9, rx: -17.7,
+    lid: [[7.8, 9.0], [17.3, 8.2], 12.2],
     bumper: CHROME,
     rimColor: d,
     parts: [
-      lower(c, [[-17.8, 3.2], [17.8, 3.2], [18.2, 8.2], [7.8, 9.2], [-17.8, 9.0]], 14.8, .04, 3.2, 9.2),
+      lower(c, [[-17.4, 3.2], [17.4, 3.2], [17.8, 8.2], [7.8, 9.2], [-17.0, 9.0], [-17.6, 8.2]], 14.8, .04, 3.2, 9.2),
       // Long stretched executive cabin with dark privacy glass
       ...cabin(c, [-13.4, -11.4, 5.0, 8.0], 9.0, 14.8, 13.8, .12, [[-11.2, -10.2, -5.6, -5.6], [-4.4, -4.4, .4, .4], [1.6, 1.6, 4.2, 6.6]]),
-      // Gold coachline along both sides + chrome pillars
-      ...twin(box(35.6, .65, .36), d, [0, 7.4, 7.45]),
-      ...twin(box(35.6, .65, .36), CHROME, [0, 4.1, 7.45]),
-      // Proud temple chrome grille + tiny gold bonnet mascot
-      part(box(1.1, 4.2, 6.2), CHROME, [17.9, 6.1, 0]),
-      part(box(1.2, 3.3, 4.8), TRIM, [17.95, 6.1, 0]),
-      part(box(.9, 1.5, .7), d, [17.2, 9.0, 0]),
-      ...twin(box(1.0, 2.0, 2.8), LAMP, [17.8, 6.6, 5.2]),
-      ...twin(box(.9, 2.1, 2.8), RED, [-17.8, 6.6, 5.2]),
-      ...underbody(36, 7.4, 12.2, -11.8),
+      // Gold coachline, chrome sills between the wheels, and bright window line and roof gutters over the black paint
+      ...twin(box(34.4, .65, .7), d, [0, 7.6, 7.2]),
+      ...twin(box(16.4, .65, .7), CHROME, [.1, 4.2, 7.35]),
+      ...twin(box(21.0, .4, .7), CHROME, [-2.7, 9.35, 6.7]),
+      ...twin(box(16.0, .45, .45), CHROME, [-3.2, 14.8, 5.9]),
+      // Proud temple chrome grille + gold bonnet mascot + pennants on the front wings
+      part(box(1.1, 4.4, 6.2), CHROME, [17.6, 6.2, 0]),
+      part(box(1.2, 3.4, 4.8), TRIM, [17.65, 6.1, 0]),
+      part(box(1.3, 1.5, .8), d, [16.7, 9.1, 0]),
+      ...twin(drum(.22, 3.6, 6), CHROME, [15.4, 9.6, 6.5]),
+      ...twin(box(2.2, 1.4, .3), d, [14.3, 10.7, 6.5]),
+      ...twin(box(1.0, 2.0, 2.8), LAMP, [17.5, 6.4, 5.2]),
+      ...twin(box(.9, 2.1, 2.8), RED, [-17.4, 6.4, 5.2]),
+      ...underbody(35.4, 7.4, 12.0, -11.8),
     ],
   }),
 };
@@ -529,13 +566,14 @@ const common = () => shared ??= {
 
 const shapes = (kind, c, d) => cache[kind + c + d] ??= (() => {
   const spec = (MODELS[kind] || MODELS.van)(c, d);
-  const { parts, lid: [[x, y], [fx, fy], w, stripes], bumper = CHROME } = spec;
+  const { parts, lid: [[x, y], [fx, fy], w, stripes], lidParts = [], bumper = CHROME } = spec;
   const l = Math.hypot(fx - x, fy - y);
   const lid = [
     part(box(l, .65, w), c, [l / 2, .2, 0]),
-    ...(stripes ? [part(box(l, .3, stripes[0]), WHITE, [l / 2, .45, 2.4]), part(box(l, .3, stripes[1]), WHITE, [l / 2, .45, -2.4])] : []),
+    ...(stripes ? [part(box(l, .3, stripes[0]), WHITE, [l / 2, .45, stripes[2]]), part(box(l, .3, stripes[1]), WHITE, [l / 2, .45, -stripes[2]])] : []),
+    ...lidParts,
   ];
-  const bw = spec.trike ? spec.halfW * 1.15 : spec.halfW * 1.92;
+  const bw = spec.bw || spec.halfW * 1.92;
   const bump = [
     part(box(1.5, 1.8, bw), bumper, [0, 0, bw / 2]),
     part(box(1.7, .7, 3.4), bumper === TRIM ? CREAM : TRIM, [0, 0, bw / 2]),
@@ -552,7 +590,8 @@ const shapes = (kind, c, d) => cache[kind + c + d] ??= (() => {
     halfW: spec.halfW,
     fx: spec.fx,
     rx: spec.rx,
-    trike: !!spec.trike,
+    lamps: parts.filter(p => p.color === LAMP).map(p => p.at),
+    sign: spec.sign || null,
     wheelR: spec.wheelR || 1,
     wheelF: spec.wheelF || 1,
     rimColor: spec.rimColor || null,
@@ -589,8 +628,39 @@ function showFlames(g, k, t) {
   u.jets.visible = k > .02; if (k > .02) u.jets.children.forEach((m, i) => { const f = .75 + .25 * Math.sin(t * 61 + i * 2.3), w = m.userData.w; m.scale.set((5 + 15 * k) * f * w, 2.6 * w * (.6 + k * .4), 2.6 * w * (.6 + k * .4)); });
 }
 
+// Floodlit night: every club's lamps and signs light up. Dark cars also get soft lamp halos and a faint pool of
+// light on the grass, so their black outline stands out against the ground. The paint itself never changes.
+const lin = hex => { const c = new THREE.Color(hex); return `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`; };
+const isDark = hex => { const c = new THREE.Color(hex); return .2126 * c.r + .7152 * c.g + .0722 * c.b < .1; };
+const poolTex = () => {
+  const c = document.createElement('canvas'); c.width = 192; c.height = 112; const ctx = c.getContext('2d'); // 2 px per unit, car centre at (76, 56)
+  const spot = (x, y, rx, ry, rgb, a) => { ctx.save(); ctx.translate(x, y); ctx.scale(rx, ry); const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1); g.addColorStop(0, `rgba(${rgb},${a})`); g.addColorStop(.5, `rgba(${rgb},${a * .62})`); g.addColorStop(1, `rgba(${rgb},0)`); ctx.fillStyle = g; ctx.fillRect(-1, -1, 2, 2); ctx.restore(); };
+  spot(76, 56, 66, 42, '176,196,214', .2); for (const s of [-1, 1]) spot(138, 56 + s * 12, 40, 18, '255,226,160', .28);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+};
+let nightKit = null;
+const night = () => nightKit ??= (() => {
+  const paint = PAINT.clone(), glow = { map: glowTex(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending };
+  // Lamps are found by their colour, so they need no extra meshes and still crumple (and dim) with the bodywork.
+  paint.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `float lit = 1. - smoothstep(.02, .14, min(distance(vColor, ${lin(LAMP)}), distance(vColor, ${lin(TAXI)}))); outgoingLight = mix(outgoingLight, vColor * 1.15, lit);\n#include <opaque_fragment>`); };
+  paint.customProgramCacheKey = () => 'nightpaint';
+  return { paint, lamp: new THREE.SpriteMaterial({ ...glow, color: LAMP, opacity: .45 }), sign: new THREE.SpriteMaterial({ ...glow, color: TAXI, opacity: .36 }),
+    poolGeo: new THREE.PlaneGeometry(96, 56).rotateX(-PI / 2).translate(10, 0, 0), poolMat: new THREE.MeshBasicMaterial({ map: poolTex(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }) };
+})();
+function showNight(g, on, ground) {
+  const u = g.userData, G = u.shapes; if (!on && !u.lit) return; const K = night();
+  if (!u.lit) {
+    u.lit = new THREE.Group(); u.body.add(u.lit); const dot = (mat, x, y, z, w, h) => { const s = new THREE.Sprite(mat); s.position.set(x, y - REST, z); s.scale.set(w, h, 1); u.lit.add(s); };
+    if (u.dark) { for (const [x, y, z] of G.lamps) dot(K.lamp, x + 1.4, y + .4, z, 9, 9); u.pool = new THREE.Mesh(K.poolGeo, K.poolMat); u.pool.position.y = .36; u.pool.renderOrder = -1.3; g.add(u.pool); }
+    if (G.sign) dot(K.sign, G.sign[0], G.sign[1] + 1.4, 0, 17, 12);
+  }
+  u.lit.visible = on; if (u.pool) u.pool.visible = on && ground;
+  if (on || u.shell.material === K.paint) u.shell.material = on ? K.paint : PAINT;
+}
+
 // Built facing +X, wheels on y = 0, centred on the origin, with a unified crisp silhouette outline and ground contact shadow.
 const SCALE_X = 1.04, SCALE_Y = 1.08, SCALE_Z = 1.2;
+const RIDE = MID * SCALE_Y; // pivot height that puts the tyres exactly on y = 0 once the car is scaled
 export function makeCar(kind, color, dark, hat = null) {
   const g = new THREE.Group(), pivot = new THREE.Group(), body = new THREE.Group(), G = shapes(kind, color, dark), K = common();
   const shadow = new THREE.Mesh(K.shadowGeo, K.shadowMat);
@@ -605,20 +675,18 @@ export function makeCar(kind, color, dark, hat = null) {
     neonLight.position.set(0, 3.2, 0);
     g.add(neon, neonLight);
   }
-  pivot.position.y = MID; body.position.y = REST - MID; g.add(pivot); pivot.add(body);
+  pivot.position.y = RIDE; body.position.y = REST - MID; g.add(pivot); pivot.add(body);
   const add = (geo, t, x, y, z) => { const m = solid(geo, PAINT, t); m.position.set(x, y - REST, z); body.add(m); return m; };
   const shell = add(G.body, .62, 0, 0, 0);
-  const front = add(G.bumper, 0, G.fx, 4.1, -G.bw / 2);
-  const rear = add(G.bumper, 0, G.rx, 4.1, -G.bw / 2);
-  const lid = add(G.lid, 0, ...G.at, 0); lid.rotation.z = G.slope;
+  const front = add(G.bumper, 0, G.fx, 4.05, -G.bw / 2);
+  const rear = add(G.bumper, 0, G.rx, 4.05, -G.bw / 2);
+  const lid = add(G.lid, .3, ...G.at, 0); lid.rotation.z = G.slope;
   if (hat === 'crown') {
     const [rx, ry] = ROOF_AT[kind] || [-2, 16];
     add(K.crown, .45, rx, ry, 0);
   }
   const wz = G.halfW - .45, wGeo = wheelFor(G.rimColor);
-  const positions = G.trike
-    ? [[G.axR, -wz], [G.axR, wz], [G.axF, 0]]
-    : [[G.axR, -wz], [G.axR, wz], [G.axF, -wz], [G.axF, wz]];
+  const positions = [[G.axR, -wz], [G.axR, wz], [G.axF, -wz], [G.axF, wz]];
   const wheels = positions.map(([x, z], i) => {
     const sc = i < 2 ? G.wheelR : G.wheelF;
     const m = solid(wGeo, PAINT, 0);
@@ -629,7 +697,7 @@ export function makeCar(kind, color, dark, hat = null) {
     return m;
   });
   pivot.scale.set(SCALE_X, SCALE_Y, SCALE_Z);
-  g.userData = { shapes: G, shell, shadow, neon, neonMat, neonLight, sq: 0, sv: 0, sx: 0, sz: 0, steer: 0, kind, pivot, body, front, rear, lid, wheels, slope: G.slope, bumper: G.bumper, wear: 0, t: Math.random() * 20, rpm: .82 + Math.random() * .36, tum: 0, phase: '', burst: 0, since: 9, next: 1.2 + Math.random() * 3.5, wasPow: 0, puffs: [], drops: [] };
+  g.userData = { shapes: G, shell, shadow, neon, neonMat, neonLight, sq: 0, sv: 0, sx: 0, sz: 0, steer: 0, kind, dark: isDark(color), pivot, body, front, rear, lid, wheels, slope: G.slope, bumper: G.bumper, wear: 0, t: Math.random() * 20, rpm: .82 + Math.random() * .36, tum: 0, phase: '', burst: 0, since: 9, next: 1.2 + Math.random() * 3.5, wasPow: 0, puffs: [], drops: [] };
   return g;
 }
 
@@ -673,7 +741,7 @@ export function updateCar(g, s, dt) {
   const lf = s.lean * Math.cos(s.prec - s.yaw), lr = s.lean * Math.sin(s.prec - s.yaw), tf = s.tilt * Math.cos(s.way - s.yaw), tr = s.tilt * Math.sin(s.way - s.yaw);
   if (s.tum) u.tum = s.tum; else if (u.tum) { u.tum = Math.atan2(Math.sin(u.tum), Math.cos(u.tum)) * Math.exp(-dt * 16); if (Math.abs(u.tum) < .01) u.tum = 0; }
   const rx = lr * .7, rz = -lf * .7 - u.tum, sit = s.tum ? 0 : Math.abs(Math.sin(rz)) * 10 + (1 - Math.cos(rz)) * 6 + Math.abs(Math.sin(rx)) * 7;
-  pivot.rotation.set(rx, 0, rz); pivot.position.y = MID + sit;
+  pivot.rotation.set(rx, 0, rz); pivot.position.y = RIDE + sit;
   for (let n = 3, h = Math.min(dt, .05) / 3; n--;) { u.sv += (-560 * u.sq - 13 * u.sv) * h; u.sq += u.sv * h; }
   pivot.scale.set(SCALE_X * (1 - u.sq * u.sx), SCALE_Y * (1 + u.sq * .55), SCALE_Z * (1 - u.sq * u.sz));
   if (u.shadow) u.shadow.visible = !s.air && s.phase !== 'lobby';
@@ -708,6 +776,7 @@ export function updateCar(g, s, dt) {
   drift(u, dt); settle(u, dt);
 
   const o = s.ghost ? .45 : 1; if ((u.fade ?? 1) !== o) { fade(g, o); g.traverse(m => { if (m.userData.ink) m.visible = o === 1; }); if (u.shadow) u.shadow.material = common().shadowMat; if (u.neon && u.neonMat) u.neon.material = u.neonMat; }
+  showNight(g, !!s.night && o === 1, !s.air && s.phase !== 'lobby');
 }
 
 export function damageCar(g, level) {
