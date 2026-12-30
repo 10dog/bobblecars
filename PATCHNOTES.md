@@ -9,7 +9,9 @@
 - Added save replays: when a close goal-line clearance or a power-up keeps out a shot that was going in, you see it again for a couple of seconds before the next turn. You can skip it, and it never plays with reduced motion on.
 - Late Run can now be placed on any car, yours or the opponent's.
 - Save GIF on mobile now downloads the image file directly instead of opening the share sheet.
-- Fixed green bars appearing top and bottom after minimising and returning to the game on mobile.
+- Your Record now also tracks xG (expected goals), assists, clearances, blocks, posts/crossbar hits, bumpers used, and goals against per club.
+- Added `CASH 4 GOALS` (yellow) and `TERRY'S TRACTORS` (green) pitchside billboards in the Stadium, and replaced Van United's `CASH OR GOALS` crowd sign.
+- Fixed green top and bottom bars sticking after minimising and returning to the game on mobile.
 - In online rooms each player watches and skips save replays on their own. Spectators do not see them.
 - Saves in Your Record now only count when that car really stopped a goal.
 - Shared replay links now play back exactly what happened in the match.

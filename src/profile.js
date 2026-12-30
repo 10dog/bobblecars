@@ -92,7 +92,10 @@ export async function profileModal({ menu, back, click = () => {}, icon }) {
   const tile = (n, label, tip) => `<div class="ptile" data-tip="${label}|${tip}"><b>${n}</b><small>${label}</small></div>`;
   const tiles = [
     tile(s.played, 'Played', `${s.wins} won, ${s.losses} lost.`), tile(s.wins, 'Won', s.played ? `${Math.round(100 * s.wins / s.played)}% of matches.` : 'Nothing yet.'),
-    tile(s.gf, 'Goals', `${s.ga} let in. Most in one match: ${s.best.gf}.`), tile(s.saves, 'Saves', `Most in one match: ${s.best.saves}.`),
+    tile(s.gf, 'Goals', `${s.ga} let in. Most in one match: ${s.best.gf}.`), tile((s.xg / 100).toFixed(1), 'xG', `Expected goals across all matches (${(s.xg / 100).toFixed(2)}).`),
+    tile(s.assists, 'Assists', 'Goals set up by a teammate on the same turn.'), tile(s.saves, 'Saves', `Most in one match: ${s.best.saves}.`),
+    tile(s.clearances, 'Clearances', 'Cleared out of your defensive third.'), tile(s.blocks, 'Blocks', 'Opponent cars knocked off their run.'),
+    tile(s.posts + s.bars, 'Woodwork', `${s.posts} post${s.posts === 1 ? '' : 's'}, ${s.bars} crossbar${s.bars === 1 ? '' : 's'}.`), tile(s.bumpers, 'Bumpers', 'Corner bumpers used.'),
     tile(s.cleanSheets, 'Clean sheets', 'Matches won without letting one in.'), tile(s.best.streak, 'Best run', `Wins in a row. Right now: ${s.streak}.`),
     tile(s.leagueTitles + s.cupTitles, 'Trophies', `${s.leagueTitles} Sunday League, ${s.cupTitles} Car Cup.`), tile(Object.keys(s.challenges).length, 'Challenges', 'Different challenges finished.'),
   ].join('');
@@ -103,14 +106,14 @@ export async function profileModal({ menu, back, click = () => {}, icon }) {
   const items = Object.entries(POWERS).map(([k, p]) => `<div class="pitem${s.items[k] ? '' : ' none'}" data-tip="${p.name}|Used ${s.items[k] || 0} time${s.items[k] === 1 ? '' : 's'}.">${icon(k)}<span>${p.name}</span><b>${s.items[k] || 0}</b></div>`).join('');
   const clubs = Object.keys(CLUBS).filter(k => s.clubs[k]).sort((a, b) => s.clubs[b].p - s.clubs[a].p).map(k => {
     const c = CLUBS[k], r = s.clubs[k];
-    return `<div class="pclub">${clubBadge(k, c.c, c.d, true)}<span>${c.club}</span><i>${r.p}</i><i>${r.w}</i><i>${r.gf}</i></div>`;
+    return `<div class="pclub">${clubBadge(k, c.c, c.d, true)}<span>${c.club}</span><i>${r.p}</i><i>${r.w}</i><i>${r.gf}</i><i>${r.ga || 0}</i></div>`;
   }).join('');
   menu(`<h2>Your Record</h2>
     <div class="pacc">${accountBar()}</div>
     <div class="pscroll" tabindex="0" role="region" aria-label="Your record">
       <div class="ptiles">${tiles}</div>
       <h3>Achievements <span>${got} / ${ACHIEVEMENTS.length}</span></h3><div class="pachs">${badges}</div>
-      <h3>Clubs</h3>${clubs ? `<div class="pclubs"><div class="pclub head"><span>Club</span><i>Played</i><i>Won</i><i>Goals</i></div>${clubs}</div>` : '<p class="muted">Play a match and it goes in the book.</p>'}
+      <h3>Clubs</h3>${clubs ? `<div class="pclubs"><div class="pclub head"><span>Club</span><i>Played</i><i>Won</i><i>GF</i><i>GA</i></div>${clubs}</div>` : '<p class="muted">Play a match and it goes in the book.</p>'}
       <h3>Power-ups used</h3><div class="pitems">${items}</div>
     </div>
     <div class="acts"><a href="./privacy.html" target="_blank" rel="noopener">Privacy</a><button id="done">Done</button></div>`, 'profile', back);

@@ -8,7 +8,7 @@
   "display": "standalone",
   "orientation": "landscape",
   "background_color": "#14181c",
-  "theme_color": "#1b3626",
+  "theme_color": "#14181c",
   "categories": ["games", "sports"],
   "icons": [
     {

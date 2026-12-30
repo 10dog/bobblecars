@@ -46,13 +46,37 @@ function edge(o) {
   const goal = s => l.push([s * (AX + o), -s * (GOAL_W + o)], [s * (AX + DEEP + o), -s * (GOAL_W + o)], [s * (AX + DEEP + o), s * (GOAL_W + o)], [s * (AX + o), s * (GOAL_W + o)]);
   arc(1, -1, -TAU / 4); goal(1); arc(1, 1, 0); arc(-1, 1, TAU / 4); goal(-1); arc(-1, -1, TAU / 2); return l;
 }
-// The solid wall round the pitch. tones: the panels; top and back: its lid and its outside.
-function boards(tones, corner, top = '#2a2d33', back = '#14181c') {
-  const A = edge(0), B = edge(4), pos = [], col = [], c = new THREE.Color(), H0 = 8;
+// Crisp painted text texture for a stadium advertising board panel.
+function adTex(bg, fg, text) {
+  const c = canvasOf(256, 48); c.fillStyle = bg; c.fillRect(0, 0, 256, 48);
+  c.fillStyle = fg; c.font = '800 30px "Barlow Condensed", "Arial Narrow", Impact, sans-serif';
+  c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, 128, 25, 236);
+  const t = new THREE.CanvasTexture(c.canvas); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+
+// The solid wall round the pitch. tones: the panels; top and back: its lid and its outside; ads: optional { [toneIndex]: { text, fg } }.
+function boards(tones, corner, top = '#2a2d33', back = '#14181c', ads = null) {
+  const A = edge(0), B = edge(4), pos = [], col = [], c = new THREE.Color(), H0 = 8, signs = [];
   const quad = (p, q, r, s, k) => { c.set(k); for (const v of [p, q, r, p, r, s]) { pos.push(...v); col.push(c.r, c.g, c.b); } }; let n = 0;
   A.forEach((a, i) => { const a2 = A[(i + 1) % A.length], b = B[i], b2 = B[(i + 1) % B.length], cuts = Math.max(1, Math.round(Math.hypot(a2[0] - a[0], a2[1] - a[1]) / 48)), mix = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
-    for (let k = 0; k < cuts; k++) { const [p, q, r, s] = [mix(a, a2, k / cuts), mix(a, a2, (k + 1) / cuts), mix(b, b2, k / cuts), mix(b, b2, (k + 1) / cuts)], tone = cuts > 1 ? tones[n++ % 6] : corner; quad([p[0], 0, p[1]], [q[0], 0, q[1]], [q[0], H0, q[1]], [p[0], H0, p[1]], tone); quad([p[0], H0, p[1]], [q[0], H0, q[1]], [s[0], H0, s[1]], [r[0], H0, r[1]], top); quad([r[0], H0, r[1]], [s[0], H0, s[1]], [s[0], -2, s[1]], [r[0], -2, r[1]], back); } });
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, color: '#c9c9c9' }));
+    for (let k = 0; k < cuts; k++) { const [p, q, r, s] = [mix(a, a2, k / cuts), mix(a, a2, (k + 1) / cuts), mix(b, b2, k / cuts), mix(b, b2, (k + 1) / cuts)], idx = cuts > 1 ? n++ % 6 : -1, tone = idx >= 0 ? tones[idx] : corner; quad([p[0], 0, p[1]], [q[0], 0, q[1]], [q[0], H0, q[1]], [p[0], H0, p[1]], tone); quad([p[0], H0, p[1]], [q[0], H0, q[1]], [s[0], H0, s[1]], [r[0], H0, r[1]], top); quad([r[0], H0, r[1]], [s[0], H0, s[1]], [s[0], -2, s[1]], [r[0], -2, r[1]], back);
+      if (ads && ads[idx]) { const len = Math.hypot(q[0] - p[0], q[1] - p[1]); if (len > 24) signs.push({ p, q, len, tone, ad: ads[idx] }); } } });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, color: '#c9c9c9' }));
+  if (!signs.length) return mesh;
+  const grp = new THREE.Group(); grp.add(mesh);
+  const mats = {};
+  for (const { p, q, len, tone, ad } of signs) {
+    const k = `${tone}|${ad.fg}|${ad.text}`;
+    mats[k] ??= new THREE.MeshBasicMaterial({ map: adTex(tone, ad.fg, ad.text), color: '#c9c9c9' });
+    const dx = q[0] - p[0], dz = q[1] - p[1], nx = -dz / len, nz = dx / len;
+    const pl = new THREE.Mesh(new THREE.PlaneGeometry(len - 2, H0 - .8), mats[k]);
+    pl.position.set((p[0] + q[0]) / 2 + nx * .2, H0 / 2, (p[1] + q[1]) / 2 + nz * .2);
+    pl.rotation.y = Math.atan2(nx, nz);
+    grp.add(pl);
+  }
+  return grp;
 }
 
 // Everything that stretches with the mouth sits in `wide`; posts keep their thickness and just slide.
@@ -203,7 +227,7 @@ const LAMP_OFF = new THREE.Color('#b6bcc2'), LAMP_ON = new THREE.Color('#fff2d0'
 // day replaces DAY, and light fixes the lighting whatever the setting. The pitch, walls, goals and bumpers are the same everywhere.
 export const VENUES = {
   park: { name: 'Park', note: 'Muddy Sunday league', bg: ['#33482a', '#26321f', '#10180f'], paint: () => paintPark(GX, GY, past), floor: parkGrass, wall: () => boards(PLANKS, '#7d5d3a', '#b3946a', '#4a3722'), lamp: lampPost, scenery: parkScenery, crowd: { mode: 'touchline' } },
-  stadium: { name: 'Stadium', note: 'Stands and floodlights', bg: ['#18242c', '#161622', '#0d0f16'], paint: paintGround, wall: () => boards(['#efe8d5', '#8f3a32', '#efe8d5', '#1b3324', '#cfa34a', '#2c4560'], '#1b3324'), lamp: tower, crowd: { mode: 'terraces' },
+  stadium: { name: 'Stadium', note: 'Stands and floodlights', bg: ['#18242c', '#161622', '#0d0f16'], paint: paintGround, wall: () => boards(['#efe8d5', '#8f3a32', '#efe8d5', '#1b3324', '#cfa34a', '#2c4560'], '#1b3324', undefined, undefined, { 3: { text: "TERRY'S TRACTORS", fg: '#f2ecdc' }, 4: { text: 'CASH 4 GOALS', fg: '#14181c' } }), lamp: tower, crowd: { mode: 'terraces' },
     floor() { const m = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2000).rotateX(-Math.PI / 2), toon('#2b2c2f')); m.position.y = -3; m.renderOrder = -3; return m; } },
   indoor: { name: 'Sports Hall', note: 'Indoor wooden court', bg: ['#15181d', '#15181d', '#15181d'], paint: () => paintHall(GX, GY, past), floor: hallFloor, wall: () => boards(['#2f5f9e', '#2f5f9e', '#e9e4d3', '#2f5f9e', '#2f5f9e', '#b8443a'], '#2a5590', '#7f9dbd', '#1f3f6b'), scenery: hallScenery, crowd: { mode: 'gallery' },
     light: { sky: ['#f4f1e6', '#8a7458', 1.5], sun: ['#fff3dc', 1.6], spots: 0, at: [-150, 760, 130] } },

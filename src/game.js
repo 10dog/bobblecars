@@ -91,6 +91,8 @@ let challenge = null, setPieces = loadChallenges();
 let tutorial = null;
 // For the player's record: this match's id, the power-ups our side has used, whether it has been written down yet, and what that unlocked.
 let matchId = '', itemUses = {}, banked = false, unlocks = [];
+const blankStats = () => ({ assists: 0, blocks: 0, clearances: 0, posts: 0, bars: 0, bumpers: 0, xg: 0 });
+let matchStats = blankStats(), turnTouches = [], turnXg = [0, 0], turnCleared = false;
 // Online: players whose seat is being held, when we locked in, whether we have asked to unready, and a computer plan wanted for a turn we have not reached.
 let away = new Map(), awayLeft = 0, lockedAt = 0, unlocking = false, botAsk = null, keepNotice = false;
 // beat: the instant power-up show that is running. fires, blasts, trails: NOS flames, Honk rings, where each car last left a mark. settling: a goal playing out before its replay.
@@ -209,13 +211,47 @@ function noteSave(s) {
 const CAR_TONE = { bus: .78, tractor: .8, van: .86, fourby: .88, limo: .92, pickup: .94, camper: .96, cab: 1.0, muscle: 1.02, rally: 1.12, gt: 1.14, mini: 1.18 };
 const hitTone = (a, b) => ((CAR_TONE[kinds[a.team]] || 1) + (CAR_TONE[kinds[b.team]] || 1)) * .5;
 
+// Lightweight deterministic expected goals for a shot struck by `team`.
+function shotXg(team) {
+  if (!m) return 0;
+  const b = m.ball, opp = -m.home[team];
+  if (b.vx * opp <= 75) return 0;
+  const gx = opp * AX, dx = gx - b.x, dy = -b.y, dist = Math.hypot(dx, dy);
+  if (dist < 1 || dist > AX * 1.9) return 0;
+  const W = m.goalW, aTop = Math.atan2(W - b.y, gx - b.x), aBot = Math.atan2(-W - b.y, gx - b.x);
+  const spread = Math.abs(Math.atan2(Math.sin(aTop - aBot), Math.cos(aTop - aBot)));
+  const aim = Math.atan2(b.vy, b.vx), toGoal = Math.atan2(dy, dx), off = Math.abs(Math.atan2(Math.sin(aim - toGoal), Math.cos(aim - toGoal)));
+  if (off > spread * .85 + .22) return 0;
+  const spd = Math.hypot(b.vx, b.vy), speedK = clamp((spd - 75) / 480, .18, 1);
+  const angleK = clamp(spread / 1.15, .06, 1), distK = clamp(1 - dist / (AX * 1.75), .08, 1);
+  const alignK = clamp(1 - off / Math.max(.25, spread * .85 + .22), .2, 1);
+  let defs = 0;
+  for (const d of m.bobbles) {
+    if (d.team === team) continue;
+    const t = ((d.x - b.x) * dx + (d.y - b.y) * dy) / (dist * dist);
+    if (t > .05 && t < 1) {
+      const px = b.x + dx * t, py = b.y + dy * t;
+      if (Math.hypot(d.x - px, d.y - py) < d.r + W * .32 * t + 14) defs++;
+    }
+  }
+  return clamp((.04 + .88 * angleK * distK * speedK * alignK) * (.62 ** defs), .02, .92);
+}
+
 const HEAR = {
   knock: d => {
     if (d.hit < 25) return;
     const p = Math.min(1, d.hit / 420);
+    const myS = online() ? mySide() : offSeat;
     if (d.hit > 220) cheer = Math.max(cheer, Math.min(.65, d.hit / 580));
     if (d.ball) {
       lastStrikeT = reel;
+      turnTouches.push({ team: d.a.team, i: d.a.i });
+      if (m && d.a.team === myS && !training && !challenge && !tutorial) {
+        const g = shotXg(myS);
+        if (g > 0) turnXg[myS] = Math.min(1, turnXg[myS] + g);
+        const own = m.home[myS];
+        if (!turnCleared && d.b.x * own > AX / 3 && d.b.vx * (-own) > 140) { turnCleared = true; matchStats.clearances++; }
+      }
       if (d.hit > 160) tagMoment('strike', p);
       snd.kick(.28 + p * .72); logSfx('kick', .28 + p * .72);
       stage.squeeze(Math.atan2(d.ny, d.nx), d.hit);
@@ -224,6 +260,9 @@ const HEAR = {
       if (d.hit > 90) { look(d.a).arm = 1; look(d.a).lean = Math.min(.45, look(d.a).lean + p * .12); }
       predictDrama();
     } else {
+      if (m && d.hit >= 110 && d.a.team !== d.b.team && (d.a.team === myS || d.b.team === myS) && !training && !challenge && !tutorial) {
+        matchStats.blocks++;
+      }
       const tone = hitTone(d.a, d.b);
       snd.clang(.18 + p * .75, tone); logSfx('clang', .18 + p * .75, tone);
       puff(d.x, d.y, 12, SPARK, 3 + p * 12);
@@ -240,6 +279,10 @@ const HEAR = {
     const p = Math.min(1, d.hit / 320);
     const crossbar = d.b.ball && Math.abs(d.y) < m.goalW - 8 && (d.b.z + d.b.r * 1.6) >= GOAL_H - 2;
     const kind = d.b.ball ? (crossbar ? 'crossbar' : 'post') : 'car';
+    const myS = online() ? mySide() : offSeat;
+    if (d.b.ball && m && m.lastTouch?.team === myS && Math.sign(d.x) === -m.home[myS] && !training && !challenge && !tutorial) {
+      matchStats[crossbar ? 'bars' : 'posts']++;
+    }
     snd.post(.32 + p * .65, kind); logSfx('post', .32 + p * .65, kind);
     puff(d.x, d.y, d.b.z + 8, SPARK, d.b.ball ? 10 + p * 10 : 5 + p * 5);
     if (d.b.ball) wave(d.x, d.y, .55);
@@ -270,6 +313,8 @@ const HEAR = {
     pops[d.corner] = clock;
     snd.bumper(.85); logSfx('bumper', .8);
     puff(d.x, d.y, 10, SPARK, 10); wave(d.x, d.y, .6);
+    const myS = online() ? mySide() : offSeat;
+    if (m && !training && !challenge && !tutorial && ((d.b.ball && m.lastTouch?.team === myS) || (!d.b.ball && d.b.team === myS))) matchStats.bumpers++;
     if (d.b.ball) { stage.squeeze(Math.atan2(d.y - d.b.y, d.x - d.b.x), d.hit); predictDrama(); }
     else stage.dent(carNo(d.b), d.b, look(d.b).yaw, d.x, d.y, d.hit * .5);
     twirl(d.b, rnd(-14, 14), .8);
@@ -343,7 +388,7 @@ function initLog() {
   matchGoals = [];
   turnUses = [];
   matchLog = { v: 1, mode: m.mode, seed: m.seed, clubs: [...kinds], ...(stage.venue !== 'stadium' ? { venue: stage.venue } : {}), ...(m.pool ? { pool: [...m.pool] } : {}), kicks: [] };
-  matchId = online() ? `${net.room.code}-${m.seed}-${net.id}` : newId(); itemUses = {}; banked = false; unlocks = [];
+  matchId = online() ? `${net.room.code}-${m.seed}-${net.id}` : newId(); itemUses = {}; matchStats = blankStats(); banked = false; unlocks = [];
 }
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 // Every power-up played by either side is noted here.
@@ -354,7 +399,16 @@ function logTurn(sides) {
   const cleanPlans = sides.map(side => [0, 1, 2, 3].map(i => side[i] ? [round(side[i][0]), round(side[i][1])] : null));
   matchLog.kicks.at(-1).turns.push({ u: turnUses.length ? turnUses : undefined, o: tutorial?.forced || undefined, p: cleanPlans });
 }
-function creditGoal(goal) { if (goal === (online() ? mySide() : offSeat) && m.lastTouch?.team === goal && matchCarStats[m.lastTouch.i]) matchCarStats[m.lastTouch.i].goals++; }
+function creditGoal(goal) {
+  const myS = online() ? mySide() : offSeat;
+  if (goal === myS && m.lastTouch?.team === goal && matchCarStats[m.lastTouch.i]) {
+    matchCarStats[m.lastTouch.i].goals++;
+    if (!training && !challenge && !tutorial && turnTouches.length >= 2) {
+      const last = turnTouches.at(-1), prev = turnTouches.at(-2);
+      if (last.team === goal && prev.team === goal && prev.i !== last.i) matchStats.assists++;
+    }
+  }
+}
 
 function start() {
   save();
@@ -691,7 +745,7 @@ function revealAndLaunch() {
     tape = []; sfxLog = []; moments = []; reel = 0; stepTick = 0; lastStrikeT = 0;
     tape.push(snapFrame());
     reel = .45;
-    phase = 'play'; watch.reset(turnUses); m.launch(plans); tutorial?.launched(); acc = 0; pendingSave = null;
+    phase = 'play'; watch.reset(turnUses); turnTouches = []; turnXg = [0, 0]; turnCleared = false; m.launch(plans); tutorial?.launched(); acc = 0; pendingSave = null;
     tape.push(snapFrame());
     predictDrama();
     plans.forEach((side, t) => {
@@ -732,6 +786,8 @@ function over() {
   if (training) return trainOver();
   if (challenge) return challengeOver();
   const goal = m.scored, r = m.settle(); phase = 'rest'; pendingSave = null;
+  const myS = online() ? mySide() : offSeat;
+  if (myS >= 0 && !tutorial) matchStats.xg += turnXg[myS];
   const saved = goal === null && r !== 'end' ? saveClip() : null; keepLog();
   drama = { onTarget: false, eta: 9, side: 0, postSoon: false }; tension = 0;
   if (goal !== null || r === 'end') { pre = []; drag = sel = undo = null; }
@@ -1070,6 +1126,8 @@ function bank(w) {
   unlocks = recordEvent({
     id: matchId, type: 'match', mode: fx ? fx.stage : online() ? 'online' : 'quick', club: kinds[mine], opp: kinds[1 - mine], won: w === mine,
     gf: m.score[mine], ga: m.score[1 - mine], saves: matchCarStats.reduce((n, c) => n + (c?.saves || 0), 0), items: { ...itemUses },
+    assists: matchStats.assists, blocks: matchStats.blocks, clearances: matchStats.clearances,
+    posts: matchStats.posts, bars: matchStats.bars, bumpers: matchStats.bumpers, xg: Math.round(matchStats.xg * 100),
     level: botSide() >= 0 ? level : null, champion, golden: !!m.golden, turns: m.turn,
   });
 }
@@ -2173,23 +2231,27 @@ $('#go').onclick = () => { snd.wake(); if (phase === 'plan') { drop(); lock(); }
 $('#mute').onclick = () => { snd.wake(); set.muted = !set.muted; snd.setMute(set.muted); save(); tools(); if (snd.on) snd.ui('click'); };
 $('#quit').onclick = () => { snd.wake(); snd.ui('click'); if (paused) resumeMatch(); else pauseMenu(); };
 
-let wasTurned = turned(), resyncTimer = 0;
+let wasTurned = turned(), resyncTimer = 0, resyncTimer2 = 0;
 function resyncView(force = false) {
-  if (force) stage.key = '';
+  if (force) { bars = null; stage.key = ''; window.scrollTo?.(0, 0); }
   if (phase === 'replay') stage.setZoom(1);
   if (turned() !== wasTurned) { wasTurned = turned(); if (phase === 'form' && !paused) pickForms(picking); }
   hud();
 }
 function wakeView() {
   resyncView(true);
-  clearTimeout(resyncTimer);
+  clearTimeout(resyncTimer); clearTimeout(resyncTimer2);
   resyncTimer = setTimeout(() => resyncView(true), 150);
+  resyncTimer2 = setTimeout(() => resyncView(true), 450);
 }
-addEventListener('resize', () => resyncView(false));
+addEventListener('resize', () => resyncView(true));
+addEventListener('orientationchange', wakeView);
+document.addEventListener('fullscreenchange', wakeView);
 window.visualViewport?.addEventListener('resize', () => resyncView(true));
 addEventListener('pageshow', wakeView);
 addEventListener('focus', wakeView);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) wakeView(); });
+canvas.addEventListener('webglcontextrestored', wakeView);
 $('#ui').addEventListener('click', e => { if (e.detail && !e.target.closest('input,textarea,select,label')) document.activeElement?.blur?.(); });
 addEventListener('keydown', e => {
   const on = e.target.tagName, go = e.key === 'Enter' || e.key === ' ';
