@@ -9,5 +9,6 @@
   "routes": [{ "pattern": "games.10dog.com/proper-car-footy*", "zone_name": "10dog.com" }],
   "version_metadata": { "binding": "VERSION" },
   "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Rooms" }] },
+  "d1_databases": [{ "binding": "DB", "database_name": "bobblecars-db", "database_id": "e0cd7ac9-f99e-4b41-b2aa-57011604e887" }],
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Rooms"] }]
 }
