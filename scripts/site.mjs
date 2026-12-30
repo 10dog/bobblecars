@@ -2,4 +2,4 @@
 import { cpSync, mkdirSync, rmSync } from 'node:fs';
 rmSync('dist', { recursive: true, force: true });
 mkdirSync('dist/proper-car-footy', { recursive: true });
-for (const f of ['index.html', 'style.css', 'src']) cpSync(f, `dist/proper-car-footy/${f}`, { recursive: true });
+for (const f of ['index.html', 'privacy.html', 'style.css', 'src']) cpSync(f, `dist/proper-car-footy/${f}`, { recursive: true });

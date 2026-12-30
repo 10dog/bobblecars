@@ -83,11 +83,13 @@ export const POWERS = {
 };
 
 const POWER_LIST = Object.entries(POWERS);
-const POWER_TOTAL = POWER_LIST.reduce((sum, [, p]) => sum + (p.weight || 1), 0);
-export function pickPower(roll, pool = null) {
-  const list = pool ? POWER_LIST.filter(([k]) => pool.includes(k)) : POWER_LIST;
-  if (!list.length) return null;
-  const total = pool ? list.reduce((sum, [, p]) => sum + (p.weight || 1), 0) : POWER_TOTAL;
+const MEMORY = 4; // how many of the latest crates a new one tries not to repeat
+// avoid: kinds (or groups of kinds) not to give, the most important first. They are let back in from the end until something is left.
+export function pickPower(roll, pool = null, avoid = []) {
+  const all = pool ? POWER_LIST.filter(([k]) => pool.includes(k)) : POWER_LIST; let list = all;
+  if (!all.length) return null;
+  for (let n = avoid.length; n >= 0; n--) { const no = avoid.slice(0, n).flat(); list = all.filter(([k]) => !no.includes(k)); if (list.length) break; }
+  const total = list.reduce((sum, [, p]) => sum + (p.weight || 1), 0);
   let at = roll * total;
   for (const [k, p] of list) { at -= p.weight || 1; if (at <= 0) return k; }
   return list[0][0];
@@ -128,13 +130,13 @@ export function speedToRoll(q, far) { const k = Math.exp(q.drag * STEP); let v =
 export class Match {
   constructor(mode = 'qualifier', seed = 1, pool = null) {
     this.mode = mode; this.seed = seed >>> 0; this.pool = Array.isArray(pool) ? pool.filter(k => POWERS[k]) : null;
-    this.score = [0, 0]; this.turn = 0; this.hand = [null, null]; this.boxes = []; this.boxId = 0;
+    this.score = [0, 0]; this.turn = 0; this.hand = [null, null]; this.boxes = []; this.boxId = 0; this.recent = [];
     this.t = 0; this.untilBox = 2; this.boxNo = 0; this.fields = []; this.fx = {}; this.home = [-1, 1]; this.golden = false; this.winner = null; this.bobbles = []; this.ball = null; this.lastTouch = null; this.say = null;
   }
   rnd() { let t = this.seed = this.seed + 0x6D2B79F5 >>> 0; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }
   // Rebuilds a match from its plain data, e.g. after a trip through postMessage.
   static from(data) { return Object.assign(Object.create(Match.prototype), data); }
-  clone() { const m = Match.from(this); m.say = null; m.pool = this.pool ? [...this.pool] : null; m.score = [...this.score]; m.hand = [...this.hand]; m.boxes = this.boxes.map(b => ({ ...b })); m.fields = this.fields.map(f => ({ ...f })); m.fx = { ...this.fx }; m.home = [...this.home]; m.bobbles = this.bobbles.map(b => ({ ...b })); m.ball = { ...this.ball }; m.lastTouch = this.lastTouch ? { ...this.lastTouch } : null; return m; }
+  clone() { const m = Match.from(this); m.say = null; m.pool = this.pool ? [...this.pool] : null; m.score = [...this.score]; m.hand = [...this.hand]; m.boxes = this.boxes.map(b => ({ ...b })); m.recent = [...this.recent]; m.fields = this.fields.map(f => ({ ...f })); m.fx = { ...this.fx }; m.home = [...this.home]; m.bobbles = this.bobbles.map(b => ({ ...b })); m.ball = { ...this.ball }; m.lastTouch = this.lastTouch ? { ...this.lastTouch } : null; return m; }
   get box() { return this.boxes[0] || null; }
   get goalW() { return this.fx.small ? SMALL_W : GOAL_W; } // half width of the goal mouth right now
   // Through Ball shuts the goal its user attacks. fx.through has bit 1 for team 0 and bit 2 for team 1.
@@ -163,10 +165,10 @@ export class Match {
       const open = [-1, 1].filter(s => !taken.has(s));
       if (open.length) {
         const side = open.length === 1 ? open[0] : (this.rnd() < .5 ? -1 : 1);
-        const kind = pickPower(this.rnd(), this.pool);
+        const kind = pickPower(this.rnd(), this.pool, [this.boxes.map(b => b.kind), this.hand, ...this.recent]);
         if (kind) {
           const b = { id: ++this.boxId, x: 0, y: side * BOX_Y, kind };
-          this.boxes.push(b); this.fresh.push(b.id); this.boxNo++;
+          this.boxes.push(b); this.fresh.push(b.id); this.boxNo++; this.recent = [kind, ...this.recent].slice(0, MEMORY);
         }
       }
       this.untilBox = TUNE.boxEvery[this.boxNo % TUNE.boxEvery.length];

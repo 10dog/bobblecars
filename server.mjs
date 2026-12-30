@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { rooms, newClient, handleMsg, leaveRoom } from './rooms.mjs';
+import { rooms, newClient, handleMsg, dropClient, dropQuiet } from './rooms.mjs';
 
 const ROOT = normalize(join(fileURLToPath(import.meta.url), '..'));
 const PORT = Number(process.env.PORT || 3000);
@@ -93,12 +93,14 @@ server.on('upgrade', (req, socket) => {
   const accept = createHash('sha1').update(key + MAGIC).digest('base64');
   socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
   const client = newClient();
-  client.ws = attachWs(socket, msg => handleMsg(client, msg), () => leaveRoom(client));
+  client.ws = attachWs(socket, msg => handleMsg(client, msg), () => dropClient(client));
 });
 
 setInterval(() => {
-  for (const r of rooms.values()) for (const c of r.clients) c.ws.ping();
+  for (const r of rooms.values()) for (const c of r.clients) if (!c.held) c.ws.ping();
 }, 25000).unref();
+
+setInterval(dropQuiet, 5000).unref();
 
 server.listen(PORT, () => {
   console.log(`Proper Car Football running at http://localhost:${PORT}`);

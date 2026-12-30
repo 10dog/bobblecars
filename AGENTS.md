@@ -17,9 +17,16 @@ Turn-based car football. Plain ES modules, zero build step. The only runtime dep
 - `src/toon.js` — cel-shading kit: toon materials, ink outlines, `bake()` for merging parts, `fade()`, thumbnails
 - `src/cars.js` — the five car clubs: models, juice, cosmetic wear, thumbnails
 - `src/props.js` — power-up pieces, traffic cones, supply crate, corner bumpers
-- `src/stage.js` — Three.js scene: camera, pitch, crowd, goals, ball, decals, particles, pointer-to-pitch picking
+- `src/stage.js` — Three.js scene: camera, pitch, crowd, goals, ball, decals, particles, pointer-to-pitch picking, venues (`setVenue`)
+- `src/crowd.js` — home/away fans, scarves and handheld signs
+- `src/park.js` — the Sunday League park: ground, railings and scenery
+- `src/challenges.js` — Set Pieces puzzles and their judging (pure, no DOM); screens are in `src/game.js`
+- `src/stats.js` — lifetime stats and achievements reducer, shared by the browser and `accounts.mjs` (pure)
+- `src/profile.js` — saves and syncs stats, draws the Your Record screen
+- `src/net.js`, `rooms.mjs` — online client and room rules, including reconnecting; `server.mjs` (local) and `worker.mjs` (Cloudflare) both run `rooms.mjs`
+- `accounts.mjs`, `migrations/` — guest and Google accounts on Cloudflare D1
 - `src/debug.js` — debug overlay (`D` key), hitboxes, forecast, live `TUNE` sliders
-- `src/game.js` — screens, input/aiming, HUD, Training mode, power-up signals, replays, main loop
+- `src/game.js` — screens, input/aiming, HUD, Training mode, power-up signals, replays, main loop, Set Pieces and online flow
 
 ## Invariants
 

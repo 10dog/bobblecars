@@ -51,9 +51,11 @@ test('multiplayer room supports 1v1 and 2vCPU co-op with bench seats', async () 
     p1.send({ type: 'create', name: 'Alice', club: 'van', mode: 'scrimmage' });
     const r1 = await p1.next(m => m.type === 'room');
     assert.equal(r1.code.length, 4);
+    assert.equal(r1.venue, 'stadium');
     assert.equal(r1.players[0].seat, -1);
 
     p2.send({ type: 'join', code: r1.code, name: 'Bob' });
+    const you2 = await p2.next(m => m.type === 'you');
     const r2 = await p2.next(m => m.type === 'room' && m.players.length === 2);
     assert.equal(r2.players[1].seat, -1);
 
@@ -110,9 +112,9 @@ test('multiplayer room supports 1v1 and 2vCPU co-op with bench seats', async () 
     assert.deepEqual(l1.plans, l2.plans);
 
     // Power-ups carry the turn they were played on, so a slower screen can hold them until it gets there
-    p1.send({ type: 'power', kind: 'cones', at: { x: 10, y: 20, a: 0 }, turn: 3 });
+    p1.send({ type: 'power', kind: 'cones', at: { x: 10, y: 20, a: 0 }, turn: 2 });
     const pw = await p2.next(m => m.type === 'power' && m.kind === 'cones');
-    assert.equal(pw.turn, 3);
+    assert.equal(pw.turn, 2);
     assert.deepEqual(pw.at, { x: 10, y: 20, a: 0 });
 
     // Online replay skip vote requires all seated players
@@ -127,8 +129,21 @@ test('multiplayer room supports 1v1 and 2vCPU co-op with bench seats', async () 
     assert.equal(done1.type, 'replay_done');
     assert.equal(done2.type, 'replay_done');
 
-    p1.close();
+    // A dropped socket keeps its seat, and a new one takes it over with the token
+    const p3 = await connectWs(port);
+    p3.send({ type: 'join', code: r1.code });
+    assert.equal((await p3.next()).type, 'err'); // not through the front door
     p2.close();
+    assert.equal((await p1.next(m => m.type === 'player_dropped')).name, 'Bob');
+    p3.send({ type: 'rejoin', code: r1.code, token: you2.token });
+    assert.equal((await p3.next()).id, you2.id);
+    const back = await p3.next();
+    assert.deepEqual([back.type, back.turn, back.start.seed, back.kicks[0].turns[0].plans], ['resume', 2, s1.seed, l1.plans]);
+    assert.equal((await p3.next()).phase, 'match');
+    await p1.next(m => m.type === 'player_back');
+
+    p1.close();
+    p3.close();
   } finally {
     proc.kill();
   }

@@ -3,6 +3,8 @@ import { AX, AY, GOAL_W, SMALL_W, GOAL_H, DEEP, ROUND, TRIM, CORNERS, HALF, PIEC
 import { TAU, hex, hash, vn, BAY } from './bots.js';
 import { THREE, INK, toon, bake, solid, box, drum, hull, fade, lamps } from './toon.js';
 import { makeCar, updateCar, dentCar } from './cars.js';
+import { Crowd, canvasOf, texture, free } from './crowd.js';
+import { paintPark, parkGrass, parkScenery, lampPost, PLANKS } from './park.js';
 import { makePiece, makeCone, updatePiece, makeCrate, updateCrate, makeBumper, updateBumper } from './props.js';
 
 export let W = 10, H = 10, rot = 0;
@@ -16,8 +18,6 @@ export function line(g, a, b, w, c) { const n = Math.max(1, Math.ceil(Math.hypot
 
 const past = (x, y) => { const u = Math.abs(x) - AX + ROUND, w = Math.abs(y) - AY + ROUND; return (u > 0 && w > 0 ? Math.hypot(u, w) : Math.max(u, w)) - ROUND; };
 const GX = AX + DEEP + 10, GY = AY + 10;
-const canvasOf = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c.getContext('2d', { willReadFrequently: true }); };
-const texture = c => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.NearestFilter; return t; };
 
 // One texel per pitch unit: mown stripes every 55 units, mud where the play is, chalk on top.
 function paintGround() {
@@ -45,29 +45,13 @@ function edge(o) {
   const goal = s => l.push([s * (AX + o), -s * (GOAL_W + o)], [s * (AX + DEEP + o), -s * (GOAL_W + o)], [s * (AX + DEEP + o), s * (GOAL_W + o)], [s * (AX + o), s * (GOAL_W + o)]);
   arc(1, -1, -TAU / 4); goal(1); arc(1, 1, 0); arc(-1, 1, TAU / 4); goal(-1); arc(-1, -1, TAU / 2); return l;
 }
-function boards() {
-  const A = edge(0), B = edge(4), pos = [], col = [], c = new THREE.Color(), H0 = 8, ads = ['#efe8d5', '#8f3a32', '#efe8d5', '#1b3324', '#cfa34a', '#2c4560'];
+// The solid wall round the pitch. tones: the panels; top and back: its lid and its outside.
+function boards(tones, corner, top = '#2a2d33', back = '#14181c') {
+  const A = edge(0), B = edge(4), pos = [], col = [], c = new THREE.Color(), H0 = 8;
   const quad = (p, q, r, s, k) => { c.set(k); for (const v of [p, q, r, p, r, s]) { pos.push(...v); col.push(c.r, c.g, c.b); } }; let n = 0;
   A.forEach((a, i) => { const a2 = A[(i + 1) % A.length], b = B[i], b2 = B[(i + 1) % B.length], cuts = Math.max(1, Math.round(Math.hypot(a2[0] - a[0], a2[1] - a[1]) / 48)), mix = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
-    for (let k = 0; k < cuts; k++) { const [p, q, r, s] = [mix(a, a2, k / cuts), mix(a, a2, (k + 1) / cuts), mix(b, b2, k / cuts), mix(b, b2, (k + 1) / cuts)], tone = cuts > 1 ? ads[n++ % 6] : '#1b3324'; quad([p[0], 0, p[1]], [q[0], 0, q[1]], [q[0], H0, q[1]], [p[0], H0, p[1]], tone); quad([p[0], H0, p[1]], [q[0], H0, q[1]], [s[0], H0, s[1]], [r[0], H0, r[1]], '#2a2d33'); quad([r[0], H0, r[1]], [s[0], H0, s[1]], [s[0], -2, s[1]], [r[0], -2, r[1]], '#14181c'); } });
+    for (let k = 0; k < cuts; k++) { const [p, q, r, s] = [mix(a, a2, k / cuts), mix(a, a2, (k + 1) / cuts), mix(b, b2, k / cuts), mix(b, b2, (k + 1) / cuts)], tone = cuts > 1 ? tones[n++ % 6] : corner; quad([p[0], 0, p[1]], [q[0], 0, q[1]], [q[0], H0, q[1]], [p[0], H0, p[1]], tone); quad([p[0], H0, p[1]], [q[0], H0, q[1]], [s[0], H0, s[1]], [r[0], H0, r[1]], top); quad([r[0], H0, r[1]], [s[0], H0, s[1]], [s[0], -2, s[1]], [r[0], -2, r[1]], back); } });
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, color: '#c9c9c9' }));
-}
-
-const ROWS = 7, GAP = 11, SIGNS = 13, TOPS = ['#8f3a32', '#2c4560', '#cfa34a', '#c7c3b2', '#5d6b45', '#6b4a63', '#4a4f57', '#7d5a3c'], SKIN = ['#e7c9a5', '#c09473', '#8a5a3a', '#d7ab85'];
-function signFace(i) { const g = canvasOf(24, 16), words = ['GO', 'UP', '1-0', 'BOB', 'OI']; g.fillStyle = '#f2f0e8'; g.fillRect(0, 0, 24, 16); g.fillStyle = INK; g.fillRect(0, 0, 24, 1); g.fillRect(0, 15, 24, 1); g.fillRect(0, 0, 1, 16); g.fillRect(23, 0, 1, 16); if (i % 3) { g.font = 'bold 11px monospace'; g.textAlign = 'center'; g.fillText(words[i % 5], 12, 12); } else for (const y of [4, 8, 11]) g.fillRect(4, y, y === 8 ? 11 : 16, 2); return texture(g.canvas); }
-// Blocky spectators on steps. The side nearest the camera stays low so it never hides the pitch.
-function stands() {
-  const g = new THREE.Group(), seats = [], steps = [], near = rot ? [-1, 0] : [0, 1];
-  for (const [ox, oz] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) { const low = ox === near[0] && oz === near[1];
-    for (let r = 0; r < ROWS; r++) { const out = (ox ? AX + DEEP : AY) + 32 + r * 16, half = ox ? AY + 24 : AX + DEEP + 30 + r * 16, y = low ? -4 - r * 5 : r * 10, shade = .92 - r * .1;
-      steps.push({ geo: box(ox ? 16 : half * 2, 12, ox ? half * 2 : 16), color: new THREE.Color('#3a3d42').multiplyScalar(shade), at: [ox * out, y - 6, oz * out] });
-      for (let s = -half + 6; s < half - 4; s += GAP) { const h = hash(s * 3.1 + r * 71.7 + ox * 9 + oz * 5); if (h < .16) continue; seats.push({ x: ox ? ox * out : s + (r & 1) * 5, z: oz ? oz * out : s + (r & 1) * 5, y, h, shade, turn: ox ? 1 : 0, r, low }); } } }
-  g.add(new THREE.Mesh(bake(steps), toon('#ffffff', { vertexColors: true })));
-  const bodies = new THREE.InstancedMesh(box(7, 11, 5), toon(), seats.length), heads = new THREE.InstancedMesh(box(5, 5, 5), toon(), seats.length), c = new THREE.Color();
-  seats.forEach((s, i) => { Z.makeRotationY(s.turn * TAU / 4).setPosition(s.x, s.y + 5.5, s.z); bodies.setMatrixAt(i, Z); heads.setMatrixAt(i, Z.setPosition(s.x, s.y + 13.5, s.z)); bodies.setColorAt(i, c.set(TOPS[Math.floor(s.h * 97) % 8]).multiplyScalar(s.shade)); heads.setColorAt(i, c.set(SKIN[Math.floor(s.h * 41) % 4]).multiplyScalar(s.shade)); });
-  bodies.frustumCulled = heads.frustumCulled = false; g.add(bodies, heads);
-  const pick = seats.filter(s => !s.low && s.r < 5), signs = Array.from({ length: SIGNS }, (_, i) => { const s = pick[Math.floor((i + .3 + hash(i) * .5) / SIGNS * pick.length)], q = new THREE.Group(), f = new THREE.Mesh(new THREE.PlaneGeometry(20, 13), new THREE.MeshBasicMaterial({ map: signFace(i), side: THREE.DoubleSide })), p = new THREE.Mesh(box(1.2, 14, 1.2), new THREE.MeshBasicMaterial({ color: '#5a4630' })); f.position.y = 9; f.rotation.x = -.5; p.position.set(0, -2, -.8); q.add(p, f); q.rotation.y = rot ? -TAU / 4 : 0; q.position.set(s.x, s.y + 22, s.z); g.add(q); return { q, y: s.y + 22, h: hash(i + 5) }; });
-  return Object.assign(g, { seats, bodies, heads, signs });
 }
 
 // Everything that stretches with the mouth sits in `wide`; posts keep their thickness and just slide.
@@ -207,25 +191,32 @@ function tower(sx, sz) {
 }
 
 export const LIGHTS = {
-  day: { name: 'Afternoon', bg: '#18242c', sky: ['#b8d4ff', '#3a422b', .84], sun: ['#ffe6b8', 1.85], spots: 0, lamp: '#b6bcc2' },
-  night: { name: 'Floodlit', bg: '#0d0f16', sky: ['#8ea4cf', '#343a2e', .76], sun: ['#ede4cf', .92], spots: 1.75, lamp: '#fff2d0' },
+  day: { name: 'Afternoon', sky: ['#b8d4ff', '#3a422b', .84], sun: ['#ffe6b8', 1.85], spots: 0, lamp: '#b6bcc2' },
+  night: { name: 'Floodlit', sky: ['#8ea4cf', '#343a2e', .76], sun: ['#ede4cf', .92], spots: 1.75, lamp: '#fff2d0' },
 };
 const DAY_SUN_A = new THREE.Color('#ffe6b8'), DAY_SUN_B = new THREE.Color('#ffac62');
 const DAY_SKY_A = new THREE.Color('#b8d4ff'), DAY_SKY_B = new THREE.Color('#7c8eb8');
-const DAY_BG_A = new THREE.Color('#18242c'), DAY_BG_B = new THREE.Color('#161622');
 const LAMP_OFF = new THREE.Color('#b6bcc2'), LAMP_ON = new THREE.Color('#fff2d0');
+
+// bg: background by day, at dusk, and under lights. The pitch, walls, goals and bumpers are the same everywhere.
+export const VENUES = {
+  park: { name: 'Park', note: 'Muddy Sunday league', bg: ['#33482a', '#26321f', '#10180f'], paint: () => paintPark(GX, GY, past), floor: parkGrass, wall: () => boards(PLANKS, '#7d5d3a', '#b3946a', '#4a3722'), lamp: lampPost },
+  stadium: { name: 'Stadium', note: 'Stands and floodlights', bg: ['#18242c', '#161622', '#0d0f16'], paint: paintGround, wall: () => boards(['#efe8d5', '#8f3a32', '#efe8d5', '#1b3324', '#cfa34a', '#2c4560'], '#1b3324'), lamp: tower,
+    floor() { const m = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2000).rotateX(-Math.PI / 2), toon('#2b2c2f')); m.position.y = -3; m.renderOrder = -3; return m; } },
+};
+for (const v of Object.values(VENUES)) v.bg = v.bg.map(c => new THREE.Color(c));
+const painted = {}; // ground pictures, kept because they are slow to paint
 
 export class Stage {
   constructor(canvas) {
     this.canvas = canvas; const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); r.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
-    const s = this.scene = new THREE.Scene(); s.background = new THREE.Color(LIGHTS.day.bg); this.root = new THREE.Group(); s.add(this.root); Object.assign(this, lamps(this.root, { sky: LIGHTS.day.sky, sun: LIGHTS.day.sun }));
+    const s = this.scene = new THREE.Scene(); s.background = new THREE.Color(); this.root = new THREE.Group(); s.add(this.root); Object.assign(this, lamps(this.root, { sky: LIGHTS.day.sky, sun: LIGHTS.day.sun }));
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); Object.assign(this.sun.shadow.camera, { left: -440, right: 440, top: 440, bottom: -440, near: 100, far: 1400 }); this.sun.shadow.normalBias = 1.2;
     this.spots = Array.from({ length: SPOTS }, () => { const l = new THREE.SpotLight('#ffe4aa', 0, 0, .32, .55, 0); this.root.add(l, l.target); return l; });
     this.lightMode = 'day'; this.baseSky = LIGHTS.day.sky[2];
-    this.ground = canvasOf(GX * 2, GY * 2); this.img = paintGround(); this.clean = canvasOf(GX * 2, GY * 2); this.clean.putImageData(this.img, 0, 0); this.ground.putImageData(this.img, 0, 0); this.map = texture(this.ground.canvas);
+    this.ground = canvasOf(GX * 2, GY * 2); this.clean = canvasOf(GX * 2, GY * 2); this.map = texture(this.ground.canvas);
     const turf = new THREE.Mesh(new THREE.PlaneGeometry(GX * 2, GY * 2).rotateX(-Math.PI / 2), toon('#ffffff', { map: this.map })); turf.receiveShadow = true; turf.renderOrder = -2;
-    const cinder = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2000).rotateX(-Math.PI / 2), toon('#2b2c2f')); cinder.position.y = -3; cinder.renderOrder = -3;
-    this.actors = new THREE.Group(); this.decals = new THREE.Group(); this.goals = [-1, 1].map(goal); this.nets = [-1, 1].map(s => new Net(s)); this.towers = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(k => tower(...k)); this.root.add(turf, cinder, boards(), ...this.goals, ...this.nets.map(n => n.mesh), ...this.towers, this.actors, this.decals);
+    this.actors = new THREE.Group(); this.decals = new THREE.Group(); this.goals = [-1, 1].map(goal); this.nets = [-1, 1].map(s => new Net(s)); this.towers = []; this.root.add(turf, ...this.goals, ...this.nets.map(n => n.mesh), this.actors, this.decals);
     this.skins = { beach: ballSkin('beach') }; for (const k of Object.keys(BALLS)) this.skins[k] = ballSkin(k);
     this.ballKind = 'classic';
     this.ball = solid(hull(new THREE.SphereGeometry(1, 24, 16)), toon('#ffffff', { map: this.skins.classic }), .62); this.ball.visible = false; this.turn = new THREE.Quaternion(); this.squash = { k: 0, v: 0, a: 0 }; this.holder = new THREE.Group(); this.holder.add(this.ball);
@@ -237,11 +228,22 @@ export class Stage {
     this.pool = { ring: [], arrow: [] }; this.used = { ring: 0, arrow: 0 }; this.pieces = []; this.pads = []; this.previews = {}; this.cars = []; this.castKey = ''; this.beat = 0; this.bodies = [];
     this.zoom = { k: 1, x: 0, z: 0, prog: 0, on: false }; this.baseCam = null; this.camAt = new THREE.Vector3(); this.camLook = new THREE.Vector3(); this.camInit = false;
     this.over = Object.assign(document.createElement('canvas'), { className: 'over' }); this.over.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;image-rendering:pixelated'; canvas.after(this.over); this.g = this.over.getContext('2d');
-    const tick = canvasOf(8, 1); tick.fillStyle = '#d2d2d2'; tick.fillRect(0, 0, 8, 1); tick.fillStyle = '#fff'; tick.fillRect(0, 0, 2, 1); this.tick = tick.canvas;
+    const tick = canvasOf(8, 1); tick.fillStyle = '#d2d2d2'; tick.fillRect(0, 0, 8, 1); tick.fillStyle = '#fff'; tick.fillRect(0, 0, 2, 1); this.tick = tick.canvas; this.setVenue();
+  }
+  // Swaps the ground picture, the wall, and everything beyond it. Safe before the first fit() and in the middle of a match (it mows the pitch).
+  setVenue(kind = 'stadium') {
+    if (!Object.hasOwn(VENUES, kind)) kind = 'stadium'; if (kind === this.venue) return; this.venue = kind; const v = VENUES[kind];
+    if (this.set) free(this.set); this.set = new THREE.Group(); this.towers = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(k => v.lamp(...k)); this.set.add(v.floor(), v.wall(), ...this.towers); this.root.add(this.set);
+    this.img = painted[kind] ??= v.paint(); this.clean.putImageData(this.img, 0, 0); this.wipe(); this.surround(); this.setLight(this.lightMode);
+  }
+  // The crowd and scenery depend on which way the camera looks, so they wait for the first fit().
+  surround() {
+    if (this.crowdRot === undefined) return; this.crowd?.dispose(); if (this.park) free(this.park.group);
+    this.crowd = new Crowd(this.venue, this.crowdRot, this.fans); this.park = this.venue === 'park' ? parkScenery(this.crowdRot) : null; this.root.add(this.crowd.group); if (this.park) this.root.add(this.park.group);
   }
   setLight(mode) {
     const L = LIGHTS[mode] || LIGHTS.day; this.lightMode = LIGHTS[mode] ? mode : 'day';
-    this.scene.background.set(L.bg);
+    this.scene.background.copy(VENUES[this.venue].bg[this.lightMode === 'night' ? 2 : 0]);
     this.sky.color.set(L.sky[0]); this.sky.groundColor.set(L.sky[1]); this.baseSky = L.sky[2]; this.sky.intensity = this.baseSky;
     this.sun.color.set(L.sun[0]); this.sun.intensity = L.sun[1];
     for (const l of this.spots) l.intensity = L.spots;
@@ -264,7 +266,7 @@ export class Stage {
     const s = span(b), mid = (1 - (s.lo + s.hi) / 2) / 2 * ch, offY = mid - (top + free / 2); cam.far = b + 1500; cam.near = Math.max(20, b - 900); cam.setViewOffset(cw, ch, 0, offY, cw, ch); cam.updateProjectionMatrix();
     this.baseCam = { pos: cam.position.clone(), cw, ch, offY };
     this.scale = Math.hypot(...[0, 1].map(i => P(50, 0)[i] - P(-50, 0)[i])) / 100 * chunk; this.sun.position.set(...(rot ? [-330, 560, -260] : [-260, 560, 330]));
-    if (this.crowdRot !== rot) { this.crowdRot = rot; if (this.crowd) { this.root.remove(this.crowd); this.crowd.traverse(o => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose?.(); }); } this.crowd = stands(); this.root.add(this.crowd); }
+    if (this.crowdRot !== rot) { this.crowdRot = rot; this.surround(); }
   }
   // Pointer to pitch, at a given height above the turf.
   world(e, up = 0) { const r = this.canvas.getBoundingClientRect(); ray.setFromCamera({ x: (e.clientX - r.left) / r.width * 2 - 1, y: 1 - (e.clientY - r.top) / r.height * 2 }, cam); const { origin: o, direction: d } = ray.ray, t = (up - o.y) / d.y; return [o.x + d.x * t, o.z + d.z * t]; }
@@ -282,7 +284,9 @@ export class Stage {
 
   setBall(kind) { if (this.skins[kind]) this.ballKind = kind; }
   // Fresh, undamaged cars: kinds is [team 0, team 1], kits is [{ c, d }, { c, d }] (or club map).
-  cast(kinds, kits, hats = [null, null]) { this.cars.forEach(g => g.userData.own?.dispose()); this.actors.clear(); this.cars = Array.from({ length: 8 }, (_, i) => { const team = i >> 2, k = kinds[team], kit = Array.isArray(kits) ? kits[team] : kits[k], g = makeCar(k, kit.c, kit.d, hats?.[team] || null); g.visible = false; this.actors.add(g); return g; }); }
+  cast(kinds, kits, hats = [null, null]) { this.cars.forEach(g => g.userData.own?.dispose()); this.actors.clear(); this.cars = Array.from({ length: 8 }, (_, i) => { const team = i >> 2, k = kinds[team], kit = Array.isArray(kits) ? kits[team] : kits[k], g = makeCar(k, kit.c, kit.d, hats?.[team] || null); g.visible = false; this.actors.add(g); return g; });
+    this.fans = kinds.map((k, t) => { const { c, d } = Array.isArray(kits) ? kits[t] : kits[k]; return { k, c, d }; }); this.crowd?.dress(this.fans); }
+  // i is the car's slot in this.cars: team * 4 + its number in the team.
   dent(i, b, yaw, x, y, hit) { const dx = x - b.x, dy = y - b.y, c = Math.cos(yaw), s = Math.sin(yaw); dentCar(this.cars[i], dx * c + dy * s, dy * c - dx * s, hit); }
   squeeze(a, hit) { this.squash.a = a; this.squash.v = Math.min(8, this.squash.v + hit / 70); }
   sync(m, looks, shown, T, o) {
@@ -304,7 +308,7 @@ export class Stage {
     }
     this.bodies = m ? [...m.bobbles.slice(0, shown), m.ball] : []; if (!m) { this.pieces.forEach(p => this.root.remove(p.g)); this.pieces = []; this.flung.forEach(q => this.root.remove(q.g)); this.flung = []; return; }
     const night = this.lightMode === 'night';
-    m.bobbles.forEach((b, i) => { const g = this.cars[i], l = looks[i]; if (!g) return; g.visible = i < shown; g.position.set(b.x, b.z, b.y); g.rotation.y = -l.yaw; g.scale.setScalar(b.r / 17.5); updateCar(g, { ...l, night, cam: rot }, dt); });
+    m.bobbles.forEach((b, i) => { const g = this.cars[b.team * 4 + b.i], l = looks[i]; if (!g || !l) return; g.visible = i < shown; g.position.set(b.x, b.z, b.y); g.rotation.y = -l.yaw; g.scale.setScalar(b.r / 17.5); updateCar(g, { ...l, night, cam: rot }, dt); });
     const b = m.ball, beach = !!m.fx.beach, q = this.squash; for (let n = 3, h = Math.min(dt, .05) / 3; n--;) { q.v += (-520 * q.k - 12 * q.v) * h; q.k += q.v * h; }
     const flat = 1 - Math.min(.32, Math.max(-.22, q.k * .28)), wide = 1 / Math.sqrt(flat);
     this.holder.position.set(b.x, b.z + b.r, b.y); this.holder.rotation.y = -q.a; this.holder.scale.set(b.r * flat, b.r * wide, b.r * wide);
@@ -367,7 +371,8 @@ export class Stage {
   }
   bits(list) { const d = this.dust, c = this.tmp ??= new THREE.Color(); d.count = Math.min(MAX_BITS, list.length); for (let i = 0; i < d.count; i++) { const b = list[i], s = (b.s || 3) * Math.min(1, b.t * 4); Z.makeRotationY(b.t * 6).scale(V.set(s, s, s)).setPosition(b.x, Math.max(0, b.z) + s / 2, b.y); d.setMatrixAt(i, Z); d.setColorAt(i, c.set(b.c)); } d.instanceMatrix.needsUpdate = true; if (d.instanceColor) d.instanceColor.needsUpdate = true; }
 
-  draw({ shake = 0, flash = 0, spots, clock, hype, dt = 0, sunProg = 0 }) {
+  // fans: whose supporters are celebrating (0 home, 1 away). null lets the whole ground follow hype.
+  draw({ shake = 0, flash = 0, spots, clock, hype, dt = 0, sunProg = 0, fans = null }) {
     const j = () => (Math.random() * 2 - 1) * shake; this.root.position.set(j(), 0, j());
     if (this.lightMode === 'day') {
       const p = Math.max(0, Math.min(1, sunProg));
@@ -377,7 +382,7 @@ export class Stage {
       this.sun.intensity = 1.85 - .35 * p;
       this.sky.color.copy(DAY_SKY_A).lerp(DAY_SKY_B, p);
       this.baseSky = .84 - .18 * p;
-      this.scene.background.copy(DAY_BG_A).lerp(DAY_BG_B, p);
+      const [day, dim] = VENUES[this.venue].bg; this.scene.background.copy(day).lerp(dim, p);
       const dusk = Math.max(0, (p - .58) / .42);
       for (const l of this.spots) l.intensity = dusk * 1.15;
       for (const t of this.towers) t.userData.lampMat.color.copy(LAMP_OFF).lerp(LAMP_ON, dusk);
@@ -416,8 +421,7 @@ export class Stage {
     this.spots.forEach((l, i) => { const [x, y] = spots[i]; l.position.set(x * 1.45, 390, y * 1.65); l.target.position.set(x, 0, y); });
     for (const n of this.nets) n.step(dt, this.bodies);
     NET_LINE.opacity = .55 + .45 * (this.netFlash || 0); NET_LINE.color.set(this.netFlash > .3 ? '#ffffff' : '#f4eedd'); this.netFlash = 0;
-    if (this.crowd && (this.beat ^= 1)) { const { seats, bodies, heads, signs } = this.crowd, A = bodies.instanceMatrix.array, B = heads.instanceMatrix.array; seats.forEach((s, i) => { const active = s.h * 7 % 1 < .34 + hype * .66, wave = Math.sin(clock * (2.6 + s.h * 4.2 + hype * 3.5) + s.h * 40), up = active ? Math.max(0, wave) * (1.4 + hype * 4.8) : 0; A[i * 16 + 13] = s.y + 5.5 + up; B[i * 16 + 13] = s.y + 13.5 + up; }); bodies.instanceMatrix.needsUpdate = heads.instanceMatrix.needsUpdate = true;
-      for (const { q, y, h } of signs) q.position.y = y + Math.sin(clock * (1.8 + h * 1.4 + hype * 8) + h * 20) * (1.3 + hype * 4.6); }
+    if (this.crowd && (this.beat ^= 1)) this.crowd.update(clock, hype, fans, cam); this.park?.update(clock);
     this.r.render(this.scene, cam);
   }
 }

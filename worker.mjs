@@ -1,6 +1,7 @@
 // Cloudflare version of server.mjs: same rooms, running in one Durable Object.
 import { DurableObject } from 'cloudflare:workers';
-import { newClient, handleMsg, leaveRoom } from './rooms.mjs';
+import { newClient, handleMsg, dropClient, dropQuiet } from './rooms.mjs';
+import { handleAccounts, isAccountPath } from './accounts.mjs';
 
 const MAX_PLAYERS = 200;
 const MAX_MESSAGE = 64 * 1024;
@@ -13,10 +14,10 @@ export class Rooms extends DurableObject {
     if (this.online >= MAX_PLAYERS) return new Response('Server is full', { status: 503 });
     const { 0: browser, 1: socket } = new WebSocketPair();
     socket.accept();
-    this.online++;
-    const client = newClient({ send: msg => { try { socket.send(JSON.stringify(msg)); } catch {} } });
+    if (!this.online++) this.sweep = setInterval(dropQuiet, 5000);
+    const client = newClient({ send: msg => { try { socket.send(JSON.stringify(msg)); } catch {} }, close: () => { try { socket.close(); } catch {} close(); } });
     let open = true, second = 0, count = 0;
-    const close = () => { if (!open) return; open = false; this.online--; leaveRoom(client); };
+    const close = () => { if (!open) return; open = false; if (!--this.online) clearInterval(this.sweep); dropClient(client); };
     socket.addEventListener('message', e => {
       const now = Math.floor(Date.now() / 1000);
       if (now !== second) { second = now; count = 0; }
@@ -31,7 +32,9 @@ export class Rooms extends DurableObject {
 
 export default {
   fetch(req, env) {
-    if (new URL(req.url).pathname !== '/proper-car-footy/ws') return env.ASSETS.fetch(req);
+    const { pathname } = new URL(req.url);
+    if (isAccountPath(pathname)) return handleAccounts(req, env);
+    if (pathname !== '/proper-car-footy/ws') return env.ASSETS.fetch(req);
     if (req.headers.get('Upgrade') !== 'websocket') return new Response('Not found', { status: 404 });
     // Named after the published version, so an update never lands on a server still running old code.
     return env.ROOMS.get(env.ROOMS.idFromName(env.VERSION.id)).fetch(req);

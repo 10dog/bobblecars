@@ -1,68 +1,179 @@
 // Lightweight WebSocket client for Bobble Cars online rooms.
+const HOLD = 60000;     // the room keeps a dropped player's seat this long
+const BEAT = 8000;      // between pings. Two in a row with nothing back means the line is dead
+const PATIENCE = 8000;  // the longest wait for a connection, or for an answer to a rejoin
+const STALE = 180000;   // a saved seat this old is gone. It is saved again on every beat, at worst once a minute in a hidden tab
+const KEY = 'headknockRoom', OPEN = 1;
+const nap = ms => new Promise(done => setTimeout(done, ms));
+
 export class Net {
-  constructor(onEvent) {
+  // env can stand in for the browser's WebSocket, location, sessionStorage and localStorage in tests.
+  constructor(onEvent, env = {}) {
     this.onEvent = onEvent;
+    this.env = env;
     this.ws = null;
     this.id = null;
+    this.token = null;
     this.room = null;
     this.beat = null;
+    this.away = null;     // set while getting back into a room after losing the connection
+    this.held = null;     // a resume message waiting for the room view that comes right behind it
+    this.verdict = null;  // settles the rejoin being tried
   }
 
-  get online() { return !!(this.ws && this.ws.readyState === WebSocket.OPEN && this.room); }
+  get online() { return !!this.room; } // stays true while reconnecting
+  get reconnecting() { return !!this.away; }
   get me() { return this.room?.players?.find(p => p.id === this.id) || null; }
   get side() { return this.me ? this.me.seat : -1; }
   get isHost() { return !!(this.room && this.room.host === this.id); }
 
   connect() {
-    if (this.ws && this.ws.readyState === WebSocket.OPEN) return Promise.resolve();
-    if (this.ws) { try { this.ws.close(); } catch {} }
+    if (this.ws?.readyState === OPEN) return Promise.resolve();
+    this.hangUp();
     return new Promise((resolve, reject) => {
-      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const ws = new WebSocket(`${proto}//${location.host}${location.pathname.replace(/[^/]*$/, '')}ws`);
+      const Socket = this.env.WebSocket || globalThis.WebSocket, at = this.env.location || globalThis.location;
+      const ws = new Socket(`${at.protocol === 'https:' ? 'wss:' : 'ws:'}//${at.host}${at.pathname.replace(/[^/]*$/, '')}ws`);
       this.ws = ws;
-      let settled = false;
-      const fail = () => { if (!settled) { settled = true; reject(new Error('Could not connect to server')); } };
+      const fail = () => { clearTimeout(limit); if (this.ws === ws) this.hangUp(); reject(new Error('Could not connect to server')); };
+      const limit = setTimeout(fail, PATIENCE);
+      let up = false;
       ws.onopen = () => {
-        settled = true;
-        clearInterval(this.beat);
-        this.beat = setInterval(() => this.send({ type: 'ping' }), 20000);
+        if (this.ws !== ws) return;
+        up = true; clearTimeout(limit);
+        let quiet = 0;
+        this.beat = setInterval(() => { if (++quiet > 2) this.lost(ws); else this.raw({ type: 'ping' }); }, BEAT);
+        ws.onmessage = e => {
+          if (this.ws !== ws) return;
+          quiet = 0;
+          let msg;
+          try { msg = JSON.parse(e.data); } catch { return; }
+          this.hear(msg);
+        };
         resolve();
       };
-      ws.onerror = fail;
-      ws.onclose = () => {
-        clearInterval(this.beat);
-        if (!settled) fail();
-        else if (this.room) { this.room = null; this.onEvent({ type: 'disconnected' }); }
-      };
-      ws.onmessage = e => {
-        let msg;
-        try { msg = JSON.parse(e.data); } catch { return; }
-        if (msg.type === 'pong') return;
-        if (msg.type === 'you') { this.id = msg.id; return; }
-        if (msg.type === 'room') this.room = msg;
-        this.onEvent(msg);
-      };
+      ws.onerror = () => { if (!up) fail(); };
+      ws.onclose = () => { if (up) this.lost(ws); else fail(); };
     });
   }
 
-  send(msg) {
-    if (this.ws && this.ws.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(msg));
+  hear(msg) {
+    const { type } = msg;
+    if (type === 'pong') { this.remember(); return; }
+    if (type === 'you') { this.id = msg.id; this.token = msg.token || null; return; }
+    if (type === 'rejoin_failed') { this.verdict?.(msg.live ? 'live' : 'no'); return; }
+    if (type === 'resume') { this.held = msg; return; } // side, isHost and online only make sense once the room is in
+    if (type === 'replaced') { this.forget(true); this.quit({ type: 'disconnected', text: 'This match was opened in another tab' }); return; }
+    if (type === 'room') {
+      const { held } = this;
+      this.room = msg; this.held = this.away = null;
+      this.remember();
+      this.verdict?.('in');
+      if (held) this.onEvent(held);
+    }
+    this.onEvent(msg);
   }
 
-  async create(name, club, mode, pool = null) {
+  // The connection went without us asking.
+  lost(ws) {
+    if (this.ws !== ws) return;
+    this.hangUp();
+    if (!this.room || this.away) return; // recover() is already on it
+    if (this.token) this.recover(); else this.quit({ type: 'disconnected' });
+  }
+
+  async recover() {
+    const away = this.away = { until: Date.now() + HOLD }, seat = { code: this.room.code, token: this.token };
+    this.onEvent({ type: 'reconnecting' });
+    for (let wait = 500; this.away === away; wait = Math.min(wait * 2, 5000)) {
+      const got = await this.rejoin(seat), left = away.until - Date.now();
+      if (this.away !== away) return; // back in, or left for good
+      if (got === 'no' || left <= 0) { this.forget(); this.quit({ type: 'disconnected' }); return; }
+      await nap(Math.min(wait, left));
+    }
+  }
+
+  // Asks for our seat back: 'in', 'no' (it is gone), 'live' (another tab has it) or 'gone' (no answer).
+  async rejoin({ code, token, soft }) {
+    try { await this.connect(); } catch { return 'gone'; }
+    return new Promise(done => {
+      const limit = setTimeout(() => this.hangUp(), PATIENCE);
+      this.verdict = v => { clearTimeout(limit); this.verdict = null; done(v); };
+      this.raw({ type: 'rejoin', code, token, ...(soft ? { soft } : {}) });
+    });
+  }
+
+  raw(msg) { if (this.ws?.readyState === OPEN) this.ws.send(JSON.stringify(msg)); }
+  send(msg) { if (!this.away) this.raw(msg); }
+
+  hangUp() {
+    const { ws } = this;
+    this.ws = this.held = null;
+    clearInterval(this.beat);
+    this.verdict?.('gone');
+    try { ws?.close(); } catch {}
+  }
+
+  quit(news = null) {
+    this.room = this.away = this.token = null;
+    this.hangUp();
+    if (news) this.onEvent(news);
+  }
+
+  async create(name, club, mode, pool = null, venue = 'stadium') {
+    if (this.away) this.quit();
     await this.connect();
-    this.send({ type: 'create', name, club, mode, pool });
+    this.send({ type: 'create', name, club, mode, pool, venue });
   }
 
   async join(code, name, club) {
+    if (this.away) this.quit();
     await this.connect();
     this.send({ type: 'join', code, name, club });
   }
 
+  // Closing a socket still delivers what was sent before it, so the room hears this first.
   leave() {
-    this.send({ type: 'leave' });
-    this.room = null;
-    clearInterval(this.beat);
-    if (this.ws) { try { this.ws.close(); } catch {} this.ws = null; }
+    this.raw({ type: 'leave' });
+    this.forget();
+    this.quit();
+  }
+
+  // --- Getting back in after a refresh ---
+  // The seat is kept per tab, so two tabs never fight over one. The shared copy is for a tab that was closed and opened again.
+  store(kind) { try { return this.env[kind] || globalThis[kind] || null; } catch { return null; } }
+  read(kind) {
+    try {
+      const got = JSON.parse(this.store(kind).getItem(KEY));
+      return got.code && got.token && Math.abs(Date.now() - got.t) < STALE ? got : null;
+    } catch { return null; }
+  }
+  remember() {
+    if (!this.room || !this.token) return;
+    const data = JSON.stringify({ code: this.room.code, token: this.token, t: Date.now() });
+    for (const kind of ['sessionStorage', 'localStorage']) try { this.store(kind).setItem(KEY, data); } catch {}
+  }
+  forget(tabOnly = false, token = this.token) {
+    for (const kind of tabOnly ? ['sessionStorage'] : ['sessionStorage', 'localStorage']) {
+      if (kind === 'localStorage' && this.read(kind)?.token !== token) continue; // another tab's seat
+      try { this.store(kind).removeItem(KEY); } catch {}
+    }
+  }
+  seat() {
+    const mine = this.read('sessionStorage'), shared = mine || this.read('localStorage');
+    return shared && { code: shared.code, token: shared.token, soft: !mine };
+  }
+
+  saved() { const seat = this.seat(); return seat && { code: seat.code }; }
+
+  // Takes the saved seat back. True once we are in, with resume and room already passed on. Never throws.
+  async resume() {
+    if (this.room) return true;
+    const seat = this.seat();
+    if (!seat) return false;
+    const got = await this.rejoin(seat);
+    if (got === 'in') return true;
+    if (got === 'no') this.forget(false, seat.token);
+    if (got !== 'gone') this.hangUp();
+    return false;
   }
 }

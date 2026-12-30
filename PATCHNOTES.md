@@ -1,5 +1,23 @@
 # Patch Notes
 
+## 2026-12-30 — Set Pieces, Park pitch, two-pass replays, reconnecting, and Your Record
+- Added Set Pieces on the title screen: 12 one- or two-turn puzzles with set positions, scripted opponents, and a tick for each one you beat. Failed attempts restart with your last arrows still there; press `R` to start again at any time.
+- Added a muddy Park pitch:
+  - Sunday League matches are played at the Park.
+  - Car Cup matches are played at the Stadium.
+  - Quick Match and Online rooms can pick either.
+  - Both pitches play exactly the same.
+- Goal replays: 1 pass -> 2 passes. The first is at full speed from the normal camera, the second is the slow-motion close-up. Skipping (or an online skip vote) ends both.
+- The crowd is now split into home and away fans in their club's colours, and only the scoring side's fans celebrate, including in replays.
+- Press Ready again to unready and change your moves, as long as the other side has not locked in. The clock keeps running while you are locked, so it never buys extra time.
+- Reason: One early click no longer costs you a turn.
+- Supply crates now avoid repeats: nothing that is in another crate, in either player's hand, or was in one of the last 4 crates. With only a few items switched on in Match Items, the oldest ones come back first.
+- Reason: The same item kept turning up back to back.
+- Online: a player who loses connection mid-match keeps their place for 60 seconds, and refreshing the page puts you straight back into the match without a room code.
+- Reason: A dropped connection used to end the match for everyone.
+- Added Your Record on the title screen: lifetime wins, goals, saves, items used, club records, and 25 achievements. It saves automatically, with optional Google sign-in to keep it across devices.
+- Fixed watching the highlights after a Quick Match counting that match more than once in your career totals.
+
 ## 2026-12-29 — Match Items picker & Training forecast shortcut
 - Added a Match Items chooser in Settings and the Match Lobby to turn individual power-ups (or whole Pitch / Car / Match groups) on or off for supply crate drops. Turning all items off disables crate drops altogether.
 - Online room hosts can set the room's active item pool from the lobby.
