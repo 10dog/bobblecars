@@ -9,6 +9,7 @@ import { Net } from './net.js';
 import { encodeGif } from './gif.js';
 import { loadCareer, saveCareer, loadSeason, saveSeason, newSeason, sortedTable, playerRank, nextFixture, recordSeasonMatch } from './season.js';
 import { CHALLENGES, buildChallenge, nextChallengeTurn, rivalPlan, track, judge, loadChallenges, markChallenge } from './challenges.js';
+import { Tutorial, lineUp, LEVEL as BARRY_LEVEL } from './tutorial.js';
 import { initProfile, recordEvent, profileModal, takeSigninResult } from './profile.js';
 import { DBG, debugReset, debugHit, debugTrail, debugDraw, forecastDraw, tunePanel, tuned, $tip } from './debug.js';
 
@@ -25,7 +26,7 @@ const set = {
   lastForms: [{ Attack: 'forward', Defence: 'zone' }, { Attack: 'forward', Defence: 'zone' }],
 };
 try { Object.assign(set, JSON.parse(localStorage.headknock || '{}')); } catch {}
-if (!MODES[set.mode]) set.mode = 'qualifier';
+if (!MODES[set.mode] || MODES[set.mode].hidden) set.mode = 'qualifier';
 if (!BOTS[set.foe] && set.foe !== 'friend') set.foe = 'normal';
 if (!SIDES[set.side]) set.side = 'van';
 if (!SIDES[set.oppSide] || set.oppSide === set.side) set.oppSide = CLUB_KEYS.find(k => k !== set.side);
@@ -64,7 +65,7 @@ const formsFor = t => Object.entries(FORMATIONS).filter(([, f]) => f.side === (t
 let m = null, kinds = [set.side, set.oppSide], kitPrefs = [0, 0], kits = resolveKits(kinds[0], kinds[1], kitPrefs), phase = 'menu', who = 0, plans = [[], []], pre = [], left = 0, drag = null, sel = null, undo = null, placing = false, spot = null, wait = 0, then = null, acc = 0, looks = [], bits = [], waves = [], shake = 0, flash = 0, forms = [], wear = [], frameDt = 0, boxAges = {}, clock = 0, pops = {}, asked = 0, pace = 1, tape = [], sfxLog = [], moments = [], film = null, reel = 0;
 let career = loadCareer(), season = loadSeason(), inSeason = false, activeFx = null, matchCarStats = [], foePromise = null;
 const playableClubs = () => [...LEAGUE_CLUBS, ...career.bosses];
-const foeLevel = () => inSeason && activeFx ? activeFx.difficulty : online() ? netBot : (BOTS[set.foe] ? set.foe : 'normal');
+const foeLevel = () => tutorial ? BARRY_LEVEL : inSeason && activeFx ? activeFx.difficulty : online() ? netBot : (BOTS[set.foe] ? set.foe : 'normal');
 const sideHats = () => {
   const h = [null, null];
   if (!career.hat) return h;
@@ -83,6 +84,8 @@ let seasonPhoto = null, seasonGoalClip = null, paperPage = 0;
 let training = null;
 // Set Pieces: { ch, turn, tracker, first: the arrows used on turn 1, fails }.
 let challenge = null, setPieces = loadChallenges();
+// The guided match against Barry (src/tutorial.js), or null.
+let tutorial = null;
 // For the player's record: this match's id, the power-ups our side has used, whether it has been written down yet, and what that unlocked.
 let matchId = '', itemUses = {}, banked = false, unlocks = [];
 // Online: players whose seat is being held, when we locked in, whether we have asked to unready, and a computer plan wanted for a turn we have not reached.
@@ -101,8 +104,8 @@ const botSide = () => {
 const isCoop = () => online() && (netSeats[mySide()]?.length || 0) > 1;
 const isMine = b => online() && b.team === mySide() && myCars.includes(b.i);
 const canControl = b => b && b.team === who && (online() ? myCars.includes(b.i) : true);
-const friend = () => !online() && !training && !challenge && set.foe === 'friend';
-const clockActive = () => !training && !challenge && (online() || friend() || set.soloClock === 'on');
+const friend = () => !online() && !training && !challenge && !tutorial && set.foe === 'friend';
+const clockActive = () => tutorial ? tutorial.clock : !training && !challenge && (online() || friend() || set.soloClock === 'on');
 const T = t => ({ ...SIDES[kinds[t]], ...kits[t] }), later = (s, f) => { wait = s; then = f; };
 const isTouch = () => matchMedia('(pointer: coarse)').matches;
 const carBtnMode = () => set.carBtn ?? (isTouch() ? 'left' : 'off');
@@ -333,6 +336,7 @@ function goalBoard(t) {
 function label(t) {
   if (online()) return names[t] || `Player ${t + 1}`;
   if (friend()) return `Player ${t + 1}`;
+  if (tutorial) return names[t];
   return t === offSeat ? 'You' : `${BOTS[set.foe].name} CPU`;
 }
 
@@ -358,13 +362,13 @@ function logTurn(sides) {
   if (!matchLog?.kicks.length) return;
   const round = n => Math.round(n * 1000) / 1000;
   const cleanPlans = sides.map(side => [0, 1, 2, 3].map(i => side[i] ? [round(side[i][0]), round(side[i][1])] : null));
-  matchLog.kicks.at(-1).turns.push({ u: turnUses.length ? turnUses : undefined, p: cleanPlans });
+  matchLog.kicks.at(-1).turns.push({ u: turnUses.length ? turnUses : undefined, o: tutorial?.forced || undefined, p: cleanPlans });
 }
 function creditGoal(goal) { if (goal === (online() ? mySide() : offSeat) && m.lastTouch?.team === goal && matchCarStats[m.lastTouch.i]) matchCarStats[m.lastTouch.i].goals++; }
 
 function start() {
   save();
-  inSeason = false; activeFx = null; training = challenge = null;
+  inSeason = false; activeFx = null; training = challenge = tutorial = null;
   setVenue(set.venue);
   set.seat = offSeat;
   myCars = [0, 1, 2, 3];
@@ -544,7 +548,7 @@ function sendAim() {
 
 function newTurn(begun = false) {
   debugReset(); stage.heal(.08);
-  if (!begun) { m.startTurn(); turnUses = []; }
+  if (!begun) { if (tutorial) tutorial.startTurn(m); else m.startTurn(); turnUses = []; }
   const mine = mySide();
   plans = [[], []];
   if (!friend()) plans[mine] = pre;
@@ -554,7 +558,7 @@ function newTurn(begun = false) {
   const bs = botSide();
   // Online only the host picks for the computer, and everyone plays what the room is told, so no two screens can differ.
   if (bs >= 0 && !begun && (!online() || net.isHost)) {
-    const was = m.clone(), to = online() ? m.clone() : m, k = botUse(to, bs, kinds[bs]);
+    const was = m.clone(), to = online() ? m.clone() : m, k = tutorial ? tutorial.use(to, kinds[bs], botUse) : botUse(to, bs, kinds[bs]);
     if (k) {
       const at = {}, use = POWERS[k].use;
       if (use === 'field') { const f = to.fields.at(-1); Object.assign(at, { x: f.x, y: f.y, a: f.a }); }
@@ -564,14 +568,20 @@ function newTurn(begun = false) {
     }
   }
   snap = m.clone(); foePlan = null; foePromise = null;
-  if (!online() && !friend() && bs >= 0) {
-    const turnId = m.turn;
-    foePromise = thinkAsync(m, bs, foeLevel(), kinds[bs]).then(p => { if (m && m.turn === turnId && !foePlan) foePlan = p; return p; });
-  }
+  if (!online() && !friend() && bs >= 0) askFoe(bs);
   turnFirst = friend() ? (atk + m.turn - 1) & 1 : mine;
   aim(turnFirst, !!(drag && !drag.shift) || !!sel);
   const ripe = latePowers; latePowers = []; for (const msg of ripe) if (msg.turn >= m.turn) netPower(msg);
   answerBot();
+}
+// Starts the computer thinking about this turn. Only the latest question counts.
+function askFoe(bs) {
+  const mine = ++foeAsk, turnId = m.turn, was = m.clone(), guide = tutorial; foePlan = null;
+  foePromise = thinkAsync(m, bs, foeLevel(), kinds[bs]).then(p => {
+    if (guide) p = guide.settle(was, p);
+    if (mine === foeAsk && m && m.turn === turnId && !foePlan) { foePlan = p; guide?.draw(p); }
+    return p;
+  });
 }
 // The room wants the computer's plan. If this screen has not got to that turn yet, it is answered on arrival.
 function answerBot() {
@@ -580,7 +590,7 @@ function answerBot() {
   thinkAsync(m, side, netBot).then(plan => net.send({ type: 'bot_plan', turn, ask, plan: plan.map(p => p || null) }));
 }
 
-let snap = null, foePlan = null;
+let snap = null, foePlan = null, foeAsk = 0;
 function again() { if (training) return resetSetup(); if (online() || !snap || !m || !/plan|show|play|rest/.test(phase) || m.winner !== null) return; const mine = plans, s = offSeat; then = null; wait = 0; if (phase !== 'plan') foePlan = plans[1 - s]; debugReset(); m = snap.clone(); listen(); m.resize(); fresh(); plans = [[], []]; plans[s] = mine[s]; aim(s); }
 const canPre = () => !friend() && !training && !challenge && !paused && (phase === 'play' || (phase === 'rest' && m?.scored === null));
 const readyCar = b => b && b.team === mySide() && (!online() || myCars.includes(b.i)) && Math.hypot(b.vx, b.vy) < 40 && b.z <= 1;
@@ -650,7 +660,7 @@ const snapFrame = () => ({
 });
 
 function revealAndLaunch() {
-  phase = 'show'; hud();
+  phase = 'show'; hud(); tutorial?.reveal(plans);
   if (training) training.base = { m: m.clone(), plans: plans.map(side => side.map(p => p && [...p])), bench: training.bench?.map(b => ({ ...b })) || null };
   later(training ? .4 : REVEAL, () => {
     logTurn(plans);
@@ -658,7 +668,7 @@ function revealAndLaunch() {
     tape = []; sfxLog = []; moments = []; reel = 0; stepTick = 0; lastStrikeT = 0;
     tape.push(snapFrame());
     reel = .45;
-    phase = 'play'; m.launch(plans); acc = 0; pendingSave = null;
+    phase = 'play'; m.launch(plans); tutorial?.launched(); acc = 0; pendingSave = null;
     tape.push(snapFrame());
     predictDrama();
     plans.forEach((side, t) => {
@@ -701,7 +711,8 @@ function over() {
     if (r === 'end') return ended();
     if (goal !== null) {
       repair();
-      if (online()) { sendBotForm(); onlineForms(); } else if (friend()) { formSecond = 1 - atk; pickForms(atk); }
+      if (tutorial) { forms = lineUp(atk); kickoffPlay(); }
+      else if (online()) { sendBotForm(); onlineForms(); } else if (friend()) { formSecond = 1 - atk; pickForms(atk); }
       else { formSecond = null; pickForms(offSeat); }
       return;
     }
@@ -1025,7 +1036,7 @@ function ended() {
   phase = 'menu'; paused = false; stage.setZoom(1); $('#letterbox').hidden = true;
   snd.fulltime(); snd.setAmbient(false);
   const w = m.winner;
-  if (!banked) { banked = true; bank(w); }
+  if (!banked) { banked = true; if (!tutorial) bank(w); }
   const side = t => `<div class="${t === w ? 'won' : ''}" style="--c:${T(t).c}">${clubBadge(kinds[t], T(t).c, T(t).d, true)}<canvas class="face"></canvas><span>${T(t).club}<small>${label(t)}</small></span><b>${m.score[t]}</b></div>`;
   const heading = online() ? (w === mySide() ? 'You win' : 'You lose') : friend() ? label(w) + ' wins' : w === offSeat ? 'You win' : 'You lose';
   const unlockNote = inSeason && season?.lastResult?.unlockedCrown
@@ -1037,7 +1048,7 @@ function ended() {
     ? `<button id="home">Main menu</button><button class="main" id="again">Continue season</button>`
     : online()
       ? `<button id="home">Leave room</button><button class="main" id="again">Back to lobby</button>`
-      : `<button id="home">Match lobby</button><button class="main" id="again">Play again</button>`;
+      : `<button id="home">${tutorial ? 'Main menu' : 'Match lobby'}</button><button class="main" id="again">Play again</button>`;
   const shareUrl = matchGoals.length && matchLog ? encodeReplayLink(matchLog) : null;
   const hlRow = matchGoals.length
     ? `<div class="hlbar"><button id="hlwatch">Highlights (${matchGoals.length})</button><button id="hlgif">Save GIF</button>${shareUrl ? `<button id="hlshare">Share link</button>` : ''}</div>`
@@ -1051,8 +1062,8 @@ function ended() {
     if (navigator.share) navigator.share({ title: 'Proper Car Football Highlights', url: shareUrl }).catch(() => {});
     else navigator.clipboard?.writeText(shareUrl).then(() => { $('#hlshare').textContent = 'Copied!'; setTimeout(() => { if ($('#hlshare')) $('#hlshare').textContent = 'Share link'; }, 1400); }).catch(() => prompt('Share this highlight link:', shareUrl));
   };
-  $('#again').onclick = () => { snd.ui('click'); if (inSeason) seasonHub(); else if (online()) net.send({ type: 'lobby' }); else start(); };
-  $('#home').onclick = () => { snd.ui('click'); if (inSeason) { inSeason = false; title(); } else if (online()) { net.leave(); title(); } else lobby(); };
+  $('#again').onclick = () => { snd.ui('click'); if (inSeason) seasonHub(); else if (online()) net.send({ type: 'lobby' }); else if (tutorial) startTutorial(); else start(); };
+  $('#home').onclick = () => { snd.ui('click'); if (inSeason) { inSeason = false; title(); } else if (online()) { net.leave(); title(); } else if (tutorial) title(); else lobby(); };
 }
 
 // --- Network event handler ---
@@ -1150,7 +1161,7 @@ function choices(after) {
 
 function title() {
   if (online()) net.leave();
-  inSeason = false; activeFx = null; training = challenge = null; settling = null; fires = []; blasts = []; trainBar();
+  inSeason = false; activeFx = null; training = challenge = tutorial = null; settling = null; fires = []; blasts = []; trainBar();
   phase = 'menu'; paused = false; then = null; m = null;
   setVenue(set.venue);
   stage.setZoom(1); $('#letterbox').hidden = true; $('#shout').replaceChildren();
@@ -1162,13 +1173,14 @@ function title() {
     : 'Sunday League';
   menu(`<div class="hero">${CREST}<div class="brand"><small class="sub">Sunday League</small><h1>Proper Car Football</h1></div></div>
     ${note}
-    <div class="cta"><button class="main" id="season">${seasonLabel}</button><button id="play">Quick Match</button><button id="online">Online Room</button><button id="training">Training</button><button id="setpieces">Set Pieces</button></div>
+    <div class="cta"><button class="main" id="season">${seasonLabel}</button><button id="play">Quick Match</button><button id="online">Online Room</button><div class="trio"><button id="tutorial">Tutorial</button><button id="training">Training</button><button id="setpieces">Set Pieces</button></div></div>
     <div class="subcta"><button id="record">Your Record</button><button id="rules">How to Play</button><button id="settings">Settings</button><button id="soundbtn">${snd.on ? 'Sound: On' : 'Sound: Muted'}</button></div>
     <a class="plink" href="./privacy.html" target="_blank" rel="noopener">Privacy</a>`, 'title');
   netNotice = '';
   $('#season').onclick = () => { snd.ui('click'); lockLandscape(); if (hasRun) seasonHub(); else seasonSetup(); };
   $('#play').onclick = () => { snd.ui('click'); lockLandscape(); offSeat = set.seat; kitPrefs = [0, 0]; lobby(); };
   $('#online').onclick = () => { snd.ui('click'); lockLandscape(); onlineMenu(); };
+  $('#tutorial').onclick = () => { snd.ui('click'); lockLandscape(); startTutorial(); };
   $('#training').onclick = () => { snd.ui('click'); lockLandscape(); startTraining(); };
   $('#setpieces').onclick = () => { snd.ui('click'); lockLandscape(); challengesMenu(); };
   $('#record').onclick = () => { snd.ui('click'); profileModal({ menu, back: title, click: () => snd.ui('click'), icon }); };
@@ -1652,6 +1664,15 @@ function trainDrop(d) {
   else m.separate();
 }
 
+// --- Tutorial: a real first-to-2 match against Barry with a guide on top (src/tutorial.js). Never counts towards any record.
+function startTutorial() {
+  setVenue(set.venue); training = challenge = null; tutorial = new Tutorial(); inSeason = false; activeFx = null;
+  paused = false; then = null; wait = 0; asked++; foeAsk++; boxAges = {}; snap = null; foePlan = foePromise = null; latePowers = []; $('#shout').replaceChildren();
+  offSeat = 0; kitPrefs = [0, 0]; myCars = [0, 1, 2, 3]; kinds = [set.side, set.oppSide]; names = ['You', 'Barry']; atk = 0; formSecond = null;
+  m = new Match('tutorial', Math.random() * 2 ** 32, activePool()); matchCarStats = Array.from({ length: 4 }, () => ({ goals: 0, saves: 0 }));
+  initLog(); listen(); repair(); forms = lineUp(atk); m.kickoff(...forms); fresh(); setupBoard(); snd.setAmbient(true); kickoffPlay();
+}
+
 // --- Set Pieces: hand-made puzzles from challenges.js. Same pitch, cars and items; no clock, no crates, and the other side only makes scripted moves.
 function challengesMenu() {
   phase = 'menu'; paused = false; then = null; m = null; challenge = null; snd.setAmbient(false); stage.setZoom(1); $('#shout').replaceChildren();
@@ -1706,9 +1727,9 @@ function pauseMenu() {
   if (!m || phase === 'menu') return;
   paused = true;
   const restartBtn = challenge ? `<button id="pretry">Start again</button>` : !online() && !inSeason && !training ? `<button id="prestart">Restart match</button>` : '';
-  const leaveLabel = challenge ? 'All set pieces' : training ? 'Leave training' : inSeason ? 'Back to season' : 'Back to lobby';
+  const leaveLabel = challenge ? 'All set pieces' : training ? 'Leave training' : tutorial ? 'Leave tutorial' : inSeason ? 'Back to season' : 'Back to lobby';
   const leaveRoomBtn = online() ? `<button class="danger" id="pleaveroom">Leave room</button>` : '';
-  menu(`<h2>${challenge ? challenge.ch.name : training ? 'Training' : 'Match Paused'}</h2>${challenge ? `<p>${challenge.ch.brief}</p>` : ''}
+  menu(`<h2>${challenge ? challenge.ch.name : training ? 'Training' : tutorial ? 'Tutorial' : 'Match Paused'}</h2>${challenge ? `<p>${challenge.ch.brief}</p>` : ''}
     <div class="stack">
       <button class="main" id="presume">Resume</button>
       <button id="psettings">Settings</button>
@@ -1721,12 +1742,12 @@ function pauseMenu() {
   $('#psettings').onclick = () => { snd.ui('click'); settingsModal(pauseMenu); };
   $('#prules').onclick = () => { snd.ui('click'); rulesModal(pauseMenu); };
   if ($('#pretry')) $('#pretry').onclick = () => { snd.ui('click'); startChallenge(challenge.ch, true); };
-  if ($('#prestart')) $('#prestart').onclick = () => { snd.ui('click'); paused = false; start(); };
+  if ($('#prestart')) $('#prestart').onclick = () => { snd.ui('click'); paused = false; if (tutorial) startTutorial(); else start(); };
   $('#pleave').onclick = () => {
     snd.ui('click'); paused = false; then = null; snd.setAmbient(false); stage.setZoom(1); $('#letterbox').hidden = true;
     settling = null;
     if (challenge) challengesMenu();
-    else if (training) title();
+    else if (training || tutorial) title();
     else if (inSeason) { inSeason = false; activeFx = null; seasonHub(); }
     else if (online()) net.send({ type: 'lobby' });
     else lobby();
@@ -1842,7 +1863,7 @@ function lobby() {
 
   const modeRow = isNet && !net.isHost
     ? `<p class="linfo">First to ${MODES[curMode].goals}${hasCpu ? ` · ${BOTS[curBot].name} CPU` : ''} · ${VENUES[curVenue]?.name || 'Stadium'} · Waiting for host</p>`
-    : `<div class="lopts more"><fieldset><legend>Match length</legend><div class="row">${Object.entries(MODES).map(([k, q]) => `<button data-lmode="${k}" aria-pressed="${curMode === k}">First to ${q.goals}</button>`).join('')}</div></fieldset><fieldset><legend>Pitch</legend><div class="row">${Object.entries(VENUES).map(([k, v]) => `<button data-lvenue="${k}" aria-pressed="${curVenue === k}">${v.name}</button>`).join('')}</div></fieldset>${
+    : `<div class="lopts more"><fieldset><legend>Match length</legend><div class="row">${Object.entries(MODES).filter(([, q]) => !q.hidden).map(([k, q]) => `<button data-lmode="${k}" aria-pressed="${curMode === k}">First to ${q.goals}</button>`).join('')}</div></fieldset><fieldset><legend>Pitch</legend><div class="row">${Object.entries(VENUES).map(([k, v]) => `<button data-lvenue="${k}" aria-pressed="${curVenue === k}">${v.name}</button>`).join('')}</div></fieldset>${
         hasCpu ? `<fieldset><legend>CPU skill</legend><div class="row">${PUBLIC_BOTS.map(k => botBtn('lbot', k, (curBot === 'friend' ? 'normal' : curBot) === k)).join('')}</div></fieldset>` : ''
       }</div>`;
 
@@ -1960,6 +1981,7 @@ function hud() {
   mp.disabled = !canUseMine;
   mp.style.setProperty('--c', T(mineTeam).c);
   mp.setAttribute('aria-pressed', !!(canUseMine && placing));
+  mp.classList.toggle('point', !!tutorial?.points(m) && !placing);
   if (myP && canUseMine) {
     const sub = placing
       ? (myP.use === 'bobble' ? (myK === 'moveplayer' ? 'Pick any car' : 'Pick your car') : myP.aim ? 'Place & aim' : 'Tap pitch')
@@ -1992,7 +2014,8 @@ function hud() {
   $('#ui').classList.toggle('btns-side', bp === 'side');
   syncPlaceBar();
 
-  const h = $('#hint'); let msg = '';
+  const h = $('#hint'), guide = on && !paused && !placing && !(hintFlashT > 0 && hintFlash) && tutorial?.say(m) || []; let msg = '';
+  h.classList.toggle('guide', guide.length > 0);
   if (paused) msg = '';
   else if (online() && net.reconnecting) msg = 'Connection lost — getting you back in…';
   else if (away.size) msg = `${[...away.values()].map(p => p.name).join(' & ')} lost connection — holding their place for ${awayLeft = holdLeft()}s`;
@@ -2015,6 +2038,7 @@ function hud() {
       ? `Click a car, then click where to aim it`
       : `Drag from your cars to aim, then hit Ready`;
   }
+  msg = [...guide, msg].filter(Boolean).join('\n');
   h.textContent = msg; h.hidden = !msg;
 }
 
@@ -2036,6 +2060,7 @@ function tools() {
 function spent(k, team = who) {
   placing = false; spot = null; announce(k, team);
   const p = POWERS[k]; if (p.resets) left = TUNE.planTime;
+  if (tutorial?.guided && team === who && phase === 'plan') askFoe(1 - who); // Barry looks again and redraws his arrows
   hud();
 }
 function defaultSpot(k) {
@@ -2274,7 +2299,7 @@ function room() {
 }
 
 function updateHudFade() {
-  const hudEls = [$('#board'), $('#actions'), $('#opp-pow'), $('#nextcar')];
+  const hudEls = [$('#board'), $('#actions'), $('#opp-pow'), $('#nextcar'), $('#hint')];
   if (!m || paused || phase === 'menu' || phase === 'form' || phase === 'replay') {
     for (const el of hudEls) el?.classList.remove('ghosted');
     return;
@@ -2291,11 +2316,14 @@ function updateHudFade() {
     return pts.some(([px, py]) => px >= r.left - pad && px <= r.right + pad && py >= r.top - pad && py <= r.bottom + pad);
   };
   $('#board')?.classList.toggle('ghosted', dragging || hitsRect($('#board'), 24));
+  $('#hint').classList.toggle('ghosted', !!tutorial && dragging);
   $('#opp-pow')?.classList.toggle('ghosted', dragging || hitsRect($('#opp-pow'), 22));
   $('#actions')?.classList.toggle('ghosted', dragging || (phase !== 'plan' && hitsRect($('#actions'), 24)));
   $('#nextcar')?.classList.toggle('ghosted', dragging || (phase !== 'plan' && hitsRect($('#nextcar'), 20)));
 }
 
+// The arrow to show for a car. In the tutorial Barry's are part-drawn until he has finished them.
+const arrowOf = b => (b.team !== who && tutorial?.arrows || plans[b.team])[b.i];
 function draw() {
   const { top, bottom, mob } = room(); stage.fit(turned(), top, bottom, mob); stage.begin();
   const film0 = phase === 'replay' && film?.m ? film : null, m0 = m, looks0 = looks;
@@ -2328,7 +2356,7 @@ function draw() {
       if ((phase === 'plan' || canPre()) && sel && !placing) stage.ring(sel.x, sel.y, sel.r + 10 + beat * .45, '#f2da78', 2.8, 0, .95);
       const aiming = (drag && !drag.shift ? drag.b : null) || ((phase === 'plan' || canPre()) ? sel : null);
       if (aiming && !placing) { stage.ring(aiming.x, aiming.y, HALFWAY, '#efe8d5', 1.5, 16, .35); stage.ring(aiming.x, aiming.y, FULL, '#efe8d5', 1.5, 0, .24); }
-      if (phase === 'plan' || phase === 'wait_net' || phase === 'show') for (const b of m.bobbles) { const p = plans[b.team][b.i], l = p && Math.hypot(...p); if (l > .04 && (phase === 'show' || b.team === who || challenge)) { const mate = coop && phase !== 'show' && b.team === who && !myCars.includes(b.i); stage.arrow(b.x, b.y, Math.atan2(p[1], p[0]), b.r + 4, b.r + 12 + dragOf(b, l), T(b.team).c, clock, mate ? .52 : 1); } }
+      if (phase === 'plan' || phase === 'wait_net' || phase === 'show') for (const b of m.bobbles) { const p = arrowOf(b), l = p && Math.hypot(...p); if (l > .04 && (phase === 'show' || b.team === who || challenge || tutorial?.sketch)) { const mate = coop && phase !== 'show' && b.team === who && !myCars.includes(b.i); stage.arrow(b.x, b.y, Math.atan2(p[1], p[0]), b.r + 4, b.r + 12 + dragOf(b, l), T(b.team).c, clock, mate ? .52 : 1); } }
       if (canPre()) for (const b of m.bobbles) { if (b.team !== mySide()) continue; const p = pre[b.i], l = p && Math.hypot(...p); if (l > .04) stage.arrow(b.x, b.y, Math.atan2(p[1], p[0]), b.r + 4, b.r + 12 + dragOf(b, l), T(mySide()).c, clock); }
       if (!calm) for (const [x, y, t, w] of waves) stage.ring(x, y, 12 + 190 * t, '#efe8d5', 5 * w + 1, 0, Math.exp(-t * 4) * w * .8);
     }
@@ -2423,7 +2451,7 @@ function tick(dt) {
   }
   hum(dt);
   if (paused && !online()) return;
-  sendAim();
+  sendAim(); if (/plan|show/.test(phase)) tutorial?.tick(dt);
   if (phase === 'plan' && clockActive()) {
     const a = Math.ceil(left);
     if (!DBG.freeze && !portraitLock()) left -= dt;
@@ -2476,7 +2504,7 @@ function tick(dt) {
   }
   if (then && (wait -= dt) <= 0) { const f = then; then = null; f(); }
   if (m) m.bobbles.forEach((b, i) => {
-    const l = looks[i], v = Math.hypot(b.vx, b.vy), qp = canPre() && b.team === mySide() ? pre[b.i] : null, p = plans[b.team][b.i], shown = p && (phase === 'show' || (phase === 'plan' || phase === 'wait_net') && (b.team === who || challenge)), to = shown ? Math.atan2(p[1], p[0]) : qp && v < 25 ? Math.atan2(qp[1], qp[0]) : null;
+    const l = looks[i], v = Math.hypot(b.vx, b.vy), qp = canPre() && b.team === mySide() ? pre[b.i] : null, p = arrowOf(b), shown = p && (!tutorial || Math.hypot(...p) > .04) && (phase === 'show' || (phase === 'plan' || phase === 'wait_net') && (b.team === who || challenge || tutorial?.sketch)), to = shown ? Math.atan2(p[1], p[0]) : qp && v < 25 ? Math.atan2(qp[1], qp[0]) : null;
     l.steer = 0; l.roll = 0; l.fwd = 1;
     if (to !== null && (phase === 'plan' || phase === 'wait_net' || phase === 'show' || qp && v < 25)) {
       const d = Math.atan2(Math.sin(to - l.yaw), Math.cos(to - l.yaw)), step = clamp(d * 7, -6.5, 6.5) * dt;
@@ -2560,7 +2588,7 @@ addEventListener('pointermove', e => {
 addEventListener('pointerdown', () => { if (!htip.hidden) showTip('', 0, 0); }, true);
 addEventListener('blur', () => { if (!htip.hidden) showTip('', 0, 0); });
 
-window.headknock = { get m() { return m; }, get phase() { return phase; }, get plans() { return plans; }, get sel() { return sel; }, stage, hud, set left(v) { left = v; } };
+window.headknock = { get m() { return m; }, get phase() { return phase; }, get plans() { return plans; }, get sel() { return sel; }, get tutorial() { return tutorial; }, get log() { return matchLog; }, stage, hud, set left(v) { left = v; } };
 addEventListener('pointerdown', () => snd.wake(), { once: true, capture: true });
 tools();
 const params = new URLSearchParams(location.search);

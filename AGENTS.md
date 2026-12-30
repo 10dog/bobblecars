@@ -22,6 +22,7 @@ Turn-based car football. Plain ES modules, zero build step. The only runtime dep
 - `src/park.js` — the Sunday League park: ground, railings and scenery
 - `src/venues.js` — the Sports Hall, 5-a-Side Cage and Winter Pitch: ground pictures and scenery (`VENUES` in `src/stage.js` wires them up)
 - `src/challenges.js` — Set Pieces puzzles and their judging (pure, no DOM); screens are in `src/game.js`
+- `src/tutorial.js` — the guided first-to-2 match against Barry: banner lines (`LINES`), set crates, his visible arrows (pure, no DOM)
 - `src/stats.js` — lifetime stats and achievements reducer, shared by the browser and `accounts.mjs` (pure)
 - `src/profile.js` — saves and syncs stats, draws the Your Record screen
 - `src/net.js`, `rooms.mjs` — online client and room rules, including reconnecting; `server.mjs` (local) and `worker.mjs` (Cloudflare) both run `rooms.mjs`

@@ -651,3 +651,12 @@ body.tuning #view{width:calc(100% - 270px)}
   .ptile small{font-size:10px}
   .profile .acts{margin-top:6px}
 }
+
+/* Tutorial: title buttons, the guide banner and the glow on a power-up to try */
+.cta .trio{grid-column:1 / -1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:inherit}
+#hint.guide{width:max-content;padding:8px 18px;font-size:16px;line-height:1.35;white-space:pre-line}
+#hint.guide.ghosted{opacity:.2}
+#my-pow.point{box-shadow:0 0 0 3px var(--glow);animation:point 1s ease-in-out infinite alternate}
+@keyframes point{to{box-shadow:0 0 0 5px var(--glow)}}
+/* Phones: in the gap between the score and the corner buttons */
+#ui.mob #hint.guide{top:max(3px,var(--sat));left:calc(var(--sal) + 256px);right:calc(var(--sar) + 88px);transform:none;margin:0 auto;max-width:calc(100% - var(--sal) - var(--sar) - 344px);padding:3px 10px;font-size:11.5px;line-height:1.25}

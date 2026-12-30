@@ -32,6 +32,7 @@ export const MODES = {
   scrimmage: { name: 'Scrimmage', goals: 1, turns: 30 },
   qualifier: { name: 'Qualifier', goals: 3, turns: 90 },
   champion: { name: 'Champion', goals: 5, turns: 150 },
+  tutorial: { name: 'Tutorial', goals: 2, turns: 60, hidden: true }, // hidden: never offered in a lobby
 };
 
 export const FORMATIONS = {
