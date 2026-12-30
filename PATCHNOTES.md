@@ -1,5 +1,12 @@
 # Patch Notes
 
+## 2026-12-30 — Three new pitches
+- Added three pitches you can pick for Quick Match, Training and Online rooms. They all play exactly the same as the Stadium and the Park:
+  - Sports Hall: a varnished wooden court with fans up on the balcony, and tyres that squeak when they slide. It is always evenly lit, whatever your Lighting setting.
+  - 5-a-Side Cage: floodlit astro turf inside a wire cage, with fans pressed up outside it.
+  - Winter Pitch: frosty grass with bright orange lines, falling snow, and fans in coats and bobble hats. Flakes are switched off if your device asks for reduced motion.
+- Shared replays now remember which pitch the match was played on.
+
 ## 2026-12-30 — UI refresh, club crests, and Sunday League newspaper
 - Added a Pitch setting (`Stadium` / `Park`) in Settings alongside the Match Lobby switcher; Set Pieces now always play in the regular Stadium, and returning to the title screen restores your chosen pitch.
 - Made Proper Car Football installable as a PWA with the league crest as the app icon.

@@ -5,7 +5,7 @@ const CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const HOLD_MS = Number(globalThis.process?.env?.HOLD_MS) || 60_000;
 export const QUIET_MS = 30_000; // a player's screen pings every 8s, so this long without a word means the line is dead
 const MAX_TURNS = 1000, MAX_POWERS = 8; // log limits: turns in a match, power-ups a side can play in one turn
-const VENUES = ['stadium', 'park'];
+const VENUES = ['stadium', 'park', 'indoor', 'cage', 'winter'];
 export const rooms = new Map();
 let nextId = 1, asks = 0;
 const randomBytes = n => crypto.getRandomValues(new Uint8Array(n));

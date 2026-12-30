@@ -30,7 +30,12 @@ export class Noise {
     this.clubs = [];
     this.motors = [];
     this.match = false;
+    this.venue = 'stadium';
+    this.squeakAt = 0;
   }
+
+  // Where the match is played. Only the Sports Hall sounds different: tyres squeak on its floor.
+  setVenue(venue) { this.venue = venue; }
 
   get volume() { return this._vol; }
   set volume(v) {
@@ -296,7 +301,15 @@ export class Noise {
     this.hiss(2600, 1.1, .16, .04); this.tone(1200, 2300, .018, .28, 'sine', .2);
   }
   // Tyres locking up.
-  skid(p = .7) { this.any('skid', 2, .42 * p, rnd(.95, 1.08)) || this.hiss(1700, 2, .15 * p, .26); }
+  skid(p = .7) { this.squeak(p); this.any('skid', 2, .42 * p, rnd(.95, 1.08)) || this.hiss(1700, 2, .15 * p, .26); }
+  // Rubber on varnished wood: a short chirp with a breath of friction. True if it made a sound; at most a few a second however many cars slide.
+  squeak(p = .5) {
+    if (this.venue !== 'indoor' || !this.liveBus('sfx') || this.ctx.currentTime < this.squeakAt) return false;
+    this.squeakAt = this.ctx.currentTime + rnd(.22, .5);
+    const f = rnd(1250, 1900), d = rnd(.05, .1), v = .03 + .035 * Math.min(1, p);
+    this.tone(f, f * rnd(1.2, 1.45), v, d); this.tone(f * 2.02, f * 2.6, v * .3, d * .8); this.hiss(f * 1.5, 9, v * 1.6, d);
+    return true;
+  }
   // Honk power-up: the car's own horn with a punchy low thump.
   horn(club) {
     const [beep, rate] = HORNS[club] || [club, 1];

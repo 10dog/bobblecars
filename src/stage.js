@@ -5,6 +5,7 @@ import { THREE, INK, toon, bake, solid, box, drum, hull, fade, lamps } from './t
 import { makeCar, updateCar, dentCar } from './cars.js';
 import { Crowd, canvasOf, texture, free } from './crowd.js';
 import { paintPark, parkGrass, parkScenery, lampPost, PLANKS } from './park.js';
+import { hallFloor, paintHall, hallScenery, cageFloor, paintCage, cageScenery, stanchion, winterFloor, paintWinter, winterScenery } from './venues.js';
 import { makePiece, makeCone, updatePiece, makeCrate, updateCrate, makeBumper, updateBumper } from './props.js';
 
 export let W = 10, H = 10, rot = 0;
@@ -194,17 +195,23 @@ export const LIGHTS = {
   day: { name: 'Afternoon', sky: ['#b8d4ff', '#3a422b', .84], sun: ['#ffe6b8', 1.85], spots: 0, lamp: '#b6bcc2' },
   night: { name: 'Floodlit', sky: ['#8ea4cf', '#343a2e', .76], sun: ['#ede4cf', .92], spots: 1.75, lamp: '#fff2d0' },
 };
-const DAY_SUN_A = new THREE.Color('#ffe6b8'), DAY_SUN_B = new THREE.Color('#ffac62');
-const DAY_SKY_A = new THREE.Color('#b8d4ff'), DAY_SKY_B = new THREE.Color('#7c8eb8');
+// Afternoon light, from kick-off to dusk: [first colour, last colour, first strength, last strength].
+const DAY = { sun: ['#ffe6b8', '#ffac62', 1.85, 1.5], sky: ['#b8d4ff', '#7c8eb8', .84, .66] };
 const LAMP_OFF = new THREE.Color('#b6bcc2'), LAMP_ON = new THREE.Color('#fff2d0');
 
-// bg: background by day, at dusk, and under lights. The pitch, walls, goals and bumpers are the same everywhere.
+// bg: background by day, at dusk, and under lights. crowd: see Crowd. Optional: scenery(rot) gives { group, update(dt, clock) }, lamp makes one corner light,
+// day replaces DAY, and light fixes the lighting whatever the setting. The pitch, walls, goals and bumpers are the same everywhere.
 export const VENUES = {
-  park: { name: 'Park', note: 'Muddy Sunday league', bg: ['#33482a', '#26321f', '#10180f'], paint: () => paintPark(GX, GY, past), floor: parkGrass, wall: () => boards(PLANKS, '#7d5d3a', '#b3946a', '#4a3722'), lamp: lampPost },
-  stadium: { name: 'Stadium', note: 'Stands and floodlights', bg: ['#18242c', '#161622', '#0d0f16'], paint: paintGround, wall: () => boards(['#efe8d5', '#8f3a32', '#efe8d5', '#1b3324', '#cfa34a', '#2c4560'], '#1b3324'), lamp: tower,
+  park: { name: 'Park', note: 'Muddy Sunday league', bg: ['#33482a', '#26321f', '#10180f'], paint: () => paintPark(GX, GY, past), floor: parkGrass, wall: () => boards(PLANKS, '#7d5d3a', '#b3946a', '#4a3722'), lamp: lampPost, scenery: parkScenery, crowd: { mode: 'touchline' } },
+  stadium: { name: 'Stadium', note: 'Stands and floodlights', bg: ['#18242c', '#161622', '#0d0f16'], paint: paintGround, wall: () => boards(['#efe8d5', '#8f3a32', '#efe8d5', '#1b3324', '#cfa34a', '#2c4560'], '#1b3324'), lamp: tower, crowd: { mode: 'terraces' },
     floor() { const m = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2000).rotateX(-Math.PI / 2), toon('#2b2c2f')); m.position.y = -3; m.renderOrder = -3; return m; } },
+  indoor: { name: 'Sports Hall', note: 'Indoor wooden court', bg: ['#15181d', '#15181d', '#15181d'], paint: () => paintHall(GX, GY, past), floor: hallFloor, wall: () => boards(['#2f5f9e', '#2f5f9e', '#e9e4d3', '#2f5f9e', '#2f5f9e', '#b8443a'], '#2a5590', '#7f9dbd', '#1f3f6b'), scenery: hallScenery, crowd: { mode: 'gallery' },
+    light: { sky: ['#f4f1e6', '#8a7458', 1.5], sun: ['#fff3dc', 1.6], spots: 0, at: [-150, 760, 130] } },
+  cage: { name: '5-a-Side Cage', note: 'Floodlit astro pitch', bg: ['#4a5560', '#33343d', '#14161b'], paint: () => paintCage(GX, GY, past), floor: cageFloor, wall: () => boards(['#e4e2d8', '#24543a', '#24543a', '#e4e2d8', '#24543a', '#24543a'], '#24543a', '#5d8a6c', '#16301f'), lamp: stanchion, scenery: cageScenery, crowd: { mode: 'cage' } },
+  winter: { name: 'Winter Pitch', note: 'Snowy cup tie', bg: ['#b9c5cf', '#7f8899', '#1c222b'], paint: () => paintWinter(GX, GY, past), floor: winterFloor, wall: () => boards(['#2c4560', '#dcd8c8', '#2c4560', '#b8443a', '#dcd8c8', '#2c4560'], '#2c4560', '#dfe7ea', '#22303f'), lamp: lampPost, scenery: winterScenery, crowd: { mode: 'touchline', winter: true },
+    day: { sun: ['#e9edf2', '#d9c3c4', 1.75, 1.35], sky: ['#cfdcec', '#8f9bbd', 1.2, .9] } },
 };
-for (const v of Object.values(VENUES)) v.bg = v.bg.map(c => new THREE.Color(c));
+for (const v of Object.values(VENUES)) { v.bg = v.bg.map(c => new THREE.Color(c)); v.day = Object.fromEntries(Object.entries({ ...DAY, ...v.day }).map(([k, [a, b, ...n]]) => [k, [new THREE.Color(a), new THREE.Color(b), ...n]])); }
 const painted = {}; // ground pictures, kept because they are slow to paint
 
 export class Stage {
@@ -233,16 +240,16 @@ export class Stage {
   // Swaps the ground picture, the wall, and everything beyond it. Safe before the first fit() and in the middle of a match (it mows the pitch).
   setVenue(kind = 'stadium') {
     if (!Object.hasOwn(VENUES, kind)) kind = 'stadium'; if (kind === this.venue) return; this.venue = kind; const v = VENUES[kind];
-    if (this.set) free(this.set); this.set = new THREE.Group(); this.towers = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(k => v.lamp(...k)); this.set.add(v.floor(), v.wall(), ...this.towers); this.root.add(this.set);
+    if (this.set) free(this.set); this.set = new THREE.Group(); this.towers = [[-1, -1], [1, -1], [-1, 1], [1, 1]].flatMap(k => v.lamp ? [v.lamp(...k)] : []); this.set.add(v.floor(), v.wall(), ...this.towers); this.root.add(this.set);
     this.img = painted[kind] ??= v.paint(); this.clean.putImageData(this.img, 0, 0); this.wipe(); this.surround(); this.setLight(this.lightMode);
   }
   // The crowd and scenery depend on which way the camera looks, so they wait for the first fit().
   surround() {
-    if (this.crowdRot === undefined) return; this.crowd?.dispose(); if (this.park) free(this.park.group);
-    this.crowd = new Crowd(this.venue, this.crowdRot, this.fans); this.park = this.venue === 'park' ? parkScenery(this.crowdRot) : null; this.root.add(this.crowd.group); if (this.park) this.root.add(this.park.group);
+    if (this.crowdRot === undefined) return; this.crowd?.dispose(); if (this.scenery) free(this.scenery.group); const v = VENUES[this.venue];
+    this.crowd = new Crowd(v.crowd, this.crowdRot, this.fans); this.scenery = v.scenery?.(this.crowdRot); this.root.add(this.crowd.group); if (this.scenery) this.root.add(this.scenery.group);
   }
   setLight(mode) {
-    const L = LIGHTS[mode] || LIGHTS.day; this.lightMode = LIGHTS[mode] ? mode : 'day';
+    const L = VENUES[this.venue].light || LIGHTS[mode] || LIGHTS.day; this.lightMode = LIGHTS[mode] ? mode : 'day';
     this.scene.background.copy(VENUES[this.venue].bg[this.lightMode === 'night' ? 2 : 0]);
     this.sky.color.set(L.sky[0]); this.sky.groundColor.set(L.sky[1]); this.baseSky = L.sky[2]; this.sky.intensity = this.baseSky;
     this.sun.color.set(L.sun[0]); this.sun.intensity = L.sun[1];
@@ -307,7 +314,7 @@ export class Stage {
       updateCrate(g, boxAges?.[bx.id] ?? 9, calm ? 0 : clock + bx.id * 1.1);
     }
     this.bodies = m ? [...m.bobbles.slice(0, shown), m.ball] : []; if (!m) { this.pieces.forEach(p => this.root.remove(p.g)); this.pieces = []; this.flung.forEach(q => this.root.remove(q.g)); this.flung = []; return; }
-    const night = this.lightMode === 'night';
+    const night = this.lightMode === 'night' && !VENUES[this.venue].light;
     m.bobbles.forEach((b, i) => { const g = this.cars[b.team * 4 + b.i], l = looks[i]; if (!g || !l) return; g.visible = i < shown; g.position.set(b.x, b.z, b.y); g.rotation.y = -l.yaw; g.scale.setScalar(b.r / 17.5); updateCar(g, { ...l, night, cam: rot }, dt); });
     const b = m.ball, beach = !!m.fx.beach, q = this.squash; for (let n = 3, h = Math.min(dt, .05) / 3; n--;) { q.v += (-520 * q.k - 12 * q.v) * h; q.k += q.v * h; }
     const flat = 1 - Math.min(.32, Math.max(-.22, q.k * .28)), wide = 1 / Math.sqrt(flat);
@@ -374,15 +381,19 @@ export class Stage {
   // fans: whose supporters are celebrating (0 home, 1 away). null lets the whole ground follow hype.
   draw({ shake = 0, flash = 0, spots, clock, hype, dt = 0, sunProg = 0, fans = null }) {
     const j = () => (Math.random() * 2 - 1) * shake; this.root.position.set(j(), 0, j());
-    if (this.lightMode === 'day') {
+    const v = VENUES[this.venue];
+    if (v.light) {
+      const [x, y, z] = v.light.at; this.sun.position.set(...(rot ? [-z, y, x] : [x, y, z]));
+    } else if (this.lightMode === 'day') {
+      const { sun, sky } = v.day, fade = (l, p) => l[2] + (l[3] - l[2]) * p;
       const p = Math.max(0, Math.min(1, sunProg));
       const sx = -380 - 110 * p, sy = 350 - 135 * p, sz = 340 - 120 * p;
       this.sun.position.set(...(rot ? [-sz, sy, sx] : [sx, sy, sz]));
-      this.sun.color.copy(DAY_SUN_A).lerp(DAY_SUN_B, p);
-      this.sun.intensity = 1.85 - .35 * p;
-      this.sky.color.copy(DAY_SKY_A).lerp(DAY_SKY_B, p);
-      this.baseSky = .84 - .18 * p;
-      const [day, dim] = VENUES[this.venue].bg; this.scene.background.copy(day).lerp(dim, p);
+      this.sun.color.copy(sun[0]).lerp(sun[1], p);
+      this.sun.intensity = fade(sun, p);
+      this.sky.color.copy(sky[0]).lerp(sky[1], p);
+      this.baseSky = fade(sky, p);
+      const [day, dim] = v.bg; this.scene.background.copy(day).lerp(dim, p);
       const dusk = Math.max(0, (p - .58) / .42);
       for (const l of this.spots) l.intensity = dusk * 1.15;
       for (const t of this.towers) t.userData.lampMat.color.copy(LAMP_OFF).lerp(LAMP_ON, dusk);
@@ -421,7 +432,7 @@ export class Stage {
     this.spots.forEach((l, i) => { const [x, y] = spots[i]; l.position.set(x * 1.45, 390, y * 1.65); l.target.position.set(x, 0, y); });
     for (const n of this.nets) n.step(dt, this.bodies);
     NET_LINE.opacity = .55 + .45 * (this.netFlash || 0); NET_LINE.color.set(this.netFlash > .3 ? '#ffffff' : '#f4eedd'); this.netFlash = 0;
-    if (this.crowd && (this.beat ^= 1)) this.crowd.update(clock, hype, fans, cam); this.park?.update(clock);
+    if (this.crowd && (this.beat ^= 1)) this.crowd.update(clock, hype, fans, cam); this.scenery?.update?.(dt, clock);
     this.r.render(this.scene, cam);
   }
   // Captures a crisp 16:9 still frame of the current 3D pitch for the Sunday League newspaper.

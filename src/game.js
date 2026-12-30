@@ -46,7 +46,8 @@ else set.offItems = set.offItems.filter(k => POWERS[k]);
 if (!Array.isArray(set.lastForms) || set.lastForms.length !== 2) set.lastForms = [{ Attack: 'forward', Defence: 'zone' }, { Attack: 'forward', Defence: 'zone' }];
 stage.setBall(set.ball);
 stage.setLight(set.light);
-stage.setVenue(set.venue);
+function setVenue(k) { stage.setVenue(k); snd.setVenue(stage.venue); }
+setVenue(set.venue);
 snd.volume = set.vol;
 snd.setMute(!!set.muted);
 snd.setChannels(set.ch);
@@ -347,7 +348,7 @@ function setupBoard() {
 function initLog() {
   matchGoals = [];
   turnUses = [];
-  matchLog = { v: 1, mode: m.mode, seed: m.seed, clubs: [...kinds], ...(stage.venue === 'park' ? { venue: 'park' } : {}), ...(m.pool ? { pool: [...m.pool] } : {}), kicks: [] };
+  matchLog = { v: 1, mode: m.mode, seed: m.seed, clubs: [...kinds], ...(stage.venue !== 'stadium' ? { venue: stage.venue } : {}), ...(m.pool ? { pool: [...m.pool] } : {}), kicks: [] };
   matchId = online() ? `${net.room.code}-${m.seed}-${net.id}` : newId(); itemUses = {}; banked = false; unlocks = [];
 }
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
@@ -364,7 +365,7 @@ function creditGoal(goal) { if (goal === (online() ? mySide() : offSeat) && m.la
 function start() {
   save();
   inSeason = false; activeFx = null; training = challenge = null;
-  stage.setVenue(set.venue);
+  setVenue(set.venue);
   set.seat = offSeat;
   myCars = [0, 1, 2, 3];
   kinds = offSeat === 0 ? [set.side, set.oppSide] : [set.oppSide, set.side];
@@ -386,7 +387,7 @@ function startSeasonMatch() {
   if (!fx) return seasonHub();
   inSeason = true; activeFx = fx; training = challenge = null;
   seasonPhoto = null; seasonGoalClip = null; paperPage = 0;
-  stage.setVenue(fx.isCup ? 'stadium' : 'park');
+  setVenue(fx.isCup ? 'stadium' : 'park');
   offSeat = fx.playerSide;
   kitPrefs = [0, 0];
   myCars = [0, 1, 2, 3];
@@ -406,7 +407,7 @@ function startSeasonMatch() {
 // Everything about an online match that comes from the room's match_start, whether it is just starting or being picked up again.
 function dressOnline(msg) {
   inSeason = false; activeFx = null; training = challenge = null; latePowers = []; then = null; wait = 0; asked++; settling = null; film = null;
-  away.clear(); botAsk = null; unlocking = false; stage.setVenue(msg.venue);
+  away.clear(); botAsk = null; unlocking = false; setVenue(msg.venue);
   kinds = [...msg.clubs];
   kitPrefs = Array.isArray(msg.kits) ? [msg.kits[0] ? 1 : 0, msg.kits[1] ? 1 : 0] : [0, 0];
   netSeats = msg.seats || [[], []];
@@ -929,7 +930,7 @@ function playHighlightReel(clips, done) {
 }
 
 function loadSharedReplay(log) {
-  kinds = log.clubs.map(k => SIDES[k] ? k : CLUB_KEYS[0]); stage.setVenue(log.venue || 'stadium');
+  kinds = log.clubs.map(k => SIDES[k] ? k : CLUB_KEYS[0]); setVenue(log.venue || 'stadium');
   names = [T(0).club, T(1).club];
   m = new Match(MODES[log.mode] ? log.mode : 'qualifier', log.seed >>> 0, Array.isArray(log.pool) ? log.pool : null);
   repair(); setupBoard();
@@ -1151,7 +1152,7 @@ function title() {
   if (online()) net.leave();
   inSeason = false; activeFx = null; training = challenge = null; settling = null; fires = []; blasts = []; trainBar();
   phase = 'menu'; paused = false; then = null; m = null;
-  stage.setVenue(set.venue);
+  setVenue(set.venue);
   stage.setZoom(1); $('#letterbox').hidden = true; $('#shout').replaceChildren();
   snd.setAmbient(false);
   const note = (netNotice ? `<p class="notice">${netNotice}</p>` : '') + (signedIn ? `<p class="notice good">${signedIn}</p>` : ''); signedIn = null;
@@ -1477,7 +1478,7 @@ function settingsModal(back) {
         <h3>Match &amp; Controls</h3>
         ${sRow('Aiming', 'Aiming style|Drag: pull arrow from car (double-tap to clear). Click: pick car, then click target.', opts('aim', [['drag', 'Drag'], ['click', 'Click']]))}
         ${sRow('Lighting', 'Stadium lighting|Switch between Afternoon sun and Floodlit night.', opts('light', Object.entries(LIGHTS).map(([k, l]) => [k, l.name])))}
-        ${sRow('Pitch', 'Default pitch|Choose Stadium or muddy Local Park for Quick Match and Training.', opts('venue', Object.entries(VENUES).map(([k, v]) => [k, v.name])))}
+        ${sRow('Pitch', 'Default pitch|Where Quick Match and Training are played. Every pitch plays the same.', opts('venue', Object.entries(VENUES).map(([k, v]) => [k, v.name])))}
         ${sRow('Slow-mo', 'Dramatic slow-mo|Brief slow motion on near-goals, posts, and big hits.', opts('slowmo', [['on', 'On'], ['off', 'Off']]))}
         ${sRow('CPU clock', 'Solo turn clock|Optional 15-second turn timer when playing against CPU.', opts('soloClock', [['off', 'Off'], ['on', '15s']]))}
         ${sRow('Items', 'Match items|Choose which power-ups can drop from supply crates.', `<button id="sitems" class="rowbtn">${itemsLabel()}</button>`)}
@@ -1495,7 +1496,7 @@ function settingsModal(back) {
     <div class="acts end"><button id="done">Done</button></div>`, 'settings', back);
   choices((s, k) => {
     if (s === 'light') stage.setLight(k);
-    if (s === 'venue') stage.setVenue(k);
+    if (s === 'venue') setVenue(k);
     if (s === 'carBtn' || s === 'btnPos' || s === 'soloClock') { bars = null; hud(); }
   });
   $('#menu').querySelectorAll('[data-rot]').forEach(b => b.onclick = () => {
@@ -1597,7 +1598,7 @@ function itemsModal(back, netRoom = false) {
 
 // --- Training: one screen to set things up, try a shot, and put it all back for another go. Offline, no score, no clock.
 function startTraining() {
-  stage.setVenue(set.venue); challenge = null;
+  setVenue(set.venue); challenge = null;
   offSeat = 0; training = { tool: 'aim', line: true, bench: null, base: null }; inSeason = false; activeFx = null;
   kitPrefs = [0, 0]; myCars = [0, 1, 2, 3]; kinds = [set.side, set.oppSide]; names = ['You', 'Opponents']; atk = 0;
   m = new Match('qualifier', 1); matchCarStats = Array.from({ length: 4 }, () => ({ goals: 0, saves: 0 })); paused = false; boxAges = {}; snap = null; foePlan = foePromise = null;
@@ -1668,7 +1669,7 @@ function startChallenge(ch, again = false) {
   inSeason = false; activeFx = null; training = null; paused = false; then = null; wait = 0; asked++; boxAges = {}; snap = null; foePlan = foePromise = null;
   challenge = { ch, turn: 1, tracker: track(ch), first: old?.first || [], fails: old?.fails || 0 };
   offSeat = 0; kitPrefs = [0, 0]; myCars = [0, 1, 2, 3]; kinds = [...ch.clubs]; names = ['You', 'Opponents']; atk = 0;
-  matchCarStats = Array.from({ length: 4 }, () => ({ goals: 0, saves: 0 })); stage.setVenue('stadium');
+  matchCarStats = Array.from({ length: 4 }, () => ({ goals: 0, saves: 0 })); setVenue('stadium');
   m = buildChallenge(ch); initLog(); listen(); repair(); fresh(); setupBoard(); snd.setAmbient(true); close(); challengePlan(challenge.first);
 }
 function challengePlan(arrows = []) { plans = [arrows.map(p => p && [...p]), rivalPlan(challenge.ch, challenge.turn).map(p => p || undefined)]; pre = []; aim(0); }
@@ -2497,6 +2498,7 @@ function tick(dt) {
     l.prec += dt * 14; l.tum = b.z > 0 ? l.tum + dt * 7 : 0; l.bounce = l.bounce > .02 ? l.bounce * Math.exp(-4.5 * dt) : 0; signs(l, b, v, phase === 'play' || phase === 'rest');
     // NOS coughs flames out of its exhausts while it waits.
     l.flame = Math.max(l.jet, (l.flame || 0) - dt * 7); if (b.nos && !calm && (b.wait > 0 || /plan|show|wait_net/.test(phase)) && Math.random() < dt * (phase === 'show' ? 5 : 1.1)) { l.flame = .7; snd.backfire(phase === 'show' ? .8 : .4); puff(b.x - Math.cos(l.yaw) * 22, b.y - Math.sin(l.yaw) * 22, 4, ['#ffd98a', '#ff9a3a', '#6b6660'], 3, 40, 1.8); }
+    const brake = ((l.speed || 0) - v) / Math.max(dt, .001);
     Object.assign(l, { speed: v, air: b.z > 0, still: v < 15 && b.z <= 0 && phase !== 'play', phase, power: shown ? Math.hypot(...p) : 0, calm });
     if (phase === 'show' && shown && !calm && Math.hypot(...p) > .15 && Math.random() < dt * 5) {
       const c = Math.cos(l.yaw), s = Math.sin(l.yaw), side = Math.random() < .5 ? -6 : 6;
@@ -2508,6 +2510,7 @@ function tick(dt) {
         const side = Math.random() < .5 ? -6.5 : 6.5;
         bits.push({ x: b.x - c * 10 - s * side, y: b.y - s * 10 + c * side, z: 1.5, vx: -b.vx * .16 + rnd(-22, 22), vy: -b.vy * .16 + rnd(-22, 22), vz: rnd(18, 46), c: choose(MUD), t: rnd(.22, .42), s: rnd(1.3, 2.3) });
       }
+      if (skid > 150 || brake > 1500) { const p = Math.round(Math.min(1, Math.max(skid / 400, brake / 5000)) * 10) / 10; if (snd.squeak(p)) logSfx('squeak', p); }
       if (!calm && skid > 150 && Math.random() < dt * 12) bits.push({ x: b.x, y: b.y, z: 2, vx: b.vx * .18 + rnd(-35, 35), vy: b.vy * .18 + rnd(-35, 35), vz: rnd(34, 76), c: choose(MUD), t: rnd(.28, .5), s: rnd(1.8, 3.1) });
     }
   });
