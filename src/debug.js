@@ -1,6 +1,7 @@
 // Debug panel: hitboxes, forecast, live TUNE sliders, and turn redo tools (D key).
 import { TUNE, AX, AY, DEEP, ROUND, padOf, POWERS, PIECE, HALF, postsOf, conesOf } from './rules.js';
 import { TAU } from './bots.js';
+import { CLUBS } from './cars.js';
 import { flat, P, px, line } from './stage.js';
 
 export const DBG = { on: false, boxes: true, forecast: true, paths: true, freeze: false, move: false, speed: 1, key: '', guess: null, trail: [], hits: [], text: '' };
@@ -121,10 +122,11 @@ export const tuned = () => Object.fromEntries(tuneAll.filter(s => tuneAt(s[1]) !
 try { const old = JSON.parse(localStorage.headknockTune || '{}'); for (const [, p, lo, hi] of tuneAll) if (typeof old[p] === 'number' && old[p] >= lo && old[p] <= hi) tuneSet(p, old[p]); } catch {}
 
 export function tunePanel(el, game) {
-  const check = (k, t, tip) => `<label class="check" data-tip="${tip}"><input type="checkbox" data-c="${k}" ${DBG[k] ? 'checked' : ''}>${t}</label>`, tabs = ['Test', ...Object.keys(SLIDERS)], tab = t => { DBG.tab = t; el.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tab === t)); el.querySelectorAll('section').forEach(s => s.hidden = s.dataset.in !== t); el.scrollTop = 0; };
+  const check = (k, t, tip) => `<label class="check" data-tip="${tip}"><input type="checkbox" data-c="${k}" ${DBG[k] ? 'checked' : ''}>${t}</label>`, tabs = ['Test', ...Object.keys(SLIDERS), 'Replays'], tab = t => { DBG.tab = t; el.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tab === t)); el.querySelectorAll('section').forEach(s => s.hidden = s.dataset.in !== t); el.scrollTop = 0; if (t === 'Replays') viewerList(); };
   el.innerHTML = `<div class="btns"><button data-do="again" data-tip="Puts everything back to the start of this turn, with your same aim and the same enemy moves.">Redo turn (R)</button><button data-do="shut">Close (D)</button></div><div class="tabs">${tabs.map(t => `<button data-tab="${t}">${t}</button>`).join('')}</div>
   <section data-in="Test">${check('freeze', 'Stop the aim clock', 'Take as long as you like to aim.')}${check('move', 'Drag things around', 'Drag any robot or the ball to put it where you want. Untick to aim again.')}${check('boxes', 'Show hitboxes', 'The real edges of everything. Two circles touching is a hit. Green lines are speed and direction.')}${check('forecast', 'Show forecast', 'Dots show where everything will go if the other team stays still.')}${check('paths', 'Show real paths', 'Solid lines show where things really went. Pink ticks are hits.')}<label data-tip="Slow motion. 0.1 is a tenth of normal speed.">Game speed<input type="range" data-speed min=".1" max="1" step=".1" value="${DBG.speed}"><output>${DBG.speed}</output></label><select aria-label="Give yourself a power-up"><option value="">Give me a power-up</option>${Object.entries(POWERS).map(([k, p]) => `<option value="${k}">${p.name}</option>`).join('')}</select><pre id="dbg"></pre></section>
   ${Object.entries(SLIDERS).map(([h, l]) => `<section data-in="${h}">` + l.map(([n, p, lo, hi, st, tip]) => `<label data-tip="${tip}">${n}<input type="range" data-p="${p}" min="${lo}" max="${hi}" step="${st}"><output></output></label>`).join('') + '</section>').join('')}
+  <section data-in="Replays"></section>
   <div class="btns"><button data-do="reset" data-tip="Every number back to normal.">Reset all</button><button data-do="copy" data-tip="Copies only the numbers you changed.">Copy changes</button></div><textarea readonly aria-label="Changed numbers"></textarea>`;
   const tip = $tip(); let soon; const say = (r, ms) => { clearTimeout(soon); if (!r) { tip.hidden = true; return; } soon = setTimeout(() => { if (!r.isConnected) return; const b = r.getBoundingClientRect(), p = el.getBoundingClientRect(); tip.textContent = r.dataset.tip; tip.hidden = false; const under = p.left < 240; tip.style.left = (under ? 10 : p.left - tip.offsetWidth - 8) + 'px'; tip.style.top = Math.max(6, Math.min(innerHeight - tip.offsetHeight - 6, under ? b.top - tip.offsetHeight - 6 : b.top - 4)) + 'px'; }, ms); };
   let row = null; el.onpointerover = e => { const r = e.target.closest('[data-tip]'); if (r === row) return; row = r; tip.hidden = true; say(r, e.pointerType === 'mouse' ? 450 : 0); }; el.onpointerleave = () => { row = null; say(null); }; el.onscroll = () => say(null);
@@ -132,7 +134,97 @@ export function tunePanel(el, game) {
   el.oninput = e => { const i = e.target; if (i.dataset.p) { tuneSet(i.dataset.p, +i.value); show(); } else if ('speed' in i.dataset) { DBG.speed = +i.value; i.nextElementSibling.textContent = i.value; } else if (i.dataset.c) DBG[i.dataset.c] = i.checked; };
   el.onchange = e => { if (e.target.tagName === 'SELECT' && e.target.value) { game.give(e.target.value); e.target.value = ''; } e.target.blur(); };
   el.onclick = e => { const n = e.target.closest('[data-tab]'); if (n) { tab(n.dataset.tab); n.blur(); return; } const b = e.target.closest('[data-do]'); if (!b) return; const d = b.dataset.do; b.blur(); if (d === 'again') game.again(); if (d === 'shut') game.shut(); if (d === 'reset') { for (const s of tuneAll) tuneSet(s[1], tuneAt(s[1], TUNE0)); show(); } if (d === 'copy') { const t = el.querySelector('textarea'); t.select(); if (!document.execCommand('copy')) navigator.clipboard?.writeText(t.value).catch(() => {}); } };
+  viewerInit(el.querySelector('[data-in=Replays]'), game.theatre);
   tab(DBG.tab || 'Test'); show();
 }
+
+// --- Replay viewer: the Replays tab. game.js lends it the stage (theatre); this side is the controls and the camera.
+// V: { box, th, log, turns, n: turn shown, film, play, speed, loop, cam, at/look: where the camera is easing to, orbit: free camera }
+let V = null;
+const CAMS = { normal: 'Normal', ball: 'Ball', left: 'Left goal', right: 'Right goal', side: 'Low side', free: 'Free' }, SPEEDS = [1, .5, .25];
+const when = t => new Date(t).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }), code = k => CLUBS[k]?.code || '???', num = n => Number(n) || 0;
+function viewerInit(box, th) {
+  V = { box, th, turns: null, play: true, speed: 1, loop: false, cam: 'normal' };
+  box.onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; e.stopPropagation(); b.blur(); viewerDo(b.dataset.v, b.dataset.k); };
+  box.oninput = e => { e.stopPropagation(); if (e.target.type !== 'range') return; V.play = false; V.cut = true; V.th.seek(+e.target.value); viewerShow(); };
+  box.onchange = e => { e.stopPropagation(); if (e.target.tagName === 'SELECT') viewerTurn(+e.target.value); if (e.target.type === 'checkbox') V.loop = e.target.checked; e.target.blur(); };
+}
+function viewerList() {
+  if (V.turns) return; const list = V.th.list(), no = V.th.blocked;
+  V.box.innerHTML = `<p class="note">${no || (list.length ? 'Your latest matches on this device.' : 'No matches saved yet. Play one and it shows up here.')}</p>` + list.map((e, i) => `<button class="match" data-v="open" data-k="${i}" ${no ? 'disabled' : ''}><b>${code(e.log.clubs[0])} ${num(e.score?.[0])}–${num(e.score?.[1])} ${code(e.log.clubs[1])}</b><span>${num(e.turns)} turns · ${when(num(e.at))}${e.done ? '' : ' · unfinished'}${e.edited ? ' · debug tools used' : ''}</span></button>`).join('');
+  V.list = list;
+}
+function viewerOpen(entry) {
+  const read = V.th.open(entry.log); if (!read) { V.box.querySelector('.note').textContent = V.th.blocked || 'That match could not be read.'; return; }
+  const off = entry.score && read.score.join() !== entry.score.join();
+  Object.assign(V, { log: entry.log, turns: read.turns, play: true }); addViewerInput(true);
+  const name = t => `Turn ${t.n}${t.goal !== null ? ` · Goal ${code(entry.log.clubs[t.goal])} ${t.score.join('–')}` : t.save ? ` · Save ${code(entry.log.clubs[t.save.team])}` : ''}`, row = l => `<div class="btns">${l.join('')}</div>`, btn = (v, t, k = '') => `<button data-v="${v}" data-k="${k}">${t}</button>`;
+  V.box.innerHTML = `${row([btn('list', 'All matches'), btn('hide', 'Hide panel (H)')])}<p class="note"><b>${code(entry.log.clubs[0])} ${read.score.join('–')} ${code(entry.log.clubs[1])}</b>${off ? `<br>Plays out differently from the ${entry.score.map(num).join('–')} on record: the rules or tuning have changed since.` : ''}</p>
+  <select aria-label="Turn">${read.turns.map((t, i) => `<option value="${i}">${name(t)}</option>`).join('')}</select>
+  ${row([btn('turn', '◀ Turn', -1), btn('turn', 'Turn ▶', 1), btn('key', 'Next goal / save')])}
+  <input type="range" min="0" step=".01" aria-label="Time in this turn"><output class="time"></output>
+  ${row([btn('play', ''), btn('step', '−1 frame', -1), btn('step', '+1 frame', 1)])}
+  <h4>Speed</h4>${row(SPEEDS.map(s => btn('speed', s + 'x', s)))}<h4>Camera</h4>${row(Object.entries(CAMS).map(([k, t]) => btn('cam', t, k)))}
+  <label class="check"><input type="checkbox" ${V.loop ? 'checked' : ''}>Loop this turn</label>
+  <p class="note">Drag to look around, Shift-drag to slide, wheel to zoom. Space plays, ← → steps frames, ↑ ↓ change turn, 1–6 pick a camera, H hides everything.</p>`;
+  viewerTurn(0);
+}
+function viewerTurn(n) { V.n = Math.max(0, Math.min(V.turns.length - 1, n)); V.film = V.th.turn(V.turns[V.n]); V.cut = true; const s = V.box.querySelector('select'), r = V.box.querySelector('[type=range]'); s.value = V.n; r.max = V.film.end; viewerShow(); }
+function viewerShow() {
+  const { box, film } = V, q = s => box.querySelector(s); q('[type=range]').value = film.t; q('.time').textContent = `${film.t.toFixed(2)} / ${film.end.toFixed(2)}s`; q('[data-v=play]').textContent = V.play ? 'Pause' : 'Play';
+  for (const b of box.querySelectorAll('[data-v=speed],[data-v=cam]')) b.setAttribute('aria-pressed', b.dataset.k === String(b.dataset.v === 'cam' ? V.cam : V.speed));
+}
+function viewerDo(v, k) {
+  if (v === 'open') return viewerOpen(V.list[k]);
+  if (v === 'list') { viewerShut(); return viewerList(); }
+  if (v === 'hide') { document.body.classList.toggle('clean'); return; }
+  if (v === 'turn') return viewerTurn(V.n + +k);
+  if (v === 'key') { const hit = t => t.goal !== null || t.save, n = V.turns.findIndex((t, i) => i > V.n && hit(t)); return viewerTurn(n < 0 ? Math.max(0, V.turns.findIndex(hit)) : n); }
+  if (v === 'play') { V.play = !V.play; if (V.play && V.film.t >= V.film.end) V.th.seek(0); }
+  if (v === 'step') { V.play = false; V.cut = true; V.th.seek(V.film.t + k / 60); }
+  if (v === 'speed') V.speed = +k;
+  if (v === 'cam') { if (k === 'free') freeLook(); V.cam = k; V.cut = true; }
+  viewerShow();
+}
+export function viewerKey(k) {
+  if (!V?.turns) return false; const n = Object.keys(CAMS)[k - 1];
+  if (k === ' ') viewerDo('play'); else if (k === 'ArrowLeft') viewerDo('step', -1); else if (k === 'ArrowRight') viewerDo('step', 1); else if (k === 'ArrowUp') viewerDo('turn', -1); else if (k === 'ArrowDown') viewerDo('turn', 1);
+  else if (n) viewerDo('cam', n); else if (/^h$/i.test(k)) viewerDo('hide'); else if (k === 'Escape') { if (document.body.classList.contains('clean')) viewerDo('hide'); else viewerDo('list'); } else return false;
+  return true;
+}
+// Runs once a frame in place of the usual replay clock.
+export function viewerTick(dt) {
+  const f = V?.film; if (!f) return;
+  if (V.play) {
+    if (f.t < f.end) { V.th.seek(f.t + dt * V.speed); viewerShow(); }
+    else if (V.loop) viewerTurn(V.n); else if (V.n < V.turns.length - 1) viewerTurn(V.n + 1); else { V.play = false; viewerShow(); }
+  }
+  const { x, y, z } = V.film.m.ball, end = s => ({ at: [s * (AX + DEEP + 70), 82, y * .15], look: [x * .7, 6, y * .7], fov: 44 });
+  const to = V.cam === 'ball' ? { at: [x, 95 + z * .5, y + 185], look: [x, 8 + z, y], fov: 38 } : V.cam === 'left' ? end(-1) : V.cam === 'right' ? end(1) : V.cam === 'side' ? { at: [x * .75, 34, AY + 60], look: [x, 10 + z, y], fov: 46 } : V.cam === 'free' ? orbitCam(V.orbit) : null;
+  if (to && !V.cut && V.eye && V.cam !== 'free') { const k = 1 - Math.exp(-dt * 6); for (const p of ['at', 'look']) to[p] = to[p].map((v, i) => V.eye[p][i] + (v - V.eye[p][i]) * k); }
+  V.eye = to; V.cut = false; V.th.stage.setFree(to);
+}
+const orbitCam = ({ on: [x, y, z], turn, rise, far, fov }) => ({ at: [x + far * Math.cos(rise) * Math.sin(turn), y + far * Math.sin(rise), z + far * Math.cos(rise) * Math.cos(turn)], look: [x, y, z], fov });
+// Free look carries on from whatever the camera is showing now, turning about the spot on the pitch it points at.
+function freeLook() {
+  if (V.cam === 'free') return; const { at, dir, fov } = V.th.stage.eye(), far = Math.max(60, Math.min(2400, dir[1] < -.02 ? (at[1] - 8) / -dir[1] : 300));
+  V.orbit = { on: at.map((v, i) => v + dir[i] * far), turn: Math.atan2(-dir[0], -dir[2]), rise: Math.asin(-dir[1]), far, fov };
+}
+let grab = null;
+const look = {
+  pointerdown: e => { grab = { id: e.pointerId, x: e.clientX, y: e.clientY, far: 0, slide: e.shiftKey || e.button > 0 }; e.target.setPointerCapture(e.pointerId); },
+  pointermove: e => {
+    if (!grab || e.pointerId !== grab.id) return; const dx = e.clientX - grab.x, dy = e.clientY - grab.y; grab.far += Math.abs(dx) + Math.abs(dy); if (grab.far < 5) return; grab.x = e.clientX; grab.y = e.clientY;
+    if (V.cam !== 'free') viewerDo('cam', 'free'); const o = V.orbit, c = Math.cos(o.turn), s = Math.sin(o.turn), k = o.far * .0012;
+    if (grab.slide) { o.on[0] -= (dx * c + dy * s) * k; o.on[2] -= (dy * c - dx * s) * k; } else { o.turn -= dx * .006; o.rise = Math.max(.02, Math.min(1.54, o.rise + dy * .005)); }
+  },
+  pointerup: e => { if (grab && grab.far < 5 && document.body.classList.contains('clean')) viewerDo('hide'); grab = null; }, // a plain tap brings the panel back
+  pointercancel: () => { grab = null; },
+  wheel: e => { e.preventDefault(); if (V.cam !== 'free') viewerDo('cam', 'free'); V.orbit.far = Math.max(30, Math.min(2600, V.orbit.far * Math.exp(e.deltaY * .001))); },
+  contextmenu: e => e.preventDefault(),
+};
+function addViewerInput(on) { const c = V.th.stage.canvas; for (const [k, f] of Object.entries(look)) { c.removeEventListener(k, f); if (on) c.addEventListener(k, f, { passive: false }); } }
+// Hands the stage back. Also runs when the whole D panel closes.
+export function viewerShut() { if (!V?.turns) return; addViewerInput(false); document.body.classList.remove('clean'); grab = null; V.turns = V.film = V.eye = null; V.cam = 'normal'; V.th.close(); }
 
 export const $tip = () => { let t = document.querySelector('#tip'); if (!t) { t = document.createElement('div'); t.id = 'tip'; t.setAttribute('role', 'tooltip'); document.body.append(t); } t.hidden = true; return t; };

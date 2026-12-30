@@ -262,6 +262,16 @@ export class Stage {
     this.zoom.on = k > 1.001; this.zoom.k = Math.min(1.65, Math.max(1, k)); this.zoom.x = x; this.zoom.z = z; this.zoom.prog = prog;
     if (!this.zoom.on || !was) this.camInit = false;
   }
+  // Debug replay viewer only: { at: [x, y, z], look: [x, y, z], fov } in world space takes the camera over. null hands it back exactly as it was.
+  setFree(c = null) { if (this.free && !c) { this.key = ''; this.camInit = false; } this.free = c; }
+  // Where the camera is and which way it points, for starting a free look from.
+  eye() { return { at: cam.position.toArray(), dir: cam.getWorldDirection(new THREE.Vector3()).toArray(), fov: cam.fov }; }
+  // Puts the cars and the turf wear aside for a while without losing dents or tyre tracks. Give the result to unstash().
+  stash() { const { width, height } = this.ground.canvas, kept = { cars: this.cars, fans: this.fans, venue: this.venue, turn: this.turn.clone(), turf: this.ground.getImageData(0, 0, width, height) }; this.cars.forEach(g => this.actors.remove(g)); this.cars = []; return kept; }
+  unstash(kept) {
+    this.cars.forEach(g => { g.userData.own?.dispose(); this.actors.remove(g); }); this.cars = kept.cars; this.cars.forEach(g => this.actors.add(g));
+    this.setVenue(kept.venue); this.fans = kept.fans; if (this.fans) this.crowd?.dress(this.fans); this.turn.copy(kept.turn); this.ground.putImageData(kept.turf, 0, 0); this.map.needsUpdate = true;
+  }
   // Sizes the picture and backs the camera off until the pitch fits between the HUD bars.
   fit(turned, top, bottom, mobile = false, side = 0) {
     const cw = this.canvas.clientWidth, ch = this.canvas.clientHeight; if (!cw || !ch) return; const dpr = devicePixelRatio || 1, pr = Math.min(dpr, 2), key = [cw, ch, pr, turned, top, bottom, mobile, side].join(); if (key === this.key) return; this.key = key; rot = turned ? 1 : 0; this.mobile = mobile;
@@ -403,7 +413,10 @@ export class Stage {
     this.sky.intensity = this.baseSky + flash * 3.8;
     if (this.baseCam) {
       const z = this.zoom;
-      if (z.on) {
+      if (this.free) {
+        const { at, look, fov } = this.free; cam.clearViewOffset(); cam.fov = fov; cam.near = 6; cam.far = 6000;
+        cam.position.set(...at); cam.lookAt(...look);
+      } else if (z.on) {
         const pull = 1 - 1 / z.k, sweep = z.prog * z.prog * (3 - 2 * z.prog);
         const sideSign = z.x >= 0 ? -1 : 1;
         const tx = this.baseCam.pos.x + z.x * pull * .62 + (rot ? 0 : sideSign * 145 * sweep);

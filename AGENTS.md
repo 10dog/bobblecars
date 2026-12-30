@@ -27,7 +27,9 @@ Turn-based car football. Plain ES modules, zero build step. The only runtime dep
 - `src/profile.js` — saves and syncs stats, draws the Your Record screen
 - `src/net.js`, `rooms.mjs` — online client and room rules, including reconnecting; `server.mjs` (local) and `worker.mjs` (Cloudflare) both run `rooms.mjs`
 - `accounts.mjs`, `migrations/` — guest and Google accounts on Cloudflare D1
-- `src/debug.js` — debug overlay (`D` key), hitboxes, forecast, live `TUNE` sliders
+- `src/saves.js` — spots goal-line saves by a car, piece or power-up (pure)
+- `src/replays.js` — plays match logs back and keeps the last few matches in `localStorage` (pure)
+- `src/debug.js` — debug overlay (`D` key), hitboxes, forecast, live `TUNE` sliders, replay viewer (Replays tab)
 - `src/game.js` — screens, input/aiming, HUD, Training mode, power-up signals, replays, main loop, Set Pieces and online flow
 
 ## Invariants
@@ -35,6 +37,7 @@ Turn-based car football. Plain ES modules, zero build step. The only runtime dep
 - Keep `src/rules.js` 100% deterministic so forecast, replay, and future multiplayer stay in sync.
 - One camera, in `src/stage.js`. Pitch `(x, y, height)` is world `(x, height, z)`; models face +X.
 - Keep cars, props, and wear cosmetic: they read the match state and never change it.
+- Anything that changes a match outside the `Match` rules (such as a one-turn crate pool) must go in the match log and be honoured by `openTurn()` in `src/replays.js`, or replays drift.
 - Hitboxes in `src/rules.js` must match what is drawn in `src/stage.js`, `src/cars.js`, and `src/props.js`.
 - Run `npm test` after any change to `src/rules.js` or `src/bot.js`.
 - Update `PATCHNOTES.md` for player-facing gameplay, balance, or behaviour changes (including replays/modes): plain-English bullets, no internal variable names, no paragraphs. For numeric changes use `Name: old -> new` without extra words like "increased"/"reduced". Group related changes with a short `Reason:` bullet; skip purely cosmetic/UI styling tweaks.
