@@ -1,5 +1,21 @@
 # Patch Notes
 
+## 2026-12-30 — Tutorial, save replays, and club car cleanup
+- Added a Tutorial on the title screen, next to Training and Set Pieces: a real first-to-2 match against Barry.
+  - Turns 1 to 3 have no clock, and Barry draws his arrows on the pitch so you can see his plan and react to it.
+  - The first crate is always Boost and the second is always Big Lad, whatever your Match Items are set to.
+  - From turn 4 Barry hides his arrows and the clock starts.
+  - Tutorial matches do not count towards your record or season.
+- Added save replays: when a car, a placed piece or a power-up keeps out a shot that was going in, you see it again for a couple of seconds before the next turn. You can skip it, and it never plays with reduced motion on.
+- In online rooms each player watches and skips save replays on their own. Spectators do not see them.
+- Saves in Your Record now only count when that car really stopped a goal.
+- Shared replay links now play back exactly what happened in the match.
+- Reason: Tiny rounding differences could make a replay drift away from the real match.
+- Your last 20 matches are kept on this device. Open them from the Replays tab in the debug panel (`D`) to jump between turns, slow down, and move the camera.
+- Renamed Muscle Soccer Club to Muscle Car Soccer Club.
+- Dark cars are easier to see at night: brighter headlights and taxi signs, and a soft pool of light on the grass.
+- Moved the desktop scoreboard to the top-left, the same as on phones.
+
 ## 2026-12-30 — Three new pitches
 - Added three pitches you can pick for Quick Match, Training and Online rooms. They all play exactly the same as the Stadium and the Park:
   - Sports Hall: a varnished wooden court with fans up on the balcony, and tyres that squeak when they slide. It is always evenly lit, whatever your Lighting setting.
