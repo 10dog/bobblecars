@@ -12,7 +12,7 @@ const SHAPES = {
   round:   'M24 5 A22 22 0 1 1 23.99 5 Z',
   hex:     'M24 3 L43 14 V40 L24 51 L5 40 V14 Z',
   tyre:    'M24 5 A22 22 0 1 1 23.99 5 Z',
-  penn:    'M6 5 H42 V31 L24 51 L6 31 Z',
+  penn:    'M6 4 H42 V27 L24 51 L6 27 Z',
   arch:    'M6 48 V25 A18 18 0 0 1 42 25 V48 Q24 53 6 48 Z',
   diamond: 'M24 3 L45 27 L24 51 L3 27 Z',
   slim:    'M10 5 Q24 2 38 5 V31 Q37 45 24 51 Q11 45 10 31 Z',
@@ -106,9 +106,9 @@ function clubArt(kind, c, d, mini) {
     case 'rally':
       return `
         <rect x="0" y="0" width="48" height="54" fill="${c}"/>
-        <polygon points="34,0 48,0 48,14 14,54 0,54 0,40" fill="${CREAM}"/>
-        <polygon points="39,0 48,0 48,8 8,54 0,54 0,45" fill="${d}"/>
-        ${mini ? '' : starPath(15, 16, 5.8)}`;
+        <polygon points="32,0 48,0 48,16 14,54 0,54 0,38" fill="${CREAM}"/>
+        <polygon points="37,0 48,0 48,10 8,54 0,54 0,43" fill="${d}"/>
+        ${mini ? '' : starPath(15, 15, 5.8)}`;
     case 'muscle':
       return `
         <rect x="0" y="0" width="48" height="54" fill="${c}"/>
@@ -149,26 +149,25 @@ function clubArt(kind, c, d, mini) {
   }
 }
 
-const badgeCache = {};
+const artCache = {};
 let uid = 0;
 
 export function clubBadge(kind, c, d, mini = false) {
   const key = `${kind}|${c}|${d}|${mini ? 1 : 0}`;
-  if (badgeCache[key]) return badgeCache[key];
+  const art = artCache[key] ??= clubArt(kind, c, d, mini);
   const shapeKey = CLUB_SHAPE[kind] || 'shield';
   const pathD = SHAPES[shapeKey];
   const clipId = `bc_${++uid}`;
   const isTyre = shapeKey === 'tyre';
   const rimStroke = isTyre ? INK : GOLD;
-  const svg = `<svg class="${mini ? 'badge mini' : 'badge'}" viewBox="0 0 48 54" aria-hidden="true">
+  return `<svg class="${mini ? 'badge mini' : 'badge'}" viewBox="0 0 48 54" aria-hidden="true">
     <defs><clipPath id="${clipId}"><path d="${pathD}"/></clipPath></defs>
     ${isTyre ? TYRE_LUGS : ''}
     <path d="${pathD}" fill="${INK}" stroke="${INK}" stroke-width="4.4" stroke-linejoin="round"/>
-    <g clip-path="url(#${clipId})">${clubArt(kind, c, d, mini)}</g>
+    <g clip-path="url(#${clipId})">${art}</g>
     <path d="${pathD}" fill="none" stroke="${rimStroke}" stroke-width="${mini ? 3.2 : 2.6}" stroke-linejoin="round"/>
     <path d="${pathD}" fill="none" stroke="${INK}" stroke-width="1.4" stroke-linejoin="round"/>
   </svg>`;
-  return badgeCache[key] = svg;
 }
 
 // Crisp vector League Crest for the Title screen (48x54).

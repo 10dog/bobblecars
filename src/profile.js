@@ -113,7 +113,7 @@ export async function profileModal({ menu, back, click = () => {}, icon }) {
       <h3>Clubs</h3>${clubs ? `<div class="pclubs"><div class="pclub head"><span>Club</span><i>Played</i><i>Won</i><i>Goals</i></div>${clubs}</div>` : '<p class="muted">Play a match and it goes in the book.</p>'}
       <h3>Power-ups used</h3><div class="pitems">${items}</div>
     </div>
-    <div class="acts"><a href="./privacy.html" target="_blank" rel="noopener">Privacy</a><button class="main" id="done">Done</button></div>`, 'profile', back);
+    <div class="acts"><a href="./privacy.html" target="_blank" rel="noopener">Privacy</a><button id="done">Done</button></div>`, 'profile', back);
 
   const bar = $('#menu .pacc'), again = () => { if (bar.isConnected) profileModal({ menu, back, click, icon }); };
   const say = text => { if (bar.isConnected) bar.innerHTML = `<span role="status"><b>${text}</b></span>`; };

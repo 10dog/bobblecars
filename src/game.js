@@ -1303,10 +1303,11 @@ function seasonHub(page = paperPage) {
   const { hed, deck } = paperHeadline(season, rank);
   const last = season.lastResult;
 
+  const hubTitle = season.stage === 'cup' ? 'The Car Cup' : 'Sunday League';
   const edition = season.stage === 'cup'
-    ? `Car Cup · Round ${season.cup.round + 1} of 3`
+    ? `Round ${season.cup.round + 1} of 3`
     : season.stage === 'done'
-      ? 'Final Edition'
+      ? 'Season complete'
       : `Round ${season.round + 1} of ${season.rounds.length}`;
 
   const unlockNote = last?.unlockedCrown
@@ -1315,28 +1316,30 @@ function seasonHub(page = paperPage) {
       ? `<p class="notice good"><b>Car Cup Champions</b> ${CLUBS[last.unlockedBoss].club} unlocked.</p>`
       : '';
 
+  const reportStrip = last
+    ? `<div class="hub-strip"><span class="hub-hed">${hed}</span>${seasonGoalClip ? `<button id="watchgoal">Watch goal</button>` : ''}</div>`
+    : '';
+
   const photoBody = seasonPhoto
     ? `<img src="${seasonPhoto.url}" alt="Matchday goal still">`
     : `<canvas class="face" data-club="${season.club}" data-c="${myClub.c}" data-d="${myClub.d}"></canvas>`;
   const photoCap = seasonPhoto
-    ? `<span>${seasonPhoto.scorer} · ${seasonPhoto.score[0]}–${seasonPhoto.score[1]}</span>${seasonGoalClip ? `<button id="watchgoal">Watch goal</button>` : ''}`
+    ? `<span>${seasonPhoto.scorer} · ${seasonPhoto.score[0]}–${seasonPhoto.score[1]}</span>${seasonGoalClip ? `<button id="watchgoal2">Watch goal</button>` : ''}`
     : last
-      ? `<span>${last.won ? 'Win' : 'Loss'} ${last.gf}–${last.ga} vs ${CLUBS[last.opp].club}</span>${seasonGoalClip ? `<button id="watchgoal">Watch goal</button>` : ''}`
+      ? `<span>${last.won ? 'Win' : 'Loss'} ${last.gf}–${last.ga} vs ${CLUBS[last.opp].club}</span>${seasonGoalClip ? `<button id="watchgoal2">Watch goal</button>` : ''}`
       : `<span>${myClub.club} · ${myClub.name}</span>`;
 
   let ticketHtml = '';
   if (fx) {
-    const oc = CLUBS[fx.opp];
     const hc = CLUBS[fx.home], ac = CLUBS[fx.away];
     const pitchName = fx.isCup ? 'Stadium' : 'Local Park';
     ticketHtml = `<div class="ticket${fx.isBoss ? ' boss' : ''}">
-      <span class="ticket-kicker">${fx.title}</span>
+      <span class="ticket-kicker">${fx.title} · ${pitchName} · ${BOTS[fx.difficulty].name} CPU</span>
       <div class="ticket-match">
         <div class="ticket-side">${clubBadge(fx.home, hc.c, hc.d)}<b>${hc.club}</b></div>
         <span class="ticket-vs">vs</span>
         <div class="ticket-side">${clubBadge(fx.away, ac.c, ac.d)}<b>${ac.club}</b></div>
       </div>
-      <p class="ticket-sub">${fx.subtitle} · ${pitchName} · ${BOTS[fx.difficulty].name} CPU</p>
       <button class="main" id="kickoff">Kick off</button>
     </div>`;
   } else {
@@ -1385,7 +1388,7 @@ function seasonHub(page = paperPage) {
     </div>`;
   };
   const fixturesHtml = curFixtures
-    ? `<div><h3 class="psec-title">Round ${season.round + 1} Fixtures <small>Who plays who</small></h3><div class="rfix">${curFixtures.map(([h, a]) => fixRow(h, a, 'vs')).join('')}</div></div>`
+    ? `<div><h3 class="psec-title">Round ${season.round + 1} Fixtures</h3><div class="rfix">${curFixtures.map(([h, a]) => fixRow(h, a, 'vs')).join('')}</div></div>`
     : season.lastRound?.results?.length
       ? `<div><h3 class="psec-title">Round ${season.lastRound.round} Results</h3><div class="rfix">${season.lastRound.results.map(r => fixRow(r.home, r.away, `${r.hg}–${r.ag}`)).join('')}</div></div>`
       : '';
@@ -1399,41 +1402,34 @@ function seasonHub(page = paperPage) {
     season.squad.map((c, i) => `<div class="scar${topG > 0 && c.goals === topG ? ' mvp' : ''}"><b>#${i + 1}</b><span>${c.goals}G · ${c.saves}S</span></div>`).join('')
   }</div></div>`;
 
-  const leftBack = season.stage === 'cup' || season.cup ? `${cupHtml}${tableHtml}` : tableHtml;
+  const leftOverview = season.stage === 'cup' || season.cup ? `${cupHtml}${tableHtml}` : tableHtml;
   const abandonBtn = season.stage !== 'done' ? `<button id="abandon">Abandon</button>` : '';
 
   menu(`<div class="pmast">
-      <div class="pmast-brand"><span class="pmast-title">The Sunday Banger</span><span class="pmast-meta">${edition} · ${myClub.club} · 50p</span></div>
+      <div class="pmast-brand"><h2>${hubTitle}</h2><span class="pmast-meta">${edition} · ${myClub.club}</span></div>
       <div class="pmast-nav">
         ${crownBtnHtml()}
-        <button id="pg0" aria-pressed="${paperPage === 0}">Front Page</button>
-        <button id="pg1" aria-pressed="${paperPage === 1}">Table &amp; Fixtures</button>
+        <button id="pg0" aria-pressed="${paperPage === 0}">Table</button>
+        <button id="pg1" aria-pressed="${paperPage === 1}">Fixtures &amp; Report</button>
       </div>
     </div>
-    <div class="paper-stage" id="pstage">
-      <div class="paper-deck${paperPage === 1 ? ' flipped' : ''}" id="pdeck">
-        <div class="paper-face paper-front">
-          <div class="phead"><h2>${hed}</h2><p>${deck}</p></div>
-          ${unlockNote}
-          <div class="pfront-grid">
+    ${unlockNote}
+    ${paperPage === 0
+      ? `${reportStrip}<div class="hub-grid"><div class="hub-col">${leftOverview}</div><div class="hub-col">${ticketHtml}${squadHtml}</div></div>`
+      : `<div class="hub-grid">
+          <div class="hub-col">${fixturesHtml}${lastResultsHtml}</div>
+          <div class="hub-col">
+            <div class="phead"><h3>${hed}</h3><p>${deck}</p></div>
             <div class="pphoto-box">
               <div class="pphoto-frame">${photoBody}</div>
               <div class="pphoto-cap">${photoCap}</div>
             </div>
-            ${ticketHtml}
           </div>
-        </div>
-        <div class="paper-face paper-back">
-          <div class="pback-grid">
-            <div class="pback-col">${leftBack}</div>
-            <div class="pback-col">${fixturesHtml}${lastResultsHtml}${squadHtml}</div>
-          </div>
-        </div>
-      </div>
-    </div>
+        </div>`
+    }
     <div class="pfoot">
-      <div class="row" style="flex:0 0 auto"><button id="back">Main menu</button>${abandonBtn}</div>
-      <button id="pflip">${paperPage === 0 ? 'Table & Fixtures →' : '← Front Page'}</button>
+      <button id="back">Main menu</button>
+      ${abandonBtn}
     </div>`, 'paper');
 
   idleCars = [...$('#menu').querySelectorAll('canvas[data-club]')].map(c => {
@@ -1442,40 +1438,17 @@ function seasonHub(page = paperPage) {
     return { c, p };
   });
 
-  const setPage = n => {
-    paperPage = n ? 1 : 0;
-    $('#pdeck')?.classList.toggle('flipped', paperPage === 1);
-    $('#pg0')?.setAttribute('aria-pressed', paperPage === 0);
-    $('#pg1')?.setAttribute('aria-pressed', paperPage === 1);
-    if ($('#pflip')) $('#pflip').textContent = paperPage === 0 ? 'Table & Fixtures →' : '← Front Page';
-  };
-  $('#pg0').onclick = () => { if (paperPage !== 0) { snd.ui('click'); setPage(0); } };
-  $('#pg1').onclick = () => { if (paperPage !== 1) { snd.ui('click'); setPage(1); } };
-  $('#pflip').onclick = () => { snd.ui('click'); setPage(paperPage ? 0 : 1); };
+  $('#pg0').onclick = () => { if (paperPage !== 0) { snd.ui('click'); seasonHub(0); } };
+  $('#pg1').onclick = () => { if (paperPage !== 1) { snd.ui('click'); seasonHub(1); } };
 
-  // Swipe left/right to flip pages on touch or drag
-  let sx = 0, sy = 0, swiping = false;
-  const stageEl = $('#pstage');
-  stageEl.onpointerdown = e => {
-    if (e.target.closest('button')) return;
-    sx = e.clientX; sy = e.clientY; swiping = true;
-  };
-  stageEl.onpointerup = e => {
-    if (!swiping) return; swiping = false;
-    const dx = e.clientX - sx, dy = e.clientY - sy;
-    if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.4) {
-      if (dx < 0 && paperPage === 0) { snd.ui('click'); setPage(1); }
-      else if (dx > 0 && paperPage === 1) { snd.ui('click'); setPage(0); }
-    }
-  };
-  stageEl.onpointercancel = () => { swiping = false; };
-
-  if ($('#watchgoal')) $('#watchgoal').onclick = () => {
+  const watchGoal = () => {
     if (!seasonGoalClip) return;
     snd.ui('click');
     close();
-    replay(() => seasonHub(0), seasonGoalClip, 'Matchday Highlight');
+    replay(() => seasonHub(paperPage), seasonGoalClip, 'Matchday Highlight');
   };
+  if ($('#watchgoal')) $('#watchgoal').onclick = watchGoal;
+  if ($('#watchgoal2')) $('#watchgoal2').onclick = watchGoal;
   if ($('#kickoff')) $('#kickoff').onclick = () => { snd.ui('lock'); lockLandscape(); startSeasonMatch(); };
   if ($('#newseason')) $('#newseason').onclick = () => { snd.ui('click'); const prev = season?.club || set.side; season = null; saveSeason(null); seasonPhoto = null; seasonGoalClip = null; seasonSetup(prev); };
   if ($('#abandon')) $('#abandon').onclick = () => { snd.ui('click'); season = null; saveSeason(null); seasonPhoto = null; seasonGoalClip = null; seasonSetup(); };
@@ -1519,7 +1492,7 @@ function settingsModal(back) {
         ${chRow('ui', 'UI', 'Menu & UI sounds|Clicks, lock-in chimes, and countdown ticks.')}
       </div>
     </div>
-    <div class="acts"><button class="main" id="done" style="width:100%">Done</button></div>`, 'settings', back);
+    <div class="acts end"><button id="done">Done</button></div>`, 'settings', back);
   choices((s, k) => {
     if (s === 'light') stage.setLight(k);
     if (s === 'venue') stage.setVenue(k);
@@ -1602,7 +1575,7 @@ function itemsModal(back, netRoom = false) {
   </section>`).join('');
   menu(`<div class="ihead"><h2>Match Items</h2><div class="itools"><span class="icount" id="icount"></span><button id="iall">All on</button><button id="inone">All off</button></div></div>
     ${body}
-    <div class="acts"><button class="main" id="done" style="width:100%">Done</button></div>`, 'items', back);
+    <div class="acts end"><button id="done">Done</button></div>`, 'items', back);
   sync();
   $('#menu').querySelectorAll('[data-ik]').forEach(b => b.onclick = () => {
     snd.ui('click');
@@ -1685,7 +1658,7 @@ function challengesMenu() {
   menu(`<div class="lhead"><h2>Set Pieces</h2><span class="icount">${beaten} / ${CHALLENGES.length} done</span></div>
     <p class="lead">One or two turns to pull each one off. Try as often as you like.</p>
     <div class="cgrid">${CHALLENGES.map((c, i) => `<button data-ch="${c.id}" class="${setPieces.done[c.id] ? 'done' : ''}"><i>${setPieces.done[c.id] ? '✓' : i + 1}</i><span><b>${c.name}</b><small>${c.brief}</small></span></button>`).join('')}</div>
-    <div class="acts"><button class="main" id="back" style="width:100%">Back</button></div>`, 'challenges', title);
+    <div class="acts end"><button id="back">Back</button></div>`, 'challenges', title);
   $('#menu').querySelectorAll('[data-ch]').forEach(b => b.onclick = () => { snd.ui('lock'); startChallenge(CHALLENGES.find(c => c.id === b.dataset.ch)); });
   $('#back').onclick = () => { snd.ui('click'); title(); };
 }
@@ -1724,7 +1697,7 @@ function rulesModal(back) {
     <p>Aim your cars, then both teams launch at once. Changed your mind? Press Ready again before the other side locks in. On touch, drag again to continue from your current arrow; double-tap anywhere or pull back to the car to clear it. You can also pre-aim cars that stop moving during a turn.</p>
     <p>Drive into a supply crate on the halfway line to win a power-up (up to two crates can sit on the pitch at once).</p>
     <dl>${Object.entries(POWERS).map(([k, p]) => `<div>${icon(k)}<dt>${p.name}</dt><dd>${p.text}</dd></div>`).join('')}</dl>
-    <div class="acts"><button class="main" id="done" style="width:100%">Back</button></div>`, 'rules', back);
+    <div class="acts end"><button id="done">Back</button></div>`, 'rules', back);
   $('#done').onclick = () => { snd.ui('click'); back(); };
 }
 
@@ -1816,7 +1789,7 @@ function lobby() {
   const hasCpu = isNet ? (pLeft.length === 0 || pRight.length === 0) : !friend();
 
   const lobbyKits = resolveKits(clubs[0], clubs[1], wantKits, false);
-  const clashNote = kitsClash(lobbyKits[0], lobbyKits[1]) ? `<p class="notice">Kit clash — tap a car to switch to away kit (Away will auto-switch at kick-off)</p>` : '';
+  const clashPill = kitsClash(lobbyKits[0], lobbyKits[1]) ? `<span class="clash-pill">Kit clash · tap car for away kit</span>` : '';
   const sidePanel = (s, club, list) => {
     const C = SIDES[club] || SIDES.van, kit = lobbyKits[s];
     const tag = s === 0 ? 'Home · Left' : 'Away · Right';
@@ -1880,7 +1853,7 @@ function lobby() {
         : `<button class="main" id="ready"${mySeat >= 0 ? '' : ' disabled'}>${me?.ready ? 'Not ready' : 'Ready up'}</button>`)
     : `<button class="main" id="play">Kick off</button>`;
 
-  menu(`${head}${note}<div class="split2">${sidePanel(0, clubs[0], pLeft)}${sidePanel(1, clubs[1], pRight)}</div>${clashNote}${playersBar}${modeRow}<div class="acts"><button id="back">${isNet ? 'Leave room' : 'Back'}</button>${mainBtn}</div>`, 'lobby');
+  menu(`${head}${note}<div class="split2">${sidePanel(0, clubs[0], pLeft)}${sidePanel(1, clubs[1], pRight)}</div>${playersBar}${modeRow}<div class="acts"><button id="back">${isNet ? 'Leave room' : 'Back'}</button>${clashPill}${mainBtn}</div>`, 'lobby');
 
   idleCars = [...$('#menu').querySelectorAll('canvas[data-club]')].map((c, idx) => {
     const k = c.dataset.club, hats = sideHats();
