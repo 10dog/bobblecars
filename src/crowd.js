@@ -55,16 +55,16 @@ const OWN = {
 };
 const luma = c => { const [r, g, b] = hex(c); return r * .3 + g * .59 + b * .11; }, on = c => luma(c) > 125 ? INK : CREAM;
 const shuffle = (l, seed) => l.map((t, i) => [hash(seed + i * 3.7), t]).sort((a, b) => a[0] - b[0]).map(q => q[1]);
-const FONT = '"Jersey 25", "Arial Narrow", Impact, sans-serif', CAP = 6.2, LEAD = 8.4, DOTS = 6; // letter height and line step in pitch units, texels per unit
-if (typeof document !== 'undefined') document.fonts?.load('20px "Jersey 25"').catch(() => {});
+const FONT = '800 "Barlow Condensed", "Arial Narrow", Impact, sans-serif', CAP = 6.2, LEAD = 8.4, DOTS = 6; // letter height and line step in pitch units, texels per unit
+if (typeof document !== 'undefined') document.fonts?.load('800 20px "Barlow Condensed"').catch(() => {});
 let ruler = null;
-const measure = text => { ruler ??= canvasOf(1, 1); ruler.font = `100px ${FONT}`; const px = 100 * CAP * DOTS / ruler.measureText('H').actualBoundingBoxAscent, l = text.split('|'); return { l, px, w: Math.max(...l.map(t => ruler.measureText(t).width)) * px / 100 / DOTS + 8, h: CAP + (l.length - 1) * LEAD + 6.5 }; };
+const measure = text => { ruler ??= canvasOf(1, 1); ruler.font = `800 100px "Barlow Condensed", "Arial Narrow", Impact, sans-serif`; const px = 100 * CAP * DOTS / ruler.measureText('H').actualBoundingBoxAscent, l = text.split('|'); return { l, px, w: Math.max(...l.map(t => ruler.measureText(t).width)) * px / 100 / DOTS + 8, h: CAP + (l.length - 1) * LEAD + 6.5 }; };
 // The board is cut to the words, never the other way round.
 function signFace({ l, px, w, h }, kit, style) {
   const g = canvasOf(Math.ceil(w * DOTS), Math.ceil(h * DOTS)), W = g.canvas.width, H = g.canvas.height, c = kit?.c ?? CREAM, d = kit?.d ?? '#4a4f57';
   const [paper, words, trim] = [[c, on(c), d], [CREAM, luma(c) < 120 ? c : luma(d) < 120 ? d : INK, c], [d, Math.abs(luma(c) - luma(d)) > 85 ? c : on(d), c]][style];
   g.fillStyle = INK; g.fillRect(0, 0, W, H); g.fillStyle = trim; g.fillRect(4, 4, W - 8, H - 8); g.fillStyle = paper; g.fillRect(10, 10, W - 20, H - 20);
-  g.fillStyle = words; g.font = `${px}px ${FONT}`; g.textAlign = 'center'; l.forEach((t, i) => g.fillText(t, W / 2, (3.25 + CAP + i * LEAD) * DOTS)); const t = texture(g.canvas); t.anisotropy = 4; t.magFilter = THREE.LinearFilter; return t;
+  g.fillStyle = words; g.font = `800 ${px}px "Barlow Condensed", "Arial Narrow", Impact, sans-serif`; g.textAlign = 'center'; l.forEach((t, i) => g.fillText(t, W / 2, (3.25 + CAP + i * LEAD) * DOTS)); const t = texture(g.canvas); t.anisotropy = 4; t.magFilter = THREE.LinearFilter; return t;
 }
 
 export class Crowd {

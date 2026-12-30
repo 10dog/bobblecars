@@ -424,4 +424,20 @@ export class Stage {
     if (this.crowd && (this.beat ^= 1)) this.crowd.update(clock, hype, fans, cam); this.park?.update(clock);
     this.r.render(this.scene, cam);
   }
+  // Captures a crisp 16:9 still frame of the current 3D pitch for the Sunday League newspaper.
+  snapshot(w = 360, h = 200) {
+    try {
+      this.r.render(this.scene, cam);
+      const sw = this.canvas.width, sh = this.canvas.height;
+      if (!sw || !sh) return null;
+      const off = document.createElement('canvas'); off.width = w; off.height = h;
+      const ctx = off.getContext('2d');
+      const sRatio = sw / sh, dRatio = w / h;
+      let sx = 0, sy = 0, cw = sw, ch = sh;
+      if (sRatio > dRatio) { cw = sh * dRatio; sx = (sw - cw) / 2; }
+      else { ch = sw / dRatio; sy = (sh - ch) / 2; }
+      ctx.drawImage(this.canvas, sx, sy, cw, ch, 0, 0, w, h);
+      return off.toDataURL('image/jpeg', 0.78);
+    } catch { return null; }
+  }
 }

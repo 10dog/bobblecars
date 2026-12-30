@@ -93,6 +93,7 @@ export function newSeason(club, foe = 'normal', rng = Math.random) {
     table,
     squad: Array.from({ length: 4 }, () => ({ goals: 0, saves: 0 })),
     history: [],
+    lastRound: null,
     cup: null,
     lastResult: null,
   };
@@ -213,14 +214,19 @@ export function recordSeasonMatch(season, career, gf, ga, carStats = [], rng = M
 
   if (fx.stage === 'league') {
     const fixtures = season.rounds[season.round];
+    const results = [];
     for (const [h, a] of fixtures) {
       if (h === season.club || a === season.club) {
-        addResult(season.table, h, a, h === season.club ? gf : ga, a === season.club ? gf : ga);
+        const hg = h === season.club ? gf : ga, ag = a === season.club ? gf : ga;
+        addResult(season.table, h, a, hg, ag);
+        results.push({ home: h, away: a, hg, ag });
       } else {
         const [hg, ag] = simAiMatch(h, a, rng);
         addResult(season.table, h, a, hg, ag);
+        results.push({ home: h, away: a, hg, ag });
       }
     }
+    season.lastRound = { round: season.round + 1, results };
     season.round++;
     if (season.round >= season.rounds.length) {
       const stand = sortedTable(season);

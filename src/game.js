@@ -76,6 +76,7 @@ let netSeats = [[], []], netBot = 'normal', myCars = [0, 1, 2, 3], offSeat = set
 let ballPre = null, pendingSave = null, lastStrikeT = 0, saveCooldown = 0, gaspCooldown = 0;
 let drama = { onTarget: false, eta: 9, side: 0, postSoon: false }, tension = 0;
 let matchGoals = [], matchLog = null, turnUses = [], skipVote = { count: 0, total: 0, voted: false };
+let seasonPhoto = null, seasonGoalClip = null, paperPage = 0;
 // Training: { tool: 'aim' | 'move', line: forecast on, bench: opponents off the pitch or null, base: the setup to go back to }.
 let training = null;
 // Set Pieces: { ch, turn, tracker, first: the arrows used on turn 1, fails }.
@@ -383,6 +384,7 @@ function startSeasonMatch() {
   const fx = nextFixture(season);
   if (!fx) return seasonHub();
   inSeason = true; activeFx = fx; training = challenge = null;
+  seasonPhoto = null; seasonGoalClip = null; paperPage = 0;
   stage.setVenue(fx.isCup ? 'stadium' : 'park');
   offSeat = fx.playerSide;
   kitPrefs = [0, 0];
@@ -680,6 +682,10 @@ function over() {
     atk = 1 - goal;
     creditGoal(goal);
     tagMoment('goal', 1.4);
+    if (inSeason) {
+      const snap = stage.snapshot(360, 200);
+      if (snap) seasonPhoto = { url: snap, scorer: T(goal).club, score: [...m.score] };
+    }
     film = { goal: reel, strike: lastStrikeT, scorer: goal, score: [...m.score], turn: m.turn };
     goalBoard(goal);
     skipVote = { count: 0, total: online() ? netSeats[0].length + netSeats[1].length : 1, voted: false };
@@ -711,6 +717,7 @@ function over() {
       clubs: [...kinds],
     };
     matchGoals.push(clip);
+    if (inSeason) seasonGoalClip = clip;
     replay(next, clip);
   };
   if (goal !== null && !calm && tape.length > 8) settling = { t: 0, held: false, go: captureAndReplay };
@@ -1227,13 +1234,120 @@ function seasonSetup(pickClub = set.side, pickFoe = (BOTS[set.foe] ? set.foe : '
   };
 }
 
-function seasonHub() {
+function ord(n) { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
+
+function paperHeadline(s, rank) {
+  const me = CLUBS[s.club].club.toUpperCase();
+  const row = s.table[s.club];
+  const gd = row.gf - row.ga, gdStr = gd > 0 ? `+${gd}` : `${gd}`;
+  const last = s.lastResult;
+  if (!last) {
+    return {
+      hed: `NEW SEASON: ${me} READY FOR OPENING DAY`,
+      deck: `9-match Sunday League · Finish 1st to qualify for the Car Cup.`,
+    };
+  }
+  const opp = CLUBS[last.opp].club.toUpperCase();
+  const score = `${last.gf}–${last.ga}`;
+  if (s.cup?.won) {
+    return {
+      hed: `${me} LIFT THE CAR CUP`,
+      deck: `Beat ${CLUBS[last.opp].club} ${score} in the Final${last.unlockedBoss ? ` · ${CLUBS[last.opp].club} unlocked.` : '.'}`,
+    };
+  }
+  if (last.unlockedCrown || (s.stage === 'cup' && s.cup?.round === 0 && !s.cup.out)) {
+    return {
+      hed: `${me} CLINCH SUNDAY LEAGUE TITLE`,
+      deck: `Finished 1st (${row.w}W–${row.l}L, ${gdStr} GD) · Car Cup knockout begins next.`,
+    };
+  }
+  if (s.cup?.out) {
+    return {
+      hed: `CUP RUN OVER FOR ${me}`,
+      deck: `Beaten ${score} by ${CLUBS[last.opp].club} in ${last.title}.`,
+    };
+  }
+  if (s.stage === 'done') {
+    return {
+      hed: `${me} FINISH ${ord(rank).toUpperCase()} IN SUNDAY LEAGUE`,
+      deck: `${row.w}W–${row.l}L (${row.pts} pts, ${gdStr} GD) across 9 matches.`,
+    };
+  }
+  let hed;
+  if (last.won) {
+    if (last.ga === 0) hed = `${me} KEEP IT SHUT IN ${score} WIN OVER ${opp}`;
+    else if (last.gf - last.ga === 1) hed = `${me} EDGE ${opp} ${score}`;
+    else if (rank === 1 && s.stage === 'league') hed = `${me} TOP OF THE LEAGUE AFTER ${score} WIN`;
+    else hed = `${me} SEE OFF ${opp} ${score}`;
+  } else {
+    if (last.ga - last.gf === 1) hed = `${me} PIPPED ${score} BY ${opp}`;
+    else if (last.gf === 0) hed = `FRUSTRATION FOR ${me} IN ${score} DEFEAT`;
+    else hed = `${opp} TOO STRONG FOR ${me} (${score})`;
+  }
+  const deck = s.stage === 'cup'
+    ? `${last.title} · Car Cup Round ${s.cup.round + 1} up next.`
+    : `${ord(rank)} in the table · ${row.w}W–${row.l}L · ${row.pts} pts (${gdStr} GD).`;
+  return { hed, deck };
+}
+
+function seasonHub(page = paperPage) {
   if (!season) return seasonSetup();
+  paperPage = page ? 1 : 0;
   phase = 'menu'; paused = false; then = null; inSeason = false;
   const stand = sortedTable(season);
   const rank = playerRank(season);
   const fx = nextFixture(season);
   const myClub = CLUBS[season.club];
+  const { hed, deck } = paperHeadline(season, rank);
+  const last = season.lastResult;
+
+  const edition = season.stage === 'cup'
+    ? `Car Cup · Round ${season.cup.round + 1} of 3`
+    : season.stage === 'done'
+      ? 'Final Edition'
+      : `Round ${season.round + 1} of ${season.rounds.length}`;
+
+  const unlockNote = last?.unlockedCrown
+    ? `<p class="notice good"><b>League Champions</b> Crown unlocked and equipped.</p>`
+    : last?.unlockedBoss
+      ? `<p class="notice good"><b>Car Cup Champions</b> ${CLUBS[last.unlockedBoss].club} unlocked.</p>`
+      : '';
+
+  const photoBody = seasonPhoto
+    ? `<img src="${seasonPhoto.url}" alt="Matchday goal still">`
+    : `<canvas class="face" data-club="${season.club}" data-c="${myClub.c}" data-d="${myClub.d}"></canvas>`;
+  const photoCap = seasonPhoto
+    ? `<span>${seasonPhoto.scorer} · ${seasonPhoto.score[0]}–${seasonPhoto.score[1]}</span>${seasonGoalClip ? `<button id="watchgoal">Watch goal</button>` : ''}`
+    : last
+      ? `<span>${last.won ? 'Win' : 'Loss'} ${last.gf}–${last.ga} vs ${CLUBS[last.opp].club}</span>${seasonGoalClip ? `<button id="watchgoal">Watch goal</button>` : ''}`
+      : `<span>${myClub.club} · ${myClub.name}</span>`;
+
+  let ticketHtml = '';
+  if (fx) {
+    const oc = CLUBS[fx.opp];
+    const hc = CLUBS[fx.home], ac = CLUBS[fx.away];
+    const pitchName = fx.isCup ? 'Stadium' : 'Local Park';
+    ticketHtml = `<div class="ticket${fx.isBoss ? ' boss' : ''}">
+      <span class="ticket-kicker">${fx.title}</span>
+      <div class="ticket-match">
+        <div class="ticket-side">${clubBadge(fx.home, hc.c, hc.d)}<b>${hc.club}</b></div>
+        <span class="ticket-vs">vs</span>
+        <div class="ticket-side">${clubBadge(fx.away, ac.c, ac.d)}<b>${ac.club}</b></div>
+      </div>
+      <p class="ticket-sub">${fx.subtitle} · ${pitchName} · ${BOTS[fx.difficulty].name} CPU</p>
+      <button class="main" id="kickoff">Kick off</button>
+    </div>`;
+  } else {
+    const titleTxt = season.cup?.won ? 'Car Cup Champions' : season.cup?.out ? `Out in Cup Round ${season.cup.round + 1}` : `Finished ${ord(rank)}`;
+    ticketHtml = `<div class="ticket">
+      <span class="ticket-kicker">Season Complete</span>
+      <div class="ticket-match">
+        <div class="ticket-side" style="grid-column:1/-1">${clubBadge(season.club, myClub.c, myClub.d)}<b>${titleTxt}</b></div>
+      </div>
+      <p class="ticket-sub">${myClub.club} · ${season.table[season.club].w}W–${season.table[season.club].l}L in the League</p>
+      <button class="main" id="newseason">New season</button>
+    </div>`;
+  }
 
   const tableHtml = `<div class="ltable"><div class="lrow head"><span>#</span><span>Club</span><span>P</span><span>W</span><span>GD</span><span>Pts</span></div>${
     stand.map((r, i) => {
@@ -1259,59 +1373,115 @@ function seasonHub() {
     }).join('')
   }</div>` : '';
 
-  const last = season.lastResult;
-  const lastBanner = last ? `<div class="sbanner${last.won ? ' won' : ' lost'}">
-    <b>${last.won ? 'Win' : 'Loss'} ${last.gf}–${last.ga} vs ${CLUBS[last.opp].club}</b>
-    ${last.unlockedCrown ? '<small>League Champions — Crown unlocked!</small>' : ''}
-    ${last.unlockedBoss ? `<small>Cup Champions — ${CLUBS[last.unlockedBoss].club} unlocked!</small>` : ''}
-  </div>` : '';
+  const curFixtures = season.stage === 'league' && season.rounds[season.round] ? season.rounds[season.round] : null;
+  const fixRow = (h, a, mid) => {
+    const hc = CLUBS[h], ac = CLUBS[a], mine = h === season.club || a === season.club;
+    return `<div class="rfix-row${mine ? ' me' : ''}">
+      <span class="rfix-side">${clubBadge(h, hc.c, hc.d, true)}<span>${hc.code}</span></span>
+      <span class="rfix-mid">${mid}</span>
+      <span class="rfix-side r"><span>${ac.code}</span>${clubBadge(a, ac.c, ac.d, true)}</span>
+    </div>`;
+  };
+  const fixturesHtml = curFixtures
+    ? `<div><h3 class="psec-title">Round ${season.round + 1} Fixtures <small>Who plays who</small></h3><div class="rfix">${curFixtures.map(([h, a]) => fixRow(h, a, 'vs')).join('')}</div></div>`
+    : season.lastRound?.results?.length
+      ? `<div><h3 class="psec-title">Round ${season.lastRound.round} Results</h3><div class="rfix">${season.lastRound.results.map(r => fixRow(r.home, r.away, `${r.hg}–${r.ag}`)).join('')}</div></div>`
+      : '';
 
-  let rightCard = '';
-  if (fx) {
-    const oc = CLUBS[fx.opp];
-    rightCard = `<div class="nextcard${fx.isBoss ? ' boss' : ''}">
-      <small>${fx.title}</small>
-      <div class="nmatch">
-        <div class="nside">${clubBadge(season.club, myClub.c, myClub.d)}<b>${myClub.club}</b></div>
-        <span class="vs">vs</span>
-        <div class="nside">${clubBadge(fx.opp, oc.c, oc.d)}<b>${oc.club}</b></div>
-      </div>
-      <p class="nsub">${fx.subtitle} · ${BOTS[fx.difficulty].name} CPU</p>
-      <button class="main" id="kickoff">Kick off</button>
-    </div>`;
-  } else {
-    const titleTxt = season.cup?.won ? 'Car Cup Champions!' : season.cup?.out ? `Knocked out in Round ${season.cup.round + 1}` : `Finished #${rank} in the Sunday League`;
-    rightCard = `<div class="nextcard done">
-      <small>Season Complete</small>
-      <h3>${titleTxt}</h3>
-      <p class="nsub">${myClub.club} · ${season.table[season.club].w}W–${season.table[season.club].l}L in the League</p>
-      <button class="main" id="newseason">New season</button>
-    </div>`;
-  }
+  const lastResultsHtml = curFixtures && season.lastRound?.results?.length
+    ? `<div><h3 class="psec-title">Round ${season.lastRound.round} Results</h3><div class="rfix">${season.lastRound.results.map(r => fixRow(r.home, r.away, `${r.hg}–${r.ag}`)).join('')}</div></div>`
+    : '';
 
   const topG = Math.max(0, ...season.squad.map(c => c.goals));
-  const squadHtml = `<div class="squadbox"><h3>Squad Stats</h3><div class="sgrid">${
-    season.squad.map((c, i) => `<div class="scar${topG > 0 && c.goals === topG ? ' mvp' : ''}"><b>Car #${i + 1}</b><span>${c.goals}G · ${c.saves}S</span></div>`).join('')
+  const squadHtml = `<div class="squadbox"><h3>Squad Sheet</h3><div class="sgrid">${
+    season.squad.map((c, i) => `<div class="scar${topG > 0 && c.goals === topG ? ' mvp' : ''}"><b>#${i + 1}</b><span>${c.goals}G · ${c.saves}S</span></div>`).join('')
   }</div></div>`;
 
-  const leftCol = season.stage === 'cup' || season.cup ? `${cupHtml}${tableHtml}` : tableHtml;
+  const leftBack = season.stage === 'cup' || season.cup ? `${cupHtml}${tableHtml}` : tableHtml;
   const abandonBtn = season.stage !== 'done' ? `<button id="abandon">Abandon</button>` : '';
 
-  menu(`<div class="lhead"><h2>${season.stage === 'cup' ? 'The Car Cup' : 'Sunday League'} · ${myClub.club}</h2>${crownBtnHtml()}</div>
-    <div class="shub">
-      <div class="sleft">${leftCol}</div>
-      <div class="sright">${lastBanner}${rightCard}${squadHtml}</div>
+  menu(`<div class="pmast">
+      <div class="pmast-brand"><span class="pmast-title">The Sunday Banger</span><span class="pmast-meta">${edition} · ${myClub.club} · 50p</span></div>
+      <div class="pmast-nav">
+        ${crownBtnHtml()}
+        <button id="pg0" aria-pressed="${paperPage === 0}">Front Page</button>
+        <button id="pg1" aria-pressed="${paperPage === 1}">Table &amp; Fixtures</button>
+      </div>
     </div>
-    <div class="acts"><button id="back">Main menu</button>${abandonBtn}</div>`, 'lobby season-hub');
+    <div class="paper-stage" id="pstage">
+      <div class="paper-deck${paperPage === 1 ? ' flipped' : ''}" id="pdeck">
+        <div class="paper-face paper-front">
+          <div class="phead"><h2>${hed}</h2><p>${deck}</p></div>
+          ${unlockNote}
+          <div class="pfront-grid">
+            <div class="pphoto-box">
+              <div class="pphoto-frame">${photoBody}</div>
+              <div class="pphoto-cap">${photoCap}</div>
+            </div>
+            ${ticketHtml}
+          </div>
+        </div>
+        <div class="paper-face paper-back">
+          <div class="pback-grid">
+            <div class="pback-col">${leftBack}</div>
+            <div class="pback-col">${fixturesHtml}${lastResultsHtml}${squadHtml}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="pfoot">
+      <div class="row" style="flex:0 0 auto"><button id="back">Main menu</button>${abandonBtn}</div>
+      <button id="pflip">${paperPage === 0 ? 'Table & Fixtures →' : '← Front Page'}</button>
+    </div>`, 'paper');
 
+  idleCars = [...$('#menu').querySelectorAll('canvas[data-club]')].map(c => {
+    const k = c.dataset.club, p = makeIdlePreview(k, c.dataset.c, c.dataset.d, career.hat);
+    p.tick(c, .016, calm);
+    return { c, p };
+  });
+
+  const setPage = n => {
+    paperPage = n ? 1 : 0;
+    $('#pdeck')?.classList.toggle('flipped', paperPage === 1);
+    $('#pg0')?.setAttribute('aria-pressed', paperPage === 0);
+    $('#pg1')?.setAttribute('aria-pressed', paperPage === 1);
+    if ($('#pflip')) $('#pflip').textContent = paperPage === 0 ? 'Table & Fixtures →' : '← Front Page';
+  };
+  $('#pg0').onclick = () => { if (paperPage !== 0) { snd.ui('click'); setPage(0); } };
+  $('#pg1').onclick = () => { if (paperPage !== 1) { snd.ui('click'); setPage(1); } };
+  $('#pflip').onclick = () => { snd.ui('click'); setPage(paperPage ? 0 : 1); };
+
+  // Swipe left/right to flip pages on touch or drag
+  let sx = 0, sy = 0, swiping = false;
+  const stageEl = $('#pstage');
+  stageEl.onpointerdown = e => {
+    if (e.target.closest('button')) return;
+    sx = e.clientX; sy = e.clientY; swiping = true;
+  };
+  stageEl.onpointerup = e => {
+    if (!swiping) return; swiping = false;
+    const dx = e.clientX - sx, dy = e.clientY - sy;
+    if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+      if (dx < 0 && paperPage === 0) { snd.ui('click'); setPage(1); }
+      else if (dx > 0 && paperPage === 1) { snd.ui('click'); setPage(0); }
+    }
+  };
+  stageEl.onpointercancel = () => { swiping = false; };
+
+  if ($('#watchgoal')) $('#watchgoal').onclick = () => {
+    if (!seasonGoalClip) return;
+    snd.ui('click');
+    close();
+    replay(() => seasonHub(0), seasonGoalClip, 'Matchday Highlight');
+  };
   if ($('#kickoff')) $('#kickoff').onclick = () => { snd.ui('lock'); lockLandscape(); startSeasonMatch(); };
-  if ($('#newseason')) $('#newseason').onclick = () => { snd.ui('click'); const prev = season?.club || set.side; season = null; saveSeason(null); seasonSetup(prev); };
-  if ($('#abandon')) $('#abandon').onclick = () => { snd.ui('click'); season = null; saveSeason(null); seasonSetup(); };
+  if ($('#newseason')) $('#newseason').onclick = () => { snd.ui('click'); const prev = season?.club || set.side; season = null; saveSeason(null); seasonPhoto = null; seasonGoalClip = null; seasonSetup(prev); };
+  if ($('#abandon')) $('#abandon').onclick = () => { snd.ui('click'); season = null; saveSeason(null); seasonPhoto = null; seasonGoalClip = null; seasonSetup(); };
   if ($('#crownbtn')) $('#crownbtn').onclick = () => {
     snd.ui('click');
     career.hat = career.hat === 'crown' ? null : 'crown';
     saveCareer(career);
-    seasonHub();
+    seasonHub(paperPage);
   };
   $('#back').onclick = () => { snd.ui('click'); title(); };
 }
