@@ -44,7 +44,7 @@ function touchline(rot) {
 }
 
 // --- Signs. A bar splits a sign into two lines. ---
-const SHARED = ['REF NEEDS|SPECS', 'CAME FOR|THE PIE', 'IS IT|HALF TIME?', 'DAD TRACK|BACK', 'MAN ON!', 'MIND THE|PAINTWORK', 'CHECK YOUR|MIRRORS', 'WHO ATE THE|ORANGES?', 'I LEFT THE|OVEN ON', 'HOOF IT', 'UNLUCKY|SON', 'MOT|PENDING', 'MEANT TO|BE AT WORK', 'STILL OWES|ME SUBS', 'IN OFF|THE BUMPER', 'WASH YOUR|OWN KIT', 'BIG FAN OF|THE CONES', 'NOT A|FREE KICK', 'HI MUM', 'DAVE IS|MY DAD', 'SEND IT', 'HANDBRAKE!', 'WE WANT|EXTRA TIME', 'WE DON\'T', 'IT\'S ONLY|A GAME', 'IT IS NOT|JUST A GAME', 'JUMPERS|FOR POSTS', 'GOOD FEET|FOR A CAR'];
+const SHARED = ['REF NEEDS|SPECS', 'I PAID £10|FOR THIS', 'CAME FOR|THE PIE', 'IS IT|HALF TIME?', 'DAD TRACK|BACK', 'MAN ON!', 'MIND THE|PAINTWORK', 'CHECK YOUR|MIRRORS', 'WHO ATE THE|ORANGES?', 'I LEFT THE|OVEN ON', 'HOOF IT', 'UNLUCKY|SON', 'MOT|PENDING', 'MEANT TO|BE AT WORK', 'STILL OWES|ME SUBS', 'IN OFF|THE BUMPER', 'WASH YOUR|OWN KIT', 'BIG FAN OF|THE CONES', 'NOT A|FREE KICK', 'HI MUM', 'DAVE IS|MY DAD', 'SEND IT', 'HANDBRAKE!', 'WE WANT|EXTRA TIME', 'WE DON\'T', 'IT\'S ONLY|A GAME', 'IT IS NOT|JUST A GAME', 'JUMPERS|FOR POSTS', 'GOOD FEET|FOR A CAR'];
 const HOME = ['HOME END', 'OUR SHED|OUR RULES', 'WE MOWED|THIS', 'WARM BEER|LOUD FANS', 'YOU PARKED|WHERE?', 'FORTRESS|(LEAKY ROOF)', 'SAME SEAT|SINCE \'86', 'MIND OUR|FLOWERBEDS', 'I LIVE|NEXT DOOR'];
 const AWAY = ['3 HOURS ON|THE COACH', 'ARE WE|LOST?', 'AWAY DAYS', 'NICE SHED|LADS', 'WHERE ARE|THE LOOS?', 'SAT NAV|SAID SO', 'WORTH|THE TOLL', 'COACH GOES|AT FIVE', 'PACKED|LUNCH FC'];
 const OWN = {
@@ -55,7 +55,7 @@ const OWN = {
 };
 const luma = c => { const [r, g, b] = hex(c); return r * .3 + g * .59 + b * .11; }, on = c => luma(c) > 125 ? INK : CREAM;
 const shuffle = (l, seed) => l.map((t, i) => [hash(seed + i * 3.7), t]).sort((a, b) => a[0] - b[0]).map(q => q[1]);
-const FONT = '"Jersey 25", "Arial Narrow", Impact, sans-serif', CAP = 7.2, LEAD = 9.6, DOTS = 6; // letter height and line step in pitch units, texels per unit
+const FONT = '"Jersey 25", "Arial Narrow", Impact, sans-serif', CAP = 6.2, LEAD = 8.4, DOTS = 6; // letter height and line step in pitch units, texels per unit
 if (typeof document !== 'undefined') document.fonts?.load('20px "Jersey 25"').catch(() => {});
 let ruler = null;
 const measure = text => { ruler ??= canvasOf(1, 1); ruler.font = `100px ${FONT}`; const px = 100 * CAP * DOTS / ruler.measureText('H').actualBoundingBoxAscent, l = text.split('|'); return { l, px, w: Math.max(...l.map(t => ruler.measureText(t).width)) * px / 100 / DOTS + 8, h: CAP + (l.length - 1) * LEAD + 6.5 }; };
@@ -94,7 +94,7 @@ export class Crowd {
     block(-AX - 6, AX + 6, -AY - 6, AY + 6, 8); block(-ends, ends, -GOAL_W - 6, GOAL_W + 6, GOAL_H); if (stand) for (const x of [-470, 470]) for (const z of [-330, 330]) block(x - 30, x + 30, z - 24, z + 24, 285);
     const pole = new THREE.MeshBasicMaterial({ color: '#5a4630' }), stick = box(1.3, 1, 1.3), used = new Set(), [nx, nz] = rot ? [-1, 0] : [0, 1];
     for (const t of [0, 1]) { const kit = kits?.[t], seed = [...(kit?.k ?? 'any')].reduce((a, q) => a * 7 + q.charCodeAt(0), t * 31) % 997, code = CLUBS[kit?.k]?.code, mine = shuffle(kit ? [...OWN[kit.k] ?? [], ...code ? [`UP THE|${code}`, `${code} 'TIL|TEATIME`] : []] : [], seed), local = shuffle(t ? AWAY : HOME, seed + 9), any = shuffle(SHARED, seed + 5).filter(q => !used.has(q));
-      const every = seats.filter(s => s.team === t && !s.low && s.r < 5), front = every.filter(s => s.r < 3), want = stand ? (t ? 8 : 13) : (t ? 3 : 5); let made = 0;
+      const every = seats.filter(s => s.team === t && !s.low && s.r < 4 && Math.abs(s.x) < AX + 10), front = every.filter(s => s.r < 2), want = stand ? (t ? 3 : 4) : (t ? 1 : 2); let made = 0;
       for (let i = 0; made < want && i < 40; i++) { const text = [mine, local, any, mine, any][i % 5].shift() ?? any.shift(); if (!text) break; const f = measure(text), hw = f.w / 2, hh = f.h / 2;
         for (let n = 0; n < 70; n++) { const spots = n < 50 ? front : every, s = spots[Math.floor(hash(seed + i * 13.1 + n * 1.9) * spots.length)]; if (!s) break;
           // Hold it clear of every head it hangs over; those people then keep their jumps small.
@@ -102,7 +102,7 @@ export class Crowd {
           if (y - s.y > 46 || under.some(q => q.team !== t) || taken.some(q => r[0] < q[1] && r[1] > q[0] && r[2] < q[3] && r[3] > q[2])) continue;
           const g = new THREE.Group(), face = new THREE.Mesh(new THREE.PlaneGeometry(f.w, f.h), new THREE.MeshBasicMaterial({ map: signFace(f, kit, made % 3) })), long = y - s.y - 7;
           for (const k of f.w > 30 ? [-.36, .36] : [0]) { const p = new THREE.Mesh(stick, pole); p.scale.y = long; p.position.set(rot ? -nx * 1.6 : k * f.w, -long / 2, rot ? k * f.w : -nz * 1.6); g.add(p); }
-          g.add(face); g.position.set(x, y, z); this.boards.add(g); this.signs.push({ g, face, y, team: t, h: hash(i + seed), text }); taken.push(r); used.add(text); for (const q of under) if (q.y + 34 > y - hh * .8) q.cap = true; made++; break; } }
+          g.add(face); g.position.set(x, y, z); this.boards.add(g); this.signs.push({ g, face, y, team: t, h: hash(i + seed), tilt: (hash(i * 9.3 + seed + t * 5) - .5) * .22, text }); taken.push(r); used.add(text); for (const q of under) if (q.y + 34 > y - hh * .8) q.cap = true; made++; break; } }
     }
   }
   // fans: null = everybody follows hype, 0 or 1 = only that team's supporters do and the rest go flat.
@@ -117,7 +117,7 @@ export class Crowd {
     this.wraps.forEach((n, i) => { const s = this.seats[n], j = i * 16, a = s.cap ? 0 : Math.min(1, wild[s.team] * 1.6), [w, q] = s.turn ? [5.8, 7.8] : [7.8, 5.8]; C[j] = w + ((rot ? 1.4 : 12) - w) * a; C[j + 10] = q + ((rot ? 12 : 1.4) - q) * a; C[j + 5] = 1; C[j + 15] = 1; C[j + 12] = s.x; C[j + 13] = s.y + 11 + s.up + 8.5 * a; C[j + 14] = s.z; });
     for (const m of [this.bodies, this.heads, this.scarves, this.legs]) if (m) m.instanceMatrix.needsUpdate = true;
     // Boards lie parallel to the picture: always upright, square-on, and the right way round.
-    for (const { g, face, y, team: t, h } of this.signs) { const p = F[t] * (.7 + h * .4) + h * 20; g.position.y = y + Math.max(0, Math.sin(p)) * (1.2 + L[t] * 2 + wild[t] * 5) * (1 - S[t] * .85) - S[t] * 2; face.quaternion.copy(cam.quaternion); face.rotateZ(Math.sin(p * .8) * (.015 + wild[t] * .06) * (1 - S[t])); }
+    for (const { g, face, y, team: t, h, tilt = 0 } of this.signs) { const p = F[t] * (.7 + h * .4) + h * 20; g.position.y = y + Math.max(0, Math.sin(p)) * (1.2 + L[t] * 2 + wild[t] * 5) * (1 - S[t] * .85) - S[t] * 2; face.quaternion.copy(cam.quaternion); face.rotateZ(tilt + Math.sin(p * .8) * (.015 + wild[t] * .06) * (1 - S[t])); }
   }
   dispose() { free(this.group); }
 }

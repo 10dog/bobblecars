@@ -1,6 +1,11 @@
 # Patch Notes
 
 ## 2026-12-30 — Set Pieces, Park pitch, two-pass replays, reconnecting, and Your Record
+- Pitch view is now always horizontal (landscape) — resizing a window no longer flips the pitch vertically.
+- `Escape` now steps back out of every menu/modal as well as opening and closing the pause menu in a match.
+- Formation picker heading now says `Pick formation`.
+- Crowd handheld signs: 21 -> 7 in the Stadium, 8 -> 3 at the Park, slightly smaller with natural hand-held tilt, kept clear of edges, and added `I PAID £10 FOR THIS`.
+- Fixed kickoff banners overlapping the aiming hint bar at the top of the pitch.
 - Added Set Pieces on the title screen: 12 one- or two-turn puzzles with set positions, scripted opponents, and a tick for each one you beat. Failed attempts restart with your last arrows still there; press `R` to start again at any time.
 - Added a muddy Park pitch:
   - Sunday League matches are played at the Park.

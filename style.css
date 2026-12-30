@@ -114,7 +114,8 @@ body:not(.tuning) #fps{display:none}
 @keyframes ready{50%{box-shadow:inset 0 0 0 3px var(--red),4px 4px 0 var(--ink)}}
 
 /* Non-blocking contextual phase/action hint under scoreboard */
-#hint{position:absolute;top:60px;left:50%;transform:translateX(-50%);z-index:1;max-width:min(540px,90%);padding:5px 14px;background:rgba(20,24,28,.9);color:var(--cream);border:2px solid var(--brass);font:600 13px/1.2 var(--ui);text-align:center;pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#hint{position:absolute;top:60px;left:50%;transform:translateX(-50%);z-index:1;max-width:min(540px,90%);padding:5px 14px;background:rgba(20,24,28,.9);color:var(--cream);border:2px solid var(--brass);font:600 13px/1.2 var(--ui);text-align:center;pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .12s ease}
+#ui:has(#shout.small:not(:empty)) #hint{opacity:0}
 
 /* Portrait rotate-phone gate */
 #rotate{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(20,24,28,.96)}
@@ -542,6 +543,7 @@ body.tuning #view{width:calc(100% - 270px)}
 .pscroll h3{display:flex;justify-content:space-between;margin:16px 0 7px;font:700 12px/1 var(--ui);letter-spacing:.8px;text-transform:uppercase;color:var(--red)}
 .pscroll h3 span{color:var(--faded)}
 .ptiles{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px}
+@media (max-width:680px){.ptiles{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .ptile{padding:7px 4px 6px;text-align:center;background:var(--shade);border:3px solid var(--ink)}
 .ptile b{display:block;font:400 32px/.9 var(--disp);color:var(--green)}
 .ptile small{display:block;margin-top:3px;font:600 11px/1.1 var(--ui);color:var(--faded)}

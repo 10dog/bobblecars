@@ -105,8 +105,8 @@ const isTouch = () => matchMedia('(pointer: coarse)').matches;
 const carBtnMode = () => set.carBtn ?? (isTouch() ? 'left' : 'off');
 const btnPosMode = () => set.btnPos ?? (isTouch() ? 'side' : 'bottom');
 const isPhoneSize = () => Math.min(document.documentElement.clientWidth, document.documentElement.clientHeight) <= 560;
-const portraitLock = () => (isTouch() || isPhoneSize()) && document.documentElement.clientHeight > document.documentElement.clientWidth * 1.05;
-const turned = () => (isTouch() || isPhoneSize()) ? false : (set.turned ?? document.documentElement.clientHeight > document.documentElement.clientWidth * 1.1);
+const portraitLock = () => isTouch() && document.documentElement.clientHeight > document.documentElement.clientWidth * 1.05;
+const turned = () => false;
 async function lockLandscape() {
   if (!isTouch()) return;
   try {
@@ -303,12 +303,15 @@ function shout(t, team, small) {
   const s = document.createElement('span'), o = $('#shout');
   s.textContent = t; o.className = small ? 'small' : '';
   o.style.setProperty('--c', team === undefined ? '#b53630' : T(team).c);
+  s.onanimationend = () => { if (s.parentNode === o) o.replaceChildren(); };
   o.replaceChildren(s);
 }
 // Big banner naming the power-up that has just gone off, and what it does.
 function callout(k, team) {
   const s = document.createElement('span'), o = $('#shout'), p = POWERS[k];
-  s.innerHTML = `${icon(k)}<b>${p.name}</b><small>${p.text}</small>`; o.className = 'small call'; o.style.setProperty('--c', T(team).c); o.replaceChildren(s);
+  s.innerHTML = `${icon(k)}<b>${p.name}</b><small>${p.text}</small>`; o.className = 'small call'; o.style.setProperty('--c', T(team).c);
+  s.onanimationend = () => { if (s.parentNode === o) o.replaceChildren(); };
+  o.replaceChildren(s);
 }
 // Every power-up played by anyone comes through here: instant ones get their show, sound and banner.
 function announce(k, team) {
@@ -494,7 +497,7 @@ function pickForms(t) {
   const sideCls = v ? (t ? 'opp-bottom' : 'opp-top') : (t ? 'opp-left' : 'opp-right');
   const whoTag = online() || friend() ? `${label(t)} · ` : '';
   const roleTag = t === atk ? 'Kickoff · Attack' : 'Defending kickoff';
-  menu(`<h2><small>${whoTag}${roleTag}</small>${t === atk ? 'Pick attack' : 'Pick defence'}</h2><div class="forms">${list.map(([k, f]) => `<button data-k="${k}"><svg viewBox="${view}" shape-rendering="crispEdges" aria-hidden="true"><g transform="${v ? 'rotate(-90)' : ''}"><path d="M0-203V203M-330-203H330V203H-330ZM${330 * w}-136H${235 * w}V136H${330 * w}" stroke="#efe8d5" stroke-opacity=".6" stroke-width="6" fill="none"/><circle r="71" stroke="#efe8d5" stroke-opacity=".6" stroke-width="6" fill="none"/><path d="M${330 * w}-105V105" stroke="${T(t).c}" stroke-width="16"/><circle cx="${ball}" r="17" fill="#ebede9" stroke="#090a14" stroke-width="7"/>${f.at.map(([x, y]) => `<rect x="${(t ? -x : x) - 23}" y="${y - 23}" width="46" height="46" fill="${T(t).c}" stroke="#090a14" stroke-width="9"/>`).join('')}</g></svg><span><b>${f.name}</b><small>${f.note.join('<br>')}</small></span></button>`).join('')}</div><button class="main" id="play">Line up</button>`, `strip ${sideCls}`);
+  menu(`<h2><small>${whoTag}${roleTag}</small>Pick formation</h2><div class="forms">${list.map(([k, f]) => `<button data-k="${k}"><svg viewBox="${view}" shape-rendering="crispEdges" aria-hidden="true"><g transform="${v ? 'rotate(-90)' : ''}"><path d="M0-203V203M-330-203H330V203H-330ZM${330 * w}-136H${235 * w}V136H${330 * w}" stroke="#efe8d5" stroke-opacity=".6" stroke-width="6" fill="none"/><circle r="71" stroke="#efe8d5" stroke-opacity=".6" stroke-width="6" fill="none"/><path d="M${330 * w}-105V105" stroke="${T(t).c}" stroke-width="16"/><circle cx="${ball}" r="17" fill="#ebede9" stroke="#090a14" stroke-width="7"/>${f.at.map(([x, y]) => `<rect x="${(t ? -x : x) - 23}" y="${y - 23}" width="46" height="46" fill="${T(t).c}" stroke="#090a14" stroke-width="9"/>`).join('')}</g></svg><span><b>${f.name}</b><small>${f.note.join('<br>')}</small></span></button>`).join('')}</div><button class="main" id="play">Line up</button>`, `strip ${sideCls}`);
   $('#menu').querySelectorAll('[data-k]').forEach(b => b.onclick = () => { snd.ui('click'); show(b.dataset.k); });
   show(forms[t]);
   $('#play').onclick = () => {
@@ -1321,7 +1324,7 @@ function settingsModal(back) {
   const platformRows = touch
     ? `${sRow('Buttons', 'Action buttons|Place Ready and power-up buttons on the sides or bottom corners.', opts('btnPos', [['side', 'Sides'], ['bottom', 'Bottom']], curBtnPos))}
        ${sRow('Next car', 'Next car button|Quick-cycle thumb button for unaimed cars.', opts('carBtn', [['off', 'Off'], ['left', 'Left'], ['right', 'Right']], curCarBtn))}`
-    : sRow('Pitch angle', 'Pitch angle|Play left-to-right or rotated vertically.', `<div class="row"><button data-rot="0" aria-pressed="${!turned()}">Landscape</button><button data-rot="1" aria-pressed="${turned()}">Rotated</button></div>`);
+    : '';
 
   menu(`<h2>Settings</h2>
     <div class="setgrid">
@@ -1973,6 +1976,7 @@ addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     if (modalBack) { snd.ui('click'); const fn = modalBack; modalBack = null; fn(); return; }
     if (paused) { resumeMatch(); return; }
+    if (!$('#menu').hidden) { const b = $('#menu #back, #menu #done'); if (b) { b.click(); return; } }
     if (placing || drag || undo || sel) { placing = false; spot = null; if (training) m.hand[0] = null; drop(); snd.ui('cancel'); hud(); return; }
     if (m && phase !== 'menu') pauseMenu();
   }
