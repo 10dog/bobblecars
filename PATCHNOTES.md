@@ -6,14 +6,17 @@
   - The first crate is always Boost and the second is always Big Lad, whatever your Match Items are set to.
   - From turn 4 Barry hides his arrows and the clock starts.
   - Tutorial matches do not count towards your record or season.
-- Added save replays: when a car, a placed piece or a power-up keeps out a shot that was going in, you see it again for a couple of seconds before the next turn. You can skip it, and it never plays with reduced motion on.
+- Added save replays: when a close goal-line clearance or a power-up keeps out a shot that was going in, you see it again for a couple of seconds before the next turn. You can skip it, and it never plays with reduced motion on.
+- Late Run can now be placed on any car, yours or the opponent's.
+- Save GIF on mobile now downloads the image file directly instead of opening the share sheet.
+- Fixed green bars appearing top and bottom after minimising and returning to the game on mobile.
 - In online rooms each player watches and skips save replays on their own. Spectators do not see them.
 - Saves in Your Record now only count when that car really stopped a goal.
 - Shared replay links now play back exactly what happened in the match.
 - Reason: Tiny rounding differences could make a replay drift away from the real match.
 - Your last 20 matches are kept on this device. Open them from the Replays tab in the debug panel (`D`) to jump between turns, slow down, and move the camera.
 - Renamed Muscle Soccer Club to Muscle Car Soccer Club.
-- Dark cars are easier to see at night: brighter headlights and taxi signs, and a soft pool of light on the grass.
+- Floodlit nights: all clubs now show balanced headlights and beams, while dark cars keep a softer under-body light pool and lit taxi sign so they stay dark without disappearing.
 - Moved the desktop scoreboard to the top-left, the same as on phones.
 
 ## 2026-12-30 — Three new pitches

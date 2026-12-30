@@ -73,14 +73,14 @@ export const POWERS = {
   roundabout: { name: 'Mini-Roundabout', use: 'field', weight: 3, text: 'Cars get swept round it clockwise. The ball rolls straight over.' },
   small: { name: 'Small Goals', use: 'now', weight: 2, text: 'Both goals shrink for this turn.' },
   through: { name: 'Through Ball', use: 'now', weight: 2, text: 'After its first touch the ball passes through every car. It cannot go in their goal, but yours stays open.' },
-  late: { name: 'Late Run', use: 'bobble', weight: 3, text: 'One of your cars waits on the handbrake, then sets off late.' },
+  late: { name: 'Late Run', use: 'bobble', any: true, weight: 3, text: 'Any car, yours or theirs, waits on the handbrake, then sets off late.' },
   nos: { name: 'NOS', use: 'bobble', weight: 2.5, text: 'One of your cars launches much faster.' },
   handbrake: { name: 'Handbrake', use: 'bobble', weight: 3, text: 'One of your cars stops dead at its first hit on the ball or a car.' },
   honk: { name: 'Honk', use: 'bobble', weight: 3, text: 'One of your cars blasts its horn at launch, shoving everything close by.' },
   magnet: { name: 'Magnet', use: 'bobble', weight: 3, text: 'One of your cars gently pulls nearby balls to its bonnet.' },
   bighead: { name: 'Big Lad', use: 'bobble', weight: 3, text: 'One car gets bigger, heavier, and kicks harder.' },
   ghost: { name: 'Ghosted', use: 'bobble', weight: 3, text: 'One car passes straight through other cars.' },
-  moveplayer: { name: 'Move Car', use: 'bobble', resets: true, weight: 1.5, text: 'Any car, yours or theirs, goes to the middle. Clock restarts.' },
+  moveplayer: { name: 'Move Car', use: 'bobble', any: true, resets: true, weight: 1.5, text: 'Any car, yours or theirs, goes to the middle. Clock restarts.' },
 };
 
 const POWER_LIST = Object.entries(POWERS);
@@ -206,7 +206,7 @@ export class Match {
     const k = this.hand[team], p = POWERS[k]; if (!p) return false;
     if (p.use === 'field') { const a = at.a ?? (team ? Math.PI : 0); if (!this.canPlace(k, at.x, at.y, a)) return false; this.fields.push({ kind: k, x: at.x, y: at.y, a, team, ...(k === 'cones' ? { down: 0 } : {}) }); }
     else if (p.use === 'bobble') {
-      const side = k === 'moveplayer' ? at.team ?? team : team, b = this.bobbles.find(q => q.team === side && q.i === at.i); if (!b) return false;
+      const side = p.any ? at.team ?? team : team, b = this.bobbles.find(q => q.team === side && q.i === at.i); if (!b) return false;
       if (k === 'bighead') { b.big = true; this.resize(); } else if (MARKS.includes(k)) b[k] = true; else [b.x, b.y] = this.freeSpot(b);
     }
     else if (k === 'beach') { this.fx.beach = true; this.resize(); } else if (k === 'bumpers') { this.fx.bumpers = true; this.separate(); }

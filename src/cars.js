@@ -628,30 +628,35 @@ function showFlames(g, k, t) {
   u.jets.visible = k > .02; if (k > .02) u.jets.children.forEach((m, i) => { const f = .75 + .25 * Math.sin(t * 61 + i * 2.3), w = m.userData.w; m.scale.set((5 + 15 * k) * f * w, 2.6 * w * (.6 + k * .4), 2.6 * w * (.6 + k * .4)); });
 }
 
-// Floodlit night: every club's lamps and signs light up. Dark cars also get soft lamp halos and a faint pool of
-// light on the grass, so their black outline stands out against the ground. The paint itself never changes.
+// Floodlit night: every club gets glowing lamps, subtle headlight beams, and lit roof signs. Dark cars also get
+// a restrained under-body pool on the grass so their black outline separates without washing out the paint.
 const lin = hex => { const c = new THREE.Color(hex); return `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`; };
 const isDark = hex => { const c = new THREE.Color(hex); return .2126 * c.r + .7152 * c.g + .0722 * c.b < .1; };
-const poolTex = () => {
+const poolTex = (withBody = false) => {
   const c = document.createElement('canvas'); c.width = 192; c.height = 112; const ctx = c.getContext('2d'); // 2 px per unit, car centre at (76, 56)
-  const spot = (x, y, rx, ry, rgb, a) => { ctx.save(); ctx.translate(x, y); ctx.scale(rx, ry); const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1); g.addColorStop(0, `rgba(${rgb},${a})`); g.addColorStop(.5, `rgba(${rgb},${a * .62})`); g.addColorStop(1, `rgba(${rgb},0)`); ctx.fillStyle = g; ctx.fillRect(-1, -1, 2, 2); ctx.restore(); };
-  spot(76, 56, 66, 42, '176,196,214', .2); for (const s of [-1, 1]) spot(138, 56 + s * 12, 40, 18, '255,226,160', .28);
+  const spot = (x, y, rx, ry, rgb, a) => { ctx.save(); ctx.translate(x, y); ctx.scale(rx, ry); const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1); g.addColorStop(0, `rgba(${rgb},${a})`); g.addColorStop(.5, `rgba(${rgb},${a * .55})`); g.addColorStop(1, `rgba(${rgb},0)`); ctx.fillStyle = g; ctx.fillRect(-1, -1, 2, 2); ctx.restore(); };
+  if (withBody) spot(76, 56, 52, 34, '166,186,204', .09);
+  for (const s of [-1, 1]) spot(136, 56 + s * 11, 34, 15, '255,226,160', .18);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 };
 let nightKit = null;
 const night = () => nightKit ??= (() => {
   const paint = PAINT.clone(), glow = { map: glowTex(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending };
   // Lamps are found by their colour, so they need no extra meshes and still crumple (and dim) with the bodywork.
-  paint.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `float lit = 1. - smoothstep(.02, .14, min(distance(vColor, ${lin(LAMP)}), distance(vColor, ${lin(TAXI)}))); outgoingLight = mix(outgoingLight, vColor * 1.15, lit);\n#include <opaque_fragment>`); };
+  paint.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `float lit = 1. - smoothstep(.02, .14, min(distance(vColor, ${lin(LAMP)}), distance(vColor, ${lin(TAXI)}))); outgoingLight = mix(outgoingLight, vColor * 1.18, lit);\n#include <opaque_fragment>`); };
   paint.customProgramCacheKey = () => 'nightpaint';
-  return { paint, lamp: new THREE.SpriteMaterial({ ...glow, color: LAMP, opacity: .45 }), sign: new THREE.SpriteMaterial({ ...glow, color: TAXI, opacity: .36 }),
-    poolGeo: new THREE.PlaneGeometry(96, 56).rotateX(-PI / 2).translate(10, 0, 0), poolMat: new THREE.MeshBasicMaterial({ map: poolTex(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }) };
+  const poolOpt = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending };
+  return { paint, lamp: new THREE.SpriteMaterial({ ...glow, color: LAMP, opacity: .34 }), sign: new THREE.SpriteMaterial({ ...glow, color: TAXI, opacity: .4 }),
+    poolGeo: new THREE.PlaneGeometry(96, 56).rotateX(-PI / 2).translate(10, 0, 0),
+    beamMat: new THREE.MeshBasicMaterial({ map: poolTex(false), ...poolOpt }),
+    darkPoolMat: new THREE.MeshBasicMaterial({ map: poolTex(true), ...poolOpt }) };
 })();
 function showNight(g, on, ground) {
   const u = g.userData, G = u.shapes; if (!on && !u.lit) return; const K = night();
   if (!u.lit) {
     u.lit = new THREE.Group(); u.body.add(u.lit); const dot = (mat, x, y, z, w, h) => { const s = new THREE.Sprite(mat); s.position.set(x, y - REST, z); s.scale.set(w, h, 1); u.lit.add(s); };
-    if (u.dark) { for (const [x, y, z] of G.lamps) dot(K.lamp, x + 1.4, y + .4, z, 9, 9); u.pool = new THREE.Mesh(K.poolGeo, K.poolMat); u.pool.position.y = .36; u.pool.renderOrder = -1.3; g.add(u.pool); }
+    for (const [x, y, z] of G.lamps) dot(K.lamp, x + 1.3, y + .3, z, 6.5, 6.5);
+    u.pool = new THREE.Mesh(K.poolGeo, u.dark ? K.darkPoolMat : K.beamMat); u.pool.position.y = .36; u.pool.renderOrder = -1.3; g.add(u.pool);
     if (G.sign) dot(K.sign, G.sign[0], G.sign[1] + 1.4, 0, 17, 12);
   }
   u.lit.visible = on; if (u.pool) u.pool.visible = on && ground;

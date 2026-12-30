@@ -554,7 +554,7 @@ function newTurn(begun = false) {
     if (k) {
       const at = {}, use = POWERS[k].use;
       if (use === 'field') { const f = to.fields.at(-1); Object.assign(at, { x: f.x, y: f.y, a: f.a }); }
-      else if (use === 'bobble') { const b = to.bobbles.find((q, i) => k === 'moveplayer' ? q.x !== was.bobbles[i].x || q.y !== was.bobbles[i].y : q.team === bs && q[k === 'bighead' ? 'big' : k]); if (b) Object.assign(at, { i: b.i, team: b.team }); }
+      else if (use === 'bobble') { const b = to.bobbles.find((q, i) => k === 'moveplayer' ? q.x !== was.bobbles[i].x || q.y !== was.bobbles[i].y : (POWERS[k].any || q.team === bs) && q[k === 'bighead' ? 'big' : k]); if (b) Object.assign(at, { i: b.i, team: b.team }); }
       if (online()) net.send({ type: 'power', side: bs, kind: k, at, turn: m.turn });
       else { noteUse(bs, k, at); announce(k, bs); }
     }
@@ -720,7 +720,7 @@ function keepLog() {
 // Online everyone works out the same save and watches on their own: nothing is sent, the clock starts when they get back to
 // aiming, and the room waits for their arrows as usual. Spectators skip it, as a launch does not wait for them.
 function saveClip() {
-  const save = watch.best; if (!save?.at || calm || drag || tape.length < 8 || online() && mySide() < 0) return null;
+  const save = watch.best; if (!save?.at || !(save.close || save.kind) || calm || drag || tape.length < 8 || online() && mySide() < 0) return null;
   const start = Math.max(tape[0].t, save.at - 1.2), end = Math.min(tape.at(-1).t, save.at + 1);
   return {
     start, end, goal: save.at, strike: save.at, scorer: save.team, score: [...m.score], turn: m.turn, save,
@@ -943,15 +943,10 @@ async function exportGoalGif(clip, btn) {
     const bytes = encodeGif(W, H, frames);
     const blob = new Blob([bytes], { type: 'image/gif' });
     const fname = `proper-car-football-${clip.save ? 'save' : 'goal'}-${clip.score?.join('-') || 'clip'}.gif`;
-    const file = new File([blob], fname, { type: 'image/gif' });
-    if (isTouch() && navigator.canShare?.({ files: [file] })) {
-      await navigator.share({ files: [file], title: `Proper Car Football ${clip.save ? 'Save' : 'Goal'}` }).catch(() => {});
-    } else {
-      const url = URL.createObjectURL(blob);
-      const a = Object.assign(document.createElement('a'), { href: url, download: fname });
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
-    }
+    const url = URL.createObjectURL(blob);
+    const a = Object.assign(document.createElement('a'), { href: url, download: fname });
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
   } finally {
     m = m0; looks = looks0;
     stage.turn.copy(q0);
@@ -2033,7 +2028,7 @@ function hud() {
   mp.classList.toggle('point', !!tutorial?.points(m) && !placing);
   if (myP && canUseMine) {
     const sub = placing
-      ? (myP.use === 'bobble' ? (myK === 'moveplayer' ? 'Pick any car' : 'Pick your car') : myP.aim ? 'Place & aim' : 'Tap pitch')
+      ? (myP.use === 'bobble' ? (myP.any ? 'Pick any car' : 'Pick your car') : myP.aim ? 'Place & aim' : 'Tap pitch')
       : 'Tap to use';
     mp.dataset.tip = `${myP.name}|${myP.text}`;
     mp.innerHTML = `${icon(myK)}<span><b>${myP.name}</b><small>${placing ? `${sub} · Cancel` : sub}</small></span>`;
@@ -2076,7 +2071,7 @@ function hud() {
   else if (on && placing && m.hand[who]) {
     const k = m.hand[who], p = POWERS[k];
     msg = p.use === 'bobble'
-      ? (k === 'moveplayer' ? `Click any car for ${p.name}` : `Click one of your cars for ${p.name}`)
+      ? (p.any ? `Click any car for ${p.name}` : `Click one of your cars for ${p.name}`)
       : isTouch()
         ? (p.aim ? `Drag pitch to position, rotate below, then tap Place` : `Drag pitch to position, then tap Place`)
         : (p.aim ? `Drag on the pitch to place and turn ${p.name}` : `Click the pitch to place ${p.name}`);
@@ -2178,11 +2173,23 @@ $('#go').onclick = () => { snd.wake(); if (phase === 'plan') { drop(); lock(); }
 $('#mute').onclick = () => { snd.wake(); set.muted = !set.muted; snd.setMute(set.muted); save(); tools(); if (snd.on) snd.ui('click'); };
 $('#quit').onclick = () => { snd.wake(); snd.ui('click'); if (paused) resumeMatch(); else pauseMenu(); };
 
-let wasTurned = turned();
-addEventListener('resize', () => {
+let wasTurned = turned(), resyncTimer = 0;
+function resyncView(force = false) {
+  if (force) stage.key = '';
   if (phase === 'replay') stage.setZoom(1);
   if (turned() !== wasTurned) { wasTurned = turned(); if (phase === 'form' && !paused) pickForms(picking); }
-});
+  hud();
+}
+function wakeView() {
+  resyncView(true);
+  clearTimeout(resyncTimer);
+  resyncTimer = setTimeout(() => resyncView(true), 150);
+}
+addEventListener('resize', () => resyncView(false));
+window.visualViewport?.addEventListener('resize', () => resyncView(true));
+addEventListener('pageshow', wakeView);
+addEventListener('focus', wakeView);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) wakeView(); });
 $('#ui').addEventListener('click', e => { if (e.detail && !e.target.closest('input,textarea,select,label')) document.activeElement?.blur?.(); });
 addEventListener('keydown', e => {
   const on = e.target.tagName, go = e.key === 'Enter' || e.key === ' ';
@@ -2252,7 +2259,7 @@ canvas.onpointerdown = e => {
   if (training && !placing) { drag = trainGrab(e); if (drag || training.tool === 'move') return; }
   if (!preAim && placing) {
     if (POWERS[k].use === 'bobble') {
-      const b = near(e, k === 'moveplayer');
+      const b = near(e, !!POWERS[k].any);
       if (b) {
         const at = { i: b.i, team: b.team };
         if (online()) net.send({ type: 'power', kind: k, at, turn: m.turn });
@@ -2403,7 +2410,7 @@ function draw() {
       if (phase === 'plan') stage.ring(m.ball.x, m.ball.y, m.ball.r + 4, '#ebede9', 1.5, 0, .75);
       // While aiming: how far a Honk will reach, and which car has the Handbrake on.
       if (/plan|show|wait_net/.test(phase)) for (const b of men) { if (b.honk) stage.ring(b.x, b.y, b.r + TUNE.honk.reach, '#e8c170', 2, 24, .5); if (b.handbrake) stage.ring(b.x, b.y, b.r + 9, '#ff3a2a', 2.4, 8, .85); }
-      if (phase === 'plan') for (const b of m.bobbles) { const k = placing && m.hand[who], hot = k && (b.team === who && POWERS[k].use === 'bobble' || k === 'moveplayer'); if (hot) stage.ring(b.x, b.y, b.r + 11 + beat, '#efe8d5', 3); }
+      if (phase === 'plan') for (const b of m.bobbles) { const k = placing && m.hand[who], hot = k && (b.team === who && POWERS[k].use === 'bobble' || POWERS[k].any); if (hot) stage.ring(b.x, b.y, b.r + 11 + beat, '#efe8d5', 3); }
       if ((phase === 'plan' || canPre()) && sel && !placing) stage.ring(sel.x, sel.y, sel.r + 10 + beat * .45, '#f2da78', 2.8, 0, .95);
       const aiming = (drag && !drag.shift ? drag.b : null) || ((phase === 'plan' || canPre()) ? sel : null);
       if (aiming && !placing) { stage.ring(aiming.x, aiming.y, HALFWAY, '#efe8d5', 1.5, 16, .35); stage.ring(aiming.x, aiming.y, FULL, '#efe8d5', 1.5, 0, .24); }

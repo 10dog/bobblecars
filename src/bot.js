@@ -253,9 +253,10 @@ export function botUse(m, team, club = 'van') {
   const worth = q => { let sum = 0; for (const a of lines) for (const r of replies) sum += rate(q, team, a, r, S); return sum / 4; };
   if (POWERS[k].use === 'bobble') {
     // Give it to whichever car gains the most from it, leaning towards the one nearest the ball.
-    let pick = us[0], most = -1e9;
-    us.forEach((q, n) => { const probe = m.clone(); if (!probe.use(team, { i: q.i })) return; const sc = worth(probe) - n * 8; if (sc > most) { most = sc; pick = q; } });
-    return m.use(team, { i: pick.i }) ? k : null;
+    const pool = POWERS[k].any ? [...m.bobbles].sort((p, q) => Math.hypot(p.x - b.x, p.y - b.y) - Math.hypot(q.x - b.x, q.y - b.y)) : us;
+    let pick = pool[0], most = -1e9;
+    pool.forEach((q, n) => { const probe = m.clone(); if (!probe.use(team, { i: q.i, team: q.team })) return; const sc = worth(probe) - n * 8; if (sc > most) { most = sc; pick = q; } });
+    return m.use(team, { i: pick.i, team: pick.team }) ? k : null;
   }
   // Small Goals protects a lead in trouble; Through Ball is only worth it for whoever reaches the ball first.
   if (k === 'small' || k === 'through') { const probe = m.clone(); probe.use(team); if (worth(probe) < worth(m) && !(k === 'small' && danger > 90)) return null; }

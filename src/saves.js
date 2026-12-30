@@ -1,9 +1,9 @@
 // Spots goal-line saves: shots that would have crossed the line if one particular car, piece or power-up had not been there. Pure, no DOM.
 import { AX, STEP, TUNE, PIECE } from './rules.js';
 
-const AHEAD = 160;   // how far ahead to look for the goal, in steps
+const AHEAD = 105;   // how far ahead to look for the goal, in steps
 const FAST = 85;     // a ball has to be heading for the line at least this fast
-const NEAR = 30;     // and be this far into the defender's half
+const NEAR = 135;    // and be this far into the defender's half
 
 // How many steps until `team` concedes if everything plays on from here, or 0 if it does not.
 function concedes(m, team) {

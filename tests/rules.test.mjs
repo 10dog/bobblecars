@@ -220,7 +220,7 @@ test('a spinning ball is still deterministic, and a clone plays out the same', (
   assert.deepEqual(c.all, m.all);
 });
 
-test('Move Player can move an opponent; the other player powers still cannot touch one', () => {
+test('Move Car and Late Run can target an opponent; other car powers still cannot', () => {
   const m = lab(), foe = m.bobbles.find(b => b.team === 1 && b.i === 2), mine = m.bobbles.find(b => b.team === 0 && b.i === 2);
   Object.assign(foe, { x: -250, y: 100 });
   const at = [mine.x, mine.y];
@@ -229,6 +229,10 @@ test('Move Player can move an opponent; the other player powers still cannot tou
   assert.ok(Math.hypot(foe.x, foe.y) < 80);
   assert.deepEqual([mine.x, mine.y], at);
   assert.equal(m.hand[0], null);
+
+  m.hand[0] = 'late';
+  assert.ok(m.use(0, { i: 2, team: 1 }));
+  assert.ok(foe.late && !mine.late);
 
   m.hand[0] = 'bighead';
   assert.ok(m.use(0, { i: 2, team: 1 }));
