@@ -46,6 +46,7 @@ else set.offItems = set.offItems.filter(k => POWERS[k]);
 if (!Array.isArray(set.lastForms) || set.lastForms.length !== 2) set.lastForms = [{ Attack: 'forward', Defence: 'zone' }, { Attack: 'forward', Defence: 'zone' }];
 stage.setBall(set.ball);
 stage.setLight(set.light);
+stage.setVenue(set.venue);
 snd.volume = set.vol;
 snd.setMute(!!set.muted);
 snd.setChannels(set.ch);
@@ -1150,6 +1151,7 @@ function title() {
   if (online()) net.leave();
   inSeason = false; activeFx = null; training = challenge = null; settling = null; fires = []; blasts = []; trainBar();
   phase = 'menu'; paused = false; then = null; m = null;
+  stage.setVenue(set.venue);
   stage.setZoom(1); $('#letterbox').hidden = true; $('#shout').replaceChildren();
   snd.setAmbient(false);
   const note = (netNotice ? `<p class="notice">${netNotice}</p>` : '') + (signedIn ? `<p class="notice good">${signedIn}</p>` : ''); signedIn = null;
@@ -1502,6 +1504,7 @@ function settingsModal(back) {
         <h3>Match &amp; Controls</h3>
         ${sRow('Aiming', 'Aiming style|Drag: pull arrow from car (double-tap to clear). Click: pick car, then click target.', opts('aim', [['drag', 'Drag'], ['click', 'Click']]))}
         ${sRow('Lighting', 'Stadium lighting|Switch between Afternoon sun and Floodlit night.', opts('light', Object.entries(LIGHTS).map(([k, l]) => [k, l.name])))}
+        ${sRow('Pitch', 'Default pitch|Choose Stadium or muddy Local Park for Quick Match and Training.', opts('venue', Object.entries(VENUES).map(([k, v]) => [k, v.name])))}
         ${sRow('Slow-mo', 'Dramatic slow-mo|Brief slow motion on near-goals, posts, and big hits.', opts('slowmo', [['on', 'On'], ['off', 'Off']]))}
         ${sRow('CPU clock', 'Solo turn clock|Optional 15-second turn timer when playing against CPU.', opts('soloClock', [['off', 'Off'], ['on', '15s']]))}
         ${sRow('Items', 'Match items|Choose which power-ups can drop from supply crates.', `<button id="sitems" class="rowbtn">${itemsLabel()}</button>`)}
@@ -1519,6 +1522,7 @@ function settingsModal(back) {
     <div class="acts"><button class="main" id="done" style="width:100%">Done</button></div>`, 'settings', back);
   choices((s, k) => {
     if (s === 'light') stage.setLight(k);
+    if (s === 'venue') stage.setVenue(k);
     if (s === 'carBtn' || s === 'btnPos' || s === 'soloClock') { bars = null; hud(); }
   });
   $('#menu').querySelectorAll('[data-rot]').forEach(b => b.onclick = () => {
@@ -1691,7 +1695,7 @@ function startChallenge(ch, again = false) {
   inSeason = false; activeFx = null; training = null; paused = false; then = null; wait = 0; asked++; boxAges = {}; snap = null; foePlan = foePromise = null;
   challenge = { ch, turn: 1, tracker: track(ch), first: old?.first || [], fails: old?.fails || 0 };
   offSeat = 0; kitPrefs = [0, 0]; myCars = [0, 1, 2, 3]; kinds = [...ch.clubs]; names = ['You', 'Opponents']; atk = 0;
-  matchCarStats = Array.from({ length: 4 }, () => ({ goals: 0, saves: 0 })); stage.setVenue('park');
+  matchCarStats = Array.from({ length: 4 }, () => ({ goals: 0, saves: 0 })); stage.setVenue('stadium');
   m = buildChallenge(ch); initLog(); listen(); repair(); fresh(); setupBoard(); snd.setAmbient(true); close(); challengePlan(challenge.first);
 }
 function challengePlan(arrows = []) { plans = [arrows.map(p => p && [...p]), rivalPlan(challenge.ch, challenge.turn).map(p => p || undefined)]; pre = []; aim(0); }
@@ -2598,4 +2602,5 @@ async function rejoinRoom(code) {
   $('#stop').onclick = () => { quit = true; net.leave(); landing(); };
   if (!await net.resume() && !quit) landing();
 }
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
 requestAnimationFrame(frame);

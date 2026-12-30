@@ -1,6 +1,8 @@
 # Patch Notes
 
 ## 2026-12-30 — UI refresh, club crests, and Sunday League newspaper
+- Added a Pitch setting (`Stadium` / `Park`) in Settings alongside the Match Lobby switcher; Set Pieces now always play in the regular Stadium, and returning to the title screen restores your chosen pitch.
+- Made Proper Car Football installable as a PWA with the league crest as the app icon.
 - Replaced menus and buttons with a cleaner bevelled frame style and new lettering (`Barlow Condensed` and `DM Sans`), and fixed buttons that previously clipped or overlapped their text.
 - Upgraded all 12 club badges to distinct, crisp silhouettes that stay readable at scoreboard and picker sizes.
 - Replaced the Sunday League hub with a 2-page local newspaper (`The Sunday Banger`) that flips between Front Page (match-driven headline, goal still photo with replay button, and next matchday ticket) and Table & Fixtures (full league table, who is playing who in the round, and squad sheet).
