@@ -20,6 +20,12 @@ export const STYLES = {
   muscle: { atk: 1.3, def: .9, press: 1.15, crate: .85, bank: .38, wide: .1, keep: .55, forms: { Attack: ['spear', 'forward', 'twin'], Defence: ['rush', 'wedge', 'box'] } },
   camper: { atk: .95, def: 1.15, press: .85, crate: 1.3, bank: .28, wide: .35, keep: .85, forms: { Attack: ['slant', 'wings', 'option'], Defence: ['zone', 'counter', 'wall'] } },
   pickup: { atk: 1.1, def: 1.05, press: 1.55, crate: .9, bank: .14, wide: .05, keep: .75, forms: { Attack: ['twin', 'forward', 'spear'], Defence: ['wedge', 'rush', 'box'] } },
+  icecream: { atk: 1.05, def: 1.0, press: .9, crate: 1.45, bank: .26, wide: .35, keep: .75, forms: { Attack: ['slant', 'wings', 'option'], Defence: ['zone', 'counter', 'box'] } },
+  tow: { atk: .92, def: 1.3, press: 1.45, crate: .85, bank: .1, wide: .08, keep: 1.15, forms: { Attack: ['forward', 'twin', 'option'], Defence: ['wall', 'box', 'wedge'] } },
+  fiesta: { atk: 1.2, def: .92, press: 1.25, crate: 1.25, bank: .24, wide: .5, keep: .55, forms: { Attack: ['wings', 'spear', 'slant'], Defence: ['counter', 'rush', 'zone'] } },
+  abarth: { atk: 1.24, def: .88, press: 1.32, crate: 1.2, bank: .3, wide: .45, keep: .5, forms: { Attack: ['spear', 'wings', 'slant'], Defence: ['rush', 'counter', 'zone'] } },
+  tr6: { atk: 1.12, def: 1.05, press: .98, crate: 1.05, bank: .25, wide: .32, keep: .8, forms: { Attack: ['option', 'slant', 'wings'], Defence: ['zone', 'box', 'counter'] } },
+  caterham: { atk: 1.36, def: .78, press: 1.22, crate: 1.1, bank: .32, wide: .4, keep: .38, forms: { Attack: ['spear', 'wings', 'twin'], Defence: ['rush', 'counter', 'wedge'] } },
   gt: { atk: 1.35, def: 1.15, press: 1.25, crate: 1.25, bank: .35, wide: .35, keep: .9, forms: { Attack: ['spear', 'wings', 'twin'], Defence: ['counter', 'rush', 'zone'] } },
   limo: { atk: 1.2, def: 1.35, press: 1.35, crate: 1.15, bank: .25, wide: .2, keep: 1.25, forms: { Attack: ['option', 'twin', 'forward'], Defence: ['wall', 'wedge', 'box'] } },
 };

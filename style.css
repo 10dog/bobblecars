@@ -282,7 +282,10 @@ dd{margin:2px 0 0;color:var(--faded);font-size:13px;line-height:1.25}
 .show b{display:block;font:800 24px/.95 var(--disp);text-transform:uppercase;color:var(--ink)}
 .show i{display:block;font:700 11.5px/1.1 var(--ui);font-style:normal;text-transform:uppercase;letter-spacing:.6px;color:var(--red);margin-top:4px}
 .show .kithint{display:block;font:600 11px/1.1 var(--ui);color:var(--faded);margin-top:4px}
-.clubgrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+.divgroup{display:grid;gap:4px}
+.divgroup+.divgroup{margin-top:4px}
+.divlbl{font:700 10px/1 var(--ui);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.clubgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
 .cpick{display:flex;align-items:center;justify-content:center;gap:4px;min-height:34px;padding:4px 3px;font:800 14px/1 var(--disp);letter-spacing:.4px;white-space:nowrap;overflow:hidden}
 .cpick .badge.mini{width:16px;height:18px;flex:none}
 .cpick:disabled{opacity:.32;box-shadow:none}
@@ -381,7 +384,7 @@ dd{margin:2px 0 0;color:var(--faded);font-size:13px;line-height:1.25}
 .crownbtn small{display:inline;opacity:.85;margin-left:3px;color:var(--cream)}
 .crownbtn[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--brass),0 2px 0 var(--ink)!important}
 .season-setup .seasonpick{display:grid;gap:8px;margin-bottom:8px}
-.season-setup .clubgrid{grid-template-columns:repeat(5,minmax(0,1fr))}
+.season-setup .clubgrid{grid-template-columns:repeat(4,minmax(0,1fr))}
 .ltable{background:var(--cream);border:2px solid var(--ink);border-radius:4px;overflow:hidden;font-size:12px;color:var(--ink)}
 .lrow{display:grid;grid-template-columns:20px minmax(0,1fr) 22px 22px 30px 28px;gap:4px;align-items:center;padding:3px 7px;border-top:1px solid rgba(20,24,28,.12);text-align:right}
 .lrow.head{border-top:0;background:var(--green);font:700 10px/1 var(--ui);letter-spacing:.06em;text-transform:uppercase;color:var(--glow);padding:5px 7px}
@@ -390,7 +393,9 @@ dd{margin:2px 0 0;color:var(--faded);font-size:13px;line-height:1.25}
 .lrow .cname b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lrow .badge.mini{width:14px;height:16px;flex:0 0 auto}
 .lrow.top1{background:rgba(207,163,74,.24)}
+.lrow.promo{background:rgba(44,122,71,.14)}
 .lrow.top3:not(.top1){background:rgba(20,24,28,.03)}
+.lrow.releg{background:rgba(184,55,48,.11)}
 .lrow.me{background:#d7ead6;box-shadow:inset 3px 0 0 var(--green);font-weight:700}
 .cupladder{background:var(--cream);border:2px solid var(--ink);border-radius:4px;padding:6px 8px;display:grid;gap:4px;color:var(--ink)}
 .cupladder h3,.squadbox h3{margin:0 0 3px;font:800 14px/1 var(--disp);letter-spacing:.06em;text-transform:uppercase;color:var(--green)}

@@ -7,7 +7,7 @@ import { CLUBS, LEAGUE_CLUBS, resolveKits, kitsClash, carThumb, makeIdlePreview,
 import { CREST, clubBadge } from './badges.js';
 import { Net } from './net.js';
 import { encodeGif } from './gif.js';
-import { loadCareer, saveCareer, loadSeason, saveSeason, newSeason, sortedTable, playerRank, nextFixture, recordSeasonMatch } from './season.js';
+import { DIVISIONS, loadCareer, saveCareer, loadSeason, saveSeason, newSeason, sortedTable, sortedOtherTable, playerRank, nextFixture, recordSeasonMatch, clubDivision, clubHasCrown, hatForClub, repairPyramid } from './season.js';
 import { CHALLENGES, buildChallenge, nextChallengeTurn, rivalPlan, track, judge, loadChallenges, markChallenge } from './challenges.js';
 import { Tutorial, lineUp, LEVEL as BARRY_LEVEL } from './tutorial.js';
 import { SaveWatch } from './saves.js';
@@ -71,9 +71,9 @@ const foeLevel = () => tutorial ? BARRY_LEVEL : inSeason && activeFx ? activeFx.
 const sideHats = () => {
   const h = [null, null];
   if (!career.hat) return h;
-  if (online()) { const ms = mySide(); if (ms >= 0) h[ms] = career.hat; }
-  else if (!friend()) h[offSeat] = career.hat;
-  else h[0] = career.hat;
+  if (online()) { const ms = mySide(); if (ms >= 0) h[ms] = hatForClub(career, kinds[ms]); }
+  else if (!friend()) h[offSeat] = hatForClub(career, kinds[offSeat]);
+  else h[0] = hatForClub(career, kinds[0]);
   return h;
 };
 let netNotice = '', oppReady = false, oppFormReady = false, myLocked = false, paused = false, modalBack = null, hintFlash = '', hintFlashT = 0;
@@ -208,7 +208,7 @@ function noteSave(s) {
   pendingSave = { t: .34, close: s.close, team: s.team, i: s.i }; saveCooldown = 1.6;
 }
 
-const CAR_TONE = { bus: .78, tractor: .8, van: .86, fourby: .88, limo: .92, pickup: .94, camper: .96, cab: 1.0, muscle: 1.02, rally: 1.12, gt: 1.14, mini: 1.18 };
+const CAR_TONE = { bus: .78, tractor: .8, van: .86, tow: .86, fourby: .88, icecream: .88, limo: .92, pickup: .94, camper: .96, cab: 1.0, muscle: 1.02, tr6: 1.04, fiesta: 1.08, rally: 1.12, gt: 1.14, caterham: 1.16, mini: 1.18, abarth: 1.2 };
 const hitTone = (a, b) => ((CAR_TONE[kinds[a.team]] || 1) + (CAR_TONE[kinds[b.team]] || 1)) * .5;
 
 // Lightweight deterministic expected goals for a shot struck by `team`.
@@ -455,7 +455,7 @@ function startSeasonMatch() {
   if (!fx) return seasonHub();
   inSeason = true; activeFx = fx; training = challenge = null;
   seasonPhoto = null; seasonGoalClip = null; paperPage = 0;
-  setVenue(fx.isCup ? 'stadium' : 'park');
+  setVenue(fx.venue || (fx.isCup ? 'stadium' : 'park'));
   offSeat = fx.playerSide;
   kitPrefs = [0, 0];
   myCars = [0, 1, 2, 3];
@@ -478,7 +478,7 @@ function resumeSeasonMatch() {
   if (!live?.log || !fx) { clearLiveSeason(); return seasonHub(); }
   inSeason = true; activeFx = fx; training = challenge = tutorial = null;
   seasonPhoto = null; seasonGoalClip = null; paperPage = 0;
-  setVenue(fx.isCup ? 'stadium' : 'park');
+  setVenue(fx.venue || (fx.isCup ? 'stadium' : 'park'));
   offSeat = fx.playerSide;
   kitPrefs = [0, 0];
   myCars = [0, 1, 2, 3];
@@ -1179,7 +1179,7 @@ function bank(w, forfeit = false) {
     career.totals.played++;
     if (w === offSeat) career.totals.won++; else career.totals.lost++;
     career.totals.gf += gf; career.totals.ga += ga; career.totals.saves += saves;
-    if (career.hat === 'crown') {
+    if (hatForClub(career, kinds[offSeat]) === 'crown') {
       career.crownStats.goals += gf; career.crownStats.saves += saves;
       if (w === offSeat) career.crownStats.wins++;
     }
@@ -1346,8 +1346,8 @@ function title() {
   const note = (netNotice ? `<p class="notice">${netNotice}</p>` : '') + (signedIn ? `<p class="notice good">${signedIn}</p>` : ''); signedIn = null;
   const hasRun = season && season.stage !== 'done';
   const seasonLabel = hasRun
-    ? (season.stage === 'cup' ? `Continue Cup (${CLUBS[season.club].code})` : `Continue Season · Rd ${season.round + 1}`)
-    : 'Sunday League';
+    ? (season.stage === 'cup' ? `Continue Cup (${CLUBS[season.club].code})` : `Continue ${DIVISIONS[season.division]?.short || 'Season'} · Rd ${season.round + 1}`)
+    : 'Career League';
   menu(`<div class="hero">${CREST}<div class="brand"><small class="sub">Sunday League</small><h1>Proper Car Football</h1></div></div>
     ${note}
     <div class="cta"><button class="main" id="season">${seasonLabel}</button><button id="play">Quick Match</button><button id="online">Online Room</button><div class="trio"><button id="tutorial">Tutorial</button><button id="training">Training</button><button id="setpieces">Set Pieces</button></div></div>
@@ -1370,11 +1370,22 @@ function title() {
   };
 }
 
-function crownBtnHtml() {
+function crownBtnHtml(club = null) {
   if (!career.crown) return '';
   const cs = career.crownStats;
   const on = career.hat === 'crown';
-  return `<button id="crownbtn" class="crownbtn" aria-pressed="${on}" data-tip="League Crown|${cs.goals} goals · ${cs.wins} wins · ${cs.saves} saves while wearing the Crown. Click to ${on ? 'take off' : 'equip'}.">Crown: ${on ? 'On' : 'Off'} <small>${cs.goals}G</small></button>`;
+  const clubNote = club && !clubHasCrown(career, club) ? ` Win a league with ${CLUBS[club]?.club || 'this club'} to wear it on them.` : '';
+  return `<button id="crownbtn" class="crownbtn" aria-pressed="${on}" data-tip="League Crown|${cs.goals} goals · ${cs.wins} wins · ${cs.saves} saves while wearing the Crown.${clubNote} Click to ${on ? 'take off' : 'equip'}.">Crown: ${on ? 'On' : 'Off'} <small>${cs.goals}G</small></button>`;
+}
+
+function clubGroupsHtml(renderBtn) {
+  const pyr = repairPyramid(career.pyramid);
+  const groups = [
+    { label: DIVISIONS.premier.name, list: pyr.premier },
+    { label: DIVISIONS.sunday.name, list: pyr.sunday },
+  ];
+  if (career.bosses.length) groups.push({ label: 'Cup Bosses', list: career.bosses });
+  return groups.map(g => `<div class="divgroup"><span class="divlbl">${g.label}</span><div class="clubgrid">${g.list.map(renderBtn).join('')}</div></div>`).join('');
 }
 
 function seasonSetup(pickClub = set.side, pickFoe = (BOTS[set.foe] ? set.foe : 'normal')) {
@@ -1382,29 +1393,33 @@ function seasonSetup(pickClub = set.side, pickFoe = (BOTS[set.foe] ? set.foe : '
   const clubs = playableClubs();
   if (!clubs.includes(pickClub)) pickClub = clubs[0];
   const C = CLUBS[pickClub];
-  const grid = clubs.map(k => {
+  const curDiv = DIVISIONS[clubDivision(career, pickClub)];
+  const grids = clubGroupsHtml(k => {
     const item = CLUBS[k];
     const lw = career.leagueWins[k] || 0, cw = career.cupWins[k] || 0;
     const pip = cw ? '★' : lw ? '♛' : '';
     const tip = `${item.club}|${item.name}${lw ? ` · ${lw} League${lw > 1 ? 's' : ''}` : ''}${cw ? ` · ${cw} Cup${cw > 1 ? 's' : ''}` : ''}`;
     return `<button class="cpick" data-sclub="${k}" aria-pressed="${k === pickClub}" data-tip="${tip}">${clubBadge(k, item.c, item.d, true)}<span>${item.code}${pip ? ` ${pip}` : ''}</span></button>`;
-  }).join('');
+  });
   const diffRow = PUBLIC_BOTS.map(k => botBtn('sfoe', k, pickFoe === k)).join('');
-  menu(`<div class="lhead"><h2>Sunday League</h2>${crownBtnHtml()}</div>
-    <p class="lead">Play all 9 clubs. Finish 1st for the Crown, or top 3 to qualify for the 3-match Car Cup.</p>
+  const divHint = curDiv.id === 'premier'
+    ? '7-match Premier Division · Finish top 3 for the Car Cup · Bottom 2 relegated.'
+    : '7-match Sunday League · Top 2 promoted to Premier · Top 3 qualify for the Car Cup.';
+  menu(`<div class="lhead"><h2>Career League</h2>${crownBtnHtml(pickClub)}</div>
+    <p class="lead">${divHint}</p>
     <div class="seasonpick">
       <div class="show" style="--c:${C.c}">
         ${clubBadge(pickClub, C.c, C.d)}
         <canvas class="face" data-club="${pickClub}" data-c="${C.c}" data-d="${C.d}"></canvas>
-        <div><b>${C.club}</b><i>${C.name} · ${C.code}${C.boss ? ' · Cup Boss' : ''}</i></div>
+        <div><b>${C.club}</b><i>${C.name} · ${curDiv.name}${C.boss ? ' · Cup Boss' : ''}${clubHasCrown(career, pickClub) ? ' · ♛' : ''}</i></div>
       </div>
-      <div class="clubgrid">${grid}</div>
+      ${grids}
     </div>
     <div class="lopts"><fieldset><legend>CPU skill</legend><div class="row">${diffRow}</div></fieldset></div>
     <div class="acts"><button id="back">Back</button><button class="main" id="goSeason">Start season</button></div>`, 'lobby season-setup');
 
   idleCars = [...$('#menu').querySelectorAll('canvas[data-club]')].map(c => {
-    const k = c.dataset.club, p = makeIdlePreview(k, c.dataset.c, c.dataset.d, career.hat);
+    const k = c.dataset.club, p = makeIdlePreview(k, c.dataset.c, c.dataset.d, hatForClub(career, k));
     p.tick(c, .016, calm);
     return { c, p };
   });
@@ -1413,15 +1428,15 @@ function seasonSetup(pickClub = set.side, pickFoe = (BOTS[set.foe] ? set.foe : '
   if ($('#crownbtn')) $('#crownbtn').onclick = () => {
     snd.ui('click');
     career.hat = career.hat === 'crown' ? null : 'crown';
-    saveCareer(career);
+    saveCareer(career); pushProgress();
     seasonSetup(pickClub, pickFoe);
   };
   $('#back').onclick = () => { snd.ui('click'); title(); };
   $('#goSeason').onclick = () => {
     snd.ui('lock');
     set.side = pickClub; set.foe = pickFoe; save();
-    season = newSeason(pickClub, pickFoe);
-    saveSeason(season);
+    season = newSeason(pickClub, pickFoe, Math.random, career);
+    saveSeason(season); pushProgress();
     seasonHub();
   };
 }
@@ -1430,13 +1445,14 @@ function ord(n) { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s
 
 function paperHeadline(s, rank) {
   const me = CLUBS[s.club].club.toUpperCase();
+  const div = DIVISIONS[s.division] || DIVISIONS.sunday;
   const row = s.table[s.club];
   const gd = row.gf - row.ga, gdStr = gd > 0 ? `+${gd}` : `${gd}`;
   const last = s.lastResult;
   if (!last) {
     return {
       hed: `NEW SEASON: ${me} READY FOR OPENING DAY`,
-      deck: `9-match Sunday League · Finish top 3 to qualify for the Car Cup.`,
+      deck: `${s.rounds.length}-match ${div.name} · Finish top 3 to qualify for the Car Cup.`,
     };
   }
   const opp = CLUBS[last.opp].club.toUpperCase();
@@ -1448,9 +1464,10 @@ function paperHeadline(s, rank) {
     };
   }
   if (last.unlockedCrown || (s.stage === 'cup' && s.cup?.round === 0 && !s.cup.out)) {
+    const moveNote = s.movement?.playerPromoted ? ' · Promoted to Premier Division!' : '';
     return rank === 1
-      ? { hed: `${me} CLINCH SUNDAY LEAGUE TITLE`, deck: `Finished 1st (${row.w}W–${row.l}L, ${gdStr} GD) · Car Cup knockout begins next.` }
-      : { hed: `${me} QUALIFY FOR THE CAR CUP`, deck: `Finished ${ord(rank)} (${row.w}W–${row.l}L, ${gdStr} GD) · Car Cup knockout begins next.` };
+      ? { hed: `${me} CLINCH ${div.name.toUpperCase()} TITLE`, deck: `Finished 1st (${row.w}W–${row.l}L, ${gdStr} GD)${moveNote} · Car Cup knockout begins next.` }
+      : { hed: `${me} QUALIFY FOR THE CAR CUP`, deck: `Finished ${ord(rank)} (${row.w}W–${row.l}L, ${gdStr} GD)${moveNote} · Car Cup knockout begins next.` };
   }
   if (s.cup?.out) {
     return {
@@ -1459,9 +1476,10 @@ function paperHeadline(s, rank) {
     };
   }
   if (s.stage === 'done') {
+    const dropNote = s.movement?.playerRelegated ? ' · Relegated to Sunday League.' : '';
     return {
-      hed: `${me} FINISH ${ord(rank).toUpperCase()} IN SUNDAY LEAGUE`,
-      deck: `${row.w}W–${row.l}L (${row.pts} pts, ${gdStr} GD) across 9 matches.`,
+      hed: `${me} FINISH ${ord(rank).toUpperCase()} IN ${div.name.toUpperCase()}`,
+      deck: `${row.w}W–${row.l}L (${row.pts} pts, ${gdStr} GD) across ${s.rounds.length} matches.${dropNote}`,
     };
   }
   let hed;
@@ -1477,22 +1495,25 @@ function paperHeadline(s, rank) {
   }
   const deck = s.stage === 'cup'
     ? `${last.title} · Car Cup Round ${s.cup.round + 1} up next.`
-    : `${ord(rank)} in the table · ${row.w}W–${row.l}L · ${row.pts} pts (${gdStr} GD).`;
+    : `${ord(rank)} in ${div.name} · ${row.w}W–${row.l}L · ${row.pts} pts (${gdStr} GD).`;
   return { hed, deck };
 }
 
 function seasonHub(page = paperPage) {
   if (!season) return seasonSetup();
-  paperPage = page ? 1 : 0;
+  paperPage = page === 2 ? 2 : page ? 1 : 0;
   phase = 'menu'; paused = false; then = null; inSeason = false;
+  const div = DIVISIONS[season.division] || DIVISIONS.sunday;
+  const otherDiv = DIVISIONS[season.otherDivision] || (div.id === 'premier' ? DIVISIONS.sunday : DIVISIONS.premier);
   const stand = sortedTable(season);
+  const otherStand = sortedOtherTable(season);
   const rank = playerRank(season);
   const fx = nextFixture(season);
   const myClub = CLUBS[season.club];
   const { hed, deck } = paperHeadline(season, rank);
   const last = season.lastResult;
 
-  const hubTitle = season.stage === 'cup' ? 'The Car Cup' : 'Sunday League';
+  const hubTitle = season.stage === 'cup' ? 'The Car Cup' : div.name;
   const edition = season.stage === 'cup'
     ? `Round ${season.cup.round + 1} of 3`
     : season.stage === 'done'
@@ -1500,10 +1521,14 @@ function seasonHub(page = paperPage) {
       : `Round ${season.round + 1} of ${season.rounds.length}`;
 
   const unlockNote = last?.unlockedCrown
-    ? `<p class="notice good"><b>League Champions</b> Crown unlocked and equipped.</p>`
+    ? `<p class="notice good"><b>${div.name} Champions</b> Crown unlocked for ${myClub.club}.</p>`
     : last?.unlockedBoss
       ? `<p class="notice good"><b>Car Cup Champions</b> ${CLUBS[last.unlockedBoss].club} unlocked.</p>`
       : '';
+
+  const moveNote = season.movement
+    ? `<p class="notice${season.movement.playerPromoted ? ' good' : ''}"><b>Promotion &amp; Relegation</b> Up to Premier: ${season.movement.promoted.map(k => CLUBS[k].club).join(', ')} · Down to Sunday League: ${season.movement.relegated.map(k => CLUBS[k].club).join(', ')}.</p>`
+    : '';
 
   const reportStrip = last
     ? `<div class="hub-strip"><span class="hub-hed">${hed}</span>${seasonGoalClip ? `<button id="watchgoal">Watch goal</button>` : ''}</div>`
@@ -1521,7 +1546,7 @@ function seasonHub(page = paperPage) {
   let ticketHtml = '';
   if (fx) {
     const hc = CLUBS[fx.home], ac = CLUBS[fx.away];
-    const pitchName = fx.isCup ? 'Stadium' : 'Local Park';
+    const pitchName = (fx.venue || (fx.isCup ? 'stadium' : 'park')) === 'stadium' ? 'Stadium' : 'Local Park';
     ticketHtml = `<div class="ticket${fx.isBoss ? ' boss' : ''}">
       <span class="ticket-kicker">${fx.title} · ${pitchName} · ${BOTS[fx.difficulty].name} CPU</span>
       <div class="ticket-match">
@@ -1538,18 +1563,23 @@ function seasonHub(page = paperPage) {
       <div class="ticket-match">
         <div class="ticket-side" style="grid-column:1/-1">${clubBadge(season.club, myClub.c, myClub.d)}<b>${titleTxt}</b></div>
       </div>
-      <p class="ticket-sub">${myClub.club} · ${season.table[season.club].w}W–${season.table[season.club].l}L in the League</p>
+      <p class="ticket-sub">${myClub.club} · ${season.table[season.club].w}W–${season.table[season.club].l}L in ${div.name}</p>
       <button class="main" id="newseason">New season</button>
     </div>`;
   }
 
-  const tableHtml = `<div class="ltable"><div class="lrow head"><span>#</span><span>Club</span><span>P</span><span>W</span><span>GD</span><span>Pts</span></div>${
-    stand.map((r, i) => {
+  const renderTable = (rows, divMeta, highlightMe) => `<div class="ltable"><div class="lrow head"><span>#</span><span>${divMeta.name}</span><span>P</span><span>W</span><span>GD</span><span>Pts</span></div>${
+    rows.map((r, i) => {
       const c = CLUBS[r.club];
-      const cls = [r.club === season.club ? 'me' : '', i === 0 ? 'top1' : i < 3 ? 'top3' : ''].filter(Boolean).join(' ');
+      const isPromo = divMeta.promote > 0 && i < divMeta.promote;
+      const isReleg = divMeta.relegate > 0 && i >= rows.length - divMeta.relegate;
+      const cls = [highlightMe && r.club === season.club ? 'me' : '', i === 0 ? 'top1' : isPromo ? 'promo' : i < 3 ? 'top3' : '', isReleg ? 'releg' : ''].filter(Boolean).join(' ');
       return `<div class="lrow ${cls}"><span>${i + 1}</span><span class="cname">${clubBadge(r.club, c.c, c.d, true)}<b>${c.club}</b></span><span>${r.p}</span><span>${r.w}</span><span>${r.gd > 0 ? '+' + r.gd : r.gd}</span><b>${r.pts}</b></div>`;
     }).join('')
   }</div>`;
+
+  const tableHtml = renderTable(stand, div, true);
+  const otherTableHtml = otherStand.length ? renderTable(otherStand, otherDiv, false) : '<p class="muted">No second division in this save.</p>';
 
   const cupHtml = season.cup ? `<div class="cupladder"><h3>The Car Cup</h3>${
     season.cup.opps.map((oppId, idx) => {
@@ -1594,18 +1624,10 @@ function seasonHub(page = paperPage) {
   const leftOverview = season.stage === 'cup' || season.cup ? `${cupHtml}${tableHtml}` : tableHtml;
   const abandonBtn = season.stage !== 'done' ? `<button id="abandon">Abandon</button>` : '';
 
-  menu(`<div class="pmast">
-      <div class="pmast-brand"><h2>${hubTitle}</h2><span class="pmast-meta">${edition} · ${myClub.club}</span></div>
-      <div class="pmast-nav">
-        ${crownBtnHtml()}
-        <button id="pg0" aria-pressed="${paperPage === 0}">Table</button>
-        <button id="pg1" aria-pressed="${paperPage === 1}">Fixtures &amp; Report</button>
-      </div>
-    </div>
-    ${unlockNote}
-    ${paperPage === 0
-      ? `${reportStrip}<div class="hub-grid"><div class="hub-col">${leftOverview}</div><div class="hub-col">${ticketHtml}${squadHtml}</div></div>`
-      : `<div class="hub-grid">
+  const bodyHtml = paperPage === 0
+    ? `${reportStrip}<div class="hub-grid"><div class="hub-col">${leftOverview}</div><div class="hub-col">${ticketHtml}${squadHtml}</div></div>`
+    : paperPage === 1
+      ? `<div class="hub-grid">
           <div class="hub-col">${fixturesHtml}${lastResultsHtml}</div>
           <div class="hub-col">
             <div class="phead"><h3>${hed}</h3><p>${deck}</p></div>
@@ -1615,20 +1637,33 @@ function seasonHub(page = paperPage) {
             </div>
           </div>
         </div>`
-    }
+      : `<div class="hub-grid"><div class="hub-col">${otherTableHtml}</div><div class="hub-col">${tableHtml}</div></div>`;
+
+  menu(`<div class="pmast">
+      <div class="pmast-brand"><h2>${hubTitle}</h2><span class="pmast-meta">${edition} · ${myClub.club}</span></div>
+      <div class="pmast-nav">
+        ${crownBtnHtml(season.club)}
+        <button id="pg0" aria-pressed="${paperPage === 0}">Table</button>
+        <button id="pg1" aria-pressed="${paperPage === 1}">Fixtures</button>
+        ${otherStand.length ? `<button id="pg2" aria-pressed="${paperPage === 2}">${otherDiv.short}</button>` : ''}
+      </div>
+    </div>
+    ${unlockNote}${moveNote}
+    ${bodyHtml}
     <div class="pfoot">
       <button id="back">Main menu</button>
       ${abandonBtn}
     </div>`, 'paper');
 
   idleCars = [...$('#menu').querySelectorAll('canvas[data-club]')].map(c => {
-    const k = c.dataset.club, p = makeIdlePreview(k, c.dataset.c, c.dataset.d, career.hat);
+    const k = c.dataset.club, p = makeIdlePreview(k, c.dataset.c, c.dataset.d, hatForClub(career, k));
     p.tick(c, .016, calm);
     return { c, p };
   });
 
   $('#pg0').onclick = () => { if (paperPage !== 0) { snd.ui('click'); seasonHub(0); } };
   $('#pg1').onclick = () => { if (paperPage !== 1) { snd.ui('click'); seasonHub(1); } };
+  if ($('#pg2')) $('#pg2').onclick = () => { if (paperPage !== 2) { snd.ui('click'); seasonHub(2); } };
 
   const watchGoal = () => {
     if (!seasonGoalClip) return;
@@ -2019,10 +2054,11 @@ function lobby() {
           ? `<button class="seatbtn" data-seat="-1">Leave side</button>`
           : list.length < 2 ? `<button class="seatbtn" data-seat="${s}">${list.length === 1 ? 'Join co-op (2vCPU)' : `Join ${s ? 'Right' : 'Left'}`}</button>` : '')
       : (!friend() && offSeat !== s ? `<button class="seatbtn" data-seat="${s}">Switch to ${s ? 'Away' : 'Home'}</button>` : '');
-    const gridHtml = clubPool.map(k => {
+    const gridHtml = clubGroupsHtml(k => {
       const item = SIDES[k], taken = k === clubs[1 - s];
-      return `<button class="cpick" data-pick="${s}" data-club="${k}" aria-pressed="${k === club}"${!canPick || taken ? ' disabled' : ''} data-tip="${item.club}|${item.name} (${item.code})">${clubBadge(k, item.c, item.d, true)}<span>${item.code}</span></button>`;
-    }).join('');
+      const pip = clubHasCrown(career, k) ? ' ♛' : '';
+      return `<button class="cpick" data-pick="${s}" data-club="${k}" aria-pressed="${k === club}"${!canPick || taken ? ' disabled' : ''} data-tip="${item.club}|${item.name} (${item.code})">${clubBadge(k, item.c, item.d, true)}<span>${item.code}${pip}</span></button>`;
+    });
     return `<section class="side${isMine ? ' mine' : ''}" style="--c:${kit.c}">
       <header><span>${tag}</span><div class="slots">${seatsHtml}</div></header>
       <div class="show" style="--c:${kit.c}">
@@ -2030,7 +2066,7 @@ function lobby() {
         <canvas class="face${canPick ? ' pickable' : ''}" data-club="${club}" data-c="${kit.c}" data-d="${kit.d}"${canPick ? ` data-kit="${s}" data-tip="Switch kit|Tap to toggle between home and away colours."` : ''}></canvas>
         <div><b>${C.club}</b><i>${C.name} · ${C.code}${kit.isAway ? ' · Away kit' : ''}</i>${canPick ? `<small class="kithint">Tap car for ${kit.isAway ? 'home' : 'away'} kit</small>` : ''}</div>
       </div>
-      <div class="clubgrid">${gridHtml}</div>
+      ${gridHtml}
       ${joinBtn}
     </section>`;
   };
@@ -2069,8 +2105,10 @@ function lobby() {
   menu(`${head}${note}<div class="split2">${sidePanel(0, clubs[0], pLeft)}${sidePanel(1, clubs[1], pRight)}</div>${playersBar}${modeRow}<div class="acts"><button id="back">${isNet ? 'Leave room' : 'Back'}</button>${clashPill}${mainBtn}</div>`, 'lobby');
 
   idleCars = [...$('#menu').querySelectorAll('canvas[data-club]')].map((c, idx) => {
-    const k = c.dataset.club, hats = sideHats();
-    const p = makeIdlePreview(k, c.dataset.c || SIDES[k].c, c.dataset.d || SIDES[k].d, hats[idx]);
+    const k = c.dataset.club;
+    const isMyPreview = isNet ? mySeat === idx : (friend() ? idx === 0 : offSeat === idx);
+    const hat = isMyPreview ? hatForClub(career, k) : null;
+    const p = makeIdlePreview(k, c.dataset.c || SIDES[k].c, c.dataset.d || SIDES[k].d, hat);
     p.tick(c, .016, calm);
     return { c, p };
   });
@@ -2816,7 +2854,7 @@ initProfile().then(srv => {
   if (!srv) return;
   const hasSrvCareer = srv.career && Object.keys(srv.career).length > 0;
   const hasLocalCareer = career.crown || career.bosses.length || career.totals.played > 0 || Object.keys(career.leagueWins).length > 0;
-  if (hasSrvCareer && !hasLocalCareer) { Object.assign(career, srv.career); saveCareer(career); }
+  if (hasSrvCareer && !hasLocalCareer) { Object.assign(career, srv.career); career.pyramid = repairPyramid(career.pyramid); saveCareer(career); }
   if (srv.season && !season) { season = srv.season; saveSeason(season); }
   if ((hasLocalCareer && !hasSrvCareer) || (season && !srv.season)) pushProgress();
 });

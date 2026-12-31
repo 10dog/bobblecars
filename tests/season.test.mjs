@@ -2,19 +2,25 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Match } from '../src/rules.js';
 import { think, pickFormation, STYLES } from '../src/bot.js';
-import { defaultCareer, newSeason, nextFixture, recordSeasonMatch, sortedTable, simAiMatch, LEAGUE_CLUBS } from '../src/season.js';
+import { defaultCareer, newSeason, nextFixture, recordSeasonMatch, sortedTable, sortedOtherTable, simAiMatch, LEAGUE_CLUBS, INITIAL_PYRAMID, clubDivision, clubHasCrown, hatForClub } from '../src/season.js';
 
 const detRng = (seed = 42) => {
   let s = seed >>> 0;
   return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
 };
 
-test('Sunday League schedule pairs all 10 clubs once each across 9 rounds', () => {
+test('2-division Career starts with 16 clubs split 8 and 8, and pairs all 8 clubs once each across 7 rounds', () => {
+  assert.equal(LEAGUE_CLUBS.length, 16);
+  assert.equal(INITIAL_PYRAMID.premier.length, 8);
+  assert.equal(INITIAL_PYRAMID.sunday.length, 8);
   const s = newSeason('van', 'normal', detRng(1));
-  assert.equal(s.rounds.length, 9);
+  assert.equal(s.division, 'sunday');
+  assert.equal(s.otherDivision, 'premier');
+  assert.equal(s.rounds.length, 7);
+  assert.equal(s.otherRounds.length, 7);
   const seen = new Set();
   for (const round of s.rounds) {
-    assert.equal(round.length, 5);
+    assert.equal(round.length, 4);
     const inRound = new Set();
     for (const [h, a] of round) {
       assert.notEqual(h, a);
@@ -25,23 +31,39 @@ test('Sunday League schedule pairs all 10 clubs once each across 9 rounds', () =
       seen.add(key);
     }
   }
-  assert.equal(seen.size, 45);
+  assert.equal(seen.size, 28);
 });
 
-test('Finishing 1st unlocks Crown, launches 3-match Car Cup (3rd, 2nd, Boss), and beating Boss unlocks it', () => {
+test('Finishing 1st unlocks Crown for that club only, promotes top 2 / relegates bottom 2, and launches 3-match Car Cup', () => {
   const rng = detRng(7);
   const career = defaultCareer();
-  const s = newSeason('van', 'normal', rng);
-  for (let r = 0; r < 9; r++) {
+  const s = newSeason('van', 'normal', rng, career);
+  for (let r = 0; r < 7; r++) {
     const fx = nextFixture(s);
     assert.equal(fx.stage, 'league');
+    assert.equal(fx.venue, 'park');
     recordSeasonMatch(s, career, 3, 0, [{ goals: 2, saves: 1 }, { goals: 1, saves: 0 }, { goals: 0, saves: 0 }, { goals: 0, saves: 0 }], rng);
   }
   assert.equal(s.stage, 'cup');
   assert.equal(career.crown, true);
   assert.equal(career.hat, 'crown');
-  assert.equal(s.squad[0].goals, 18);
-  assert.equal(s.squad[0].saves, 9);
+  assert.equal(clubHasCrown(career, 'van'), true);
+  assert.equal(hatForClub(career, 'van'), 'crown');
+  assert.equal(clubHasCrown(career, 'mini'), false);
+  assert.equal(hatForClub(career, 'mini'), null);
+  assert.equal(s.squad[0].goals, 14);
+  assert.equal(s.squad[0].saves, 7);
+
+  // Promotion & relegation updated pyramid cleanly (still 8 + 8 with all 16 clubs)
+  assert.ok(s.movement.playerPromoted);
+  assert.equal(s.movement.promoted.length, 2);
+  assert.equal(s.movement.relegated.length, 2);
+  assert.equal(clubDivision(career, 'van'), 'premier');
+  assert.equal(career.pyramid.premier.length, 8);
+  assert.equal(career.pyramid.sunday.length, 8);
+  assert.equal(new Set([...career.pyramid.premier, ...career.pyramid.sunday]).size, 16);
+  assert.equal(sortedOtherTable(s).length, 8);
+
   const stand = sortedTable(s);
   assert.equal(s.cup.opps[0], stand[2].club);
   assert.equal(s.cup.opps[1], stand[1].club);
@@ -51,6 +73,7 @@ test('Finishing 1st unlocks Crown, launches 3-match Car Cup (3rd, 2nd, Boss), an
   for (let c = 0; c < 3; c++) {
     const fx = nextFixture(s);
     assert.equal(fx.isCup, true);
+    assert.equal(fx.venue, 'stadium');
     assert.equal(fx.isBoss, c === 2);
     if (c === 2) assert.equal(fx.difficulty, 'boss');
     recordSeasonMatch(s, career, 3, 1, [{ goals: 3, saves: 1 }, { goals: 0, saves: 0 }, { goals: 0, saves: 0 }, { goals: 0, saves: 0 }], rng);
@@ -66,10 +89,9 @@ test('Finishing 1st unlocks Crown, launches 3-match Car Cup (3rd, 2nd, Boss), an
 test('Finishing 2nd or 3rd qualifies for the Car Cup without unlocking the League Crown', () => {
   const rng = detRng(19);
   const career = defaultCareer();
-  const s = newSeason('van', 'normal', rng);
-  // Play 8 rounds, then ensure one rival sits cleanly above us for round 9 so we finish 2nd
-  for (let r = 0; r < 8; r++) recordSeasonMatch(s, career, 3, 1, [], rng);
-  const rival = s.table.bus;
+  const s = newSeason('van', 'normal', rng, career);
+  for (let r = 0; r < 6; r++) recordSeasonMatch(s, career, 3, 1, [], rng);
+  const rival = s.table.mini;
   rival.pts = 99; rival.gf = 50;
   recordSeasonMatch(s, career, 3, 1, [], rng);
   const stand = sortedTable(s);
@@ -89,6 +111,7 @@ test('Upgraded bot supports club playstyles, boss tier, and lastTouch attributio
   assert.equal(plan.length, 4);
   for (const [x, y] of plan) assert.ok(Number.isFinite(x) && Number.isFinite(y) && Math.hypot(x, y) <= 1.001);
   assert.ok(STYLES.bus.keep > STYLES.tractor.keep);
+  for (const k of LEAGUE_CLUBS) assert.ok(STYLES[k], `missing style for ${k}`);
   const f = pickFormation('Defence', 'bus', ['wall', 'rush', 'counter']);
   assert.equal(f, 'wall');
 
@@ -99,7 +122,7 @@ test('Upgraded bot supports club playstyles, boss tier, and lastTouch attributio
 });
 
 test('Quick-sim results are fair to every club, but each club plays its own kind of game', () => {
-  const rng = detRng(11), n = 700, stats = Object.fromEntries(LEAGUE_CLUBS.map(k => [k, { p: 0, w: 0, goals: 0 }]));
+  const rng = detRng(11), n = 350, stats = Object.fromEntries(LEAGUE_CLUBS.map(k => [k, { p: 0, w: 0, goals: 0 }]));
   for (const h of LEAGUE_CLUBS) for (const a of LEAGUE_CLUBS) if (h !== a) for (let i = 0; i < n; i++) {
     const [hg, ag] = simAiMatch(h, a, rng);
     assert.ok(hg !== ag && Math.max(hg, ag) <= 3 && Math.min(hg, ag) >= 0 && Number.isInteger(hg + ag));

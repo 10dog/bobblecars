@@ -13,6 +13,12 @@ export const CLUBS = {
   muscle: { name: 'Muscle Car', club: 'Muscle Car Soccer Club', code: 'MSC', c: '#e6562e', d: '#691f10', away: { c: '#2b4c8c', d: '#142342' } },
   camper: { name: 'Camper', club: 'The Campers', code: 'CMP', c: '#3db89e', d: '#18574c', away: { c: '#e68a35', d: '#6e3810' } },
   pickup: { name: 'Pickup', club: 'Flatbed FC', code: 'FLT', c: '#d97e32', d: '#5e2f12', away: { c: '#8c58b8', d: '#3b1e54' } },
+  icecream: { name: 'Ice Cream Van', club: '99 Whippy FC', code: 'ICE', c: '#f28ca8', d: '#3e88c4', away: { c: '#72c9a6', d: '#633c24' } },
+  tow: { name: 'Breakdown Truck', club: 'Tow-tal Football', code: 'TOW', c: '#f2d52c', d: '#1d2026', away: { c: '#2455a6', d: '#f2d52c' } },
+  fiesta: { name: 'Fiesta ST', club: 'ST United', code: 'FST', c: '#6ec42b', d: '#1c2026', away: { c: '#d92b3a', d: '#1c2026' } },
+  abarth: { name: 'Abarth 500', club: 'Scorpion FC', code: 'ABA', c: '#d8dde3', d: '#d42626', away: { c: '#f0c420', d: '#1d2026' } },
+  tr6: { name: 'Triumph TR6', club: 'Racing Green Rovers', code: 'TR6', c: '#1c5e3a', d: '#b8864b', away: { c: '#efe9d8', d: '#8f2424' } },
+  caterham: { name: 'Caterham Seven', club: 'Seven Stars FC', code: 'CAT', c: '#1f6b3e', d: '#f0c420', away: { c: '#c8cfd6', d: '#c92a2a' } },
   gt: { name: 'Continental GT', club: 'Scuderia Veloce', code: 'VEL', boss: true, c: '#c92626', d: '#e3b530', away: { c: '#d8dde3', d: '#9c2020' } },
   limo: { name: 'The Executive', club: 'Gaffer United', code: 'GAF', boss: true, c: '#1f232b', d: '#d8ad4c', away: { c: '#f2ece0', d: '#9e7a28' } },
 };
@@ -23,7 +29,9 @@ export const BOSS_CLUBS = Object.keys(CLUBS).filter(k => CLUBS[k].boss);
 const ROOF_AT = {
   van: [-5.5, 18.3], bus: [-1.0, 22.8], cab: [-3.4, 16.6], fourby: [-5.6, 17.5],
   mini: [-4.2, 15.0], tractor: [-6.2, 21.8], rally: [-2.6, 14.3], muscle: [-3.8, 13.6],
-  camper: [-2.4, 18.4], pickup: [2.0, 16.6], gt: [-1.5, 12.1], limo: [-1.5, 15.0],
+  camper: [-2.4, 18.4], pickup: [2.0, 16.6], icecream: [-8.4, 17.9], tow: [5.5, 17.6],
+  fiesta: [-2.6, 14.9], abarth: [-2.6, 15.1], tr6: [-4.2, 11.4], caterham: [-5.6, 13.0],
+  gt: [-1.5, 12.1], limo: [-1.5, 15.0],
 };
 
 function hexRgb(hex) {
@@ -497,6 +505,182 @@ const MODELS = {
       ...twin(box(1.0, 2.0, 2.8), LAMP, [17.5, 6.4, 5.2]),
       ...twin(box(.9, 2.1, 2.8), RED, [-17.4, 6.4, 5.2]),
       ...underbody(35.4, 7.4, 12.0, -11.8),
+    ],
+  }),
+
+  // Classic Mr Whippy Ice Cream Van: cream upper, pastel pink/blue livery, wide serving hatch, awning, and giant roof cone.
+  icecream: (c, d) => ({
+    axF: 10.6, axR: -10.4, halfW: 7.3, fx: 16.8, rx: -16.8,
+    lid: [[12.0, 9.4], [16.5, 8.2], 11.4],
+    bumper: CHROME,
+    parts: [
+      // Lower pastel skirt + cream upper box
+      part(side([[-16.6, 3.4], [8.0, 3.4], [8.0, 10.2], [-16.6, 10.2]], 14.6, .03, 3.4, 10.2), c, [0, 0, 0]),
+      part(side([[-16.6, 10.0], [8.2, 10.0], [8.0, 16.8], [6.6, 17.8], [-15.8, 17.8], [-16.6, 16.8]], 14.6, .05, 10.0, 17.8), WHITE, [0, 0, 0]),
+      // Accent waist stripe + front stubby bonnet
+      part(box(24.9, 1.35, 14.85), d, [-4.3, 10.1, 0]),
+      lower(c, [[7.2, 3.2], [16.4, 3.2], [16.8, 8.2], [12.0, 9.6], [7.2, 9.6]], 14.4, .03),
+      ...cabin(WHITE, [6.6, 6.6, 9.6, 12.4], 9.4, 17.0, 14.0, .07, [[7.8, 7.8, 9.2, 11.2]], false),
+      // Wide serving hatch window on both sides + striped awning canopy
+      ...twin(box(12.2, 4.2, .45), GLASS, [-3.8, 13.4, 7.25]),
+      ...twin(box(12.8, .55, 1.3), CREAM, [-3.8, 11.1, 7.55]),
+      ...twin(box(13.2, .65, 1.5), c, [-3.8, 15.8, 7.6], [0, 0, 0]),
+      ...[-8.2, -3.8, .6].flatMap(x => twin(box(2.1, .7, 1.55), d, [x, 15.82, 7.62])),
+      // Giant soft-serve ice cream cone mounted forward on the roof (leaving rear clear for Crown)
+      part(drum(1.7, 1.1, 10), d, [2.2, 18.1, 0]),
+      part(drum(1.5, 3.2, 10), '#d9a45b', [2.2, 19.8, 0], [0, 0, -.12]),
+      part(drum(2.15, 1.8, 10), WHITE, [2.4, 21.8, 0]),
+      part(drum(1.45, 1.5, 10), WHITE, [2.5, 23.0, 0]),
+      part(box(.55, 2.6, .55), '#4f2c1a', [3.2, 23.2, .8], [.25, 0, -.35]),
+      ...lamp(16.6, 6.7, 4.9, 1.3),
+      part(box(.9, 2.2, 6.2), CHROME, [16.7, 6.4, 0]),
+      ...twin(box(.9, 2.1, 2.4), RED, [-16.6, 6.6, 5.1]),
+      ...underbody(33.2, 7.3, 10.6, -10.4),
+    ],
+  }),
+
+  // Breakdown / Recovery Truck (AA/RAC style): yellow upright cab, amber beacon bar, low steel deck, angled tow boom + hook.
+  tow: (c, d) => ({
+    axF: 10.8, axR: -10.6, halfW: 7.3, fx: 17.0, rx: -17.0,
+    lid: [[11.0, 9.6], [16.6, 8.6], 11.4],
+    bumper: TRIM,
+    parts: [
+      // Heavy steel chassis deck at the rear + forward upright cab
+      part(box(20.6, 2.6, 14.4), STEEL, [-6.4, 5.2, 0]),
+      ...twin(box(20.2, 2.2, 1.1), c, [-6.4, 7.4, 6.65]),
+      ...twin(box(19.0, .8, 1.2), d, [-6.4, 5.4, 6.72]),
+      lower(c, [[2.4, 3.2], [16.6, 3.2], [17.0, 8.4], [11.0, 9.7], [2.4, 9.7]], 14.4, .03),
+      ...cabin(c, [2.6, 3.0, 8.4, 11.4], 9.5, 16.6, 13.8, .08, [[4.2, 4.4, 7.6, 10.0]]),
+      // Amber recovery lightbar on the cab roof
+      part(box(2.0, 1.1, 9.2), TRIM, [6.2, 17.0, 0]),
+      ...twin(box(1.7, 1.25, 3.0), AMBER, [6.2, 17.2, 2.7]),
+      part(box(1.7, 1.25, 2.2), WHITE, [6.2, 17.2, 0]),
+      // A-frame recovery crane boom + winch + dangling hook at the rear
+      ...twin(box(1.3, 7.6, 1.1), d, [-3.0, 9.8, 3.2], [0, 0, .28]),
+      part(box(1.4, 1.4, 7.6), d, [-4.0, 13.2, 0]),
+      part(box(12.2, 1.5, 1.8), c, [-9.6, 12.6, 0], [0, 0, -.26]),
+      part(drum(1.2, 3.4, 10), TRIM, [-4.6, 7.8, 0], [PI / 2, 0, 0]),
+      part(box(.5, 3.4, .5), CHROME, [-15.2, 9.6, 0]),
+      part(box(1.1, 1.2, 1.4), AMBER, [-15.2, 7.8, 0]),
+      ...arch(TRIM, -10.6, 7.3, { t: 1.0 }),
+      ...mirrors(10.0, 10.8, 7.0),
+      ...lights(16.8, -16.8, 6.8, 6.4, 7.3),
+      ...underbody(33.8, 7.3, 10.8, -10.6),
+    ],
+  }),
+
+  // Modern 3-door Hot Hatch (Fiesta ST): compact sporty hatchback, black roof, stubby tailgate, aggressive rear spoiler.
+  fiesta: (c, d) => ({
+    axF: 10.0, axR: -9.8, halfW: 7.2, fx: 16.0, rx: -15.4,
+    lid: [[5.8, 9.1], [15.4, 7.5], 11.8],
+    bumper: d,
+    rimColor: TRIM,
+    parts: [
+      lower(c, [[-15.0, 3.2], [15.4, 3.2], [16.0, 7.2], [5.8, 9.2], [-14.2, 9.6], [-15.4, 7.4]], 14.4, .06, 3.2, 9.6),
+      // Contrasting dark hot-hatch greenhouse + stubby rear tailgate
+      ...cabin(d, [-13.6, -11.4, 1.8, 6.0], 9.0, 14.6, 13.4, .14, [[-11.6, -10.4, -4.4, -4.4], [-3.4, -3.4, 1.2, 4.5]]),
+      // Sporty side skirts + black grille + front chin splitter
+      ...twin(box(18.0, 1.1, .9), d, [.1, 3.6, 7.0]),
+      part(box(1.4, .75, 14.2), d, [15.6, 3.3, 0]),
+      part(box(.9, 2.3, 6.8), TRIM, [15.8, 5.7, 0]),
+      // Bold roof-top hot-hatch spoiler hanging off the rear edge
+      part(box(3.4, .85, 12.2), d, [-12.6, 14.8, 0], [0, 0, .14]),
+      ...twin(box(1.4, 1.6, .6), d, [-11.8, 14.1, 5.4]),
+      ...arch(c, 10.0, 7.2, { t: .95, out: .5 }),
+      ...arch(c, -9.8, 7.2, { t: .95, out: .5 }),
+      ...twin(box(1.1, 1.5, 3.1), LAMP, [15.6, 6.6, 4.7]),
+      ...twin(box(.9, 2.4, 2.6), RED, [-15.1, 7.2, 4.9]),
+      ...mirrors(5.4, 9.8, 6.9),
+      ...underbody(30.6, 7.2, 10.0, -9.8),
+    ],
+  }),
+
+  // Abarth 500: genuinely tiny stubby Italian pocket rocket, rounded dome roof, bold red side stripe, rear lip & dual pipes.
+  abarth: (c, d) => ({
+    axF: 8.6, axR: -8.4, halfW: 6.7, fx: 13.6, rx: -13.4,
+    lid: [[5.4, 8.8], [13.1, 7.5], 10.6],
+    bumper: c,
+    rimColor: TRIM,
+    parts: [
+      // Compact rounded lower shell (Mini-sized footprint)
+      lower(c, [[-13.0, 3.2], [13.0, 3.2], [13.6, 7.4], [5.4, 9.0], [-11.6, 9.2], [-13.4, 7.2]], 13.4, .07, 3.2, 9.2),
+      // Tall bubbly hatchback cabin
+      ...cabin(c, [-11.8, -9.2, 1.6, 5.6], 8.9, 14.9, 12.6, .16, [[-9.8, -8.2, -3.4, -3.4], [-2.4, -2.4, 1.0, 4.2]]),
+      // Iconic Abarth racing side stripe + mirror caps + sporty chin lip
+      ...twin(box(20.6, 1.25, .45), d, [-.2, 5.1, 6.65]),
+      ...twin(box(.9, 1.7, 1.6), d, [4.8, 9.6, 6.45]),
+      part(box(1.1, .8, 12.8), d, [13.3, 3.6, 0]),
+      part(box(2.4, .75, 10.4), d, [-10.0, 15.0, 0], [0, 0, .14]),
+      // Classic round 500 headlights + lower intake + vertical taillights + twin pipes
+      ...lamp(13.3, 6.9, 4.3, 1.25),
+      part(box(.9, 1.6, 6.2), TRIM, [13.4, 4.9, 0]),
+      ...twin(box(.9, 2.5, 2.0), RED, [-13.1, 6.8, 4.7]),
+      ...twin(drum(.55, 2.2, 8), CHROME, [-13.3, 3.0, 3.4], [0, 0, PI / 2]),
+      ...underbody(26.2, 6.7, 8.6, -8.4),
+    ],
+  }),
+
+  // Classic British Racing Green Triumph TR6 Convertible: long squared-off bonnet, open cabin with tan leather seats, chrome trim.
+  tr6: (c, d) => ({
+    axF: 10.8, axR: -10.4, halfW: 7.0, fx: 16.4, rx: -16.2,
+    lid: [[4.4, 8.5], [15.8, 8.1], 11.4],
+    bumper: CHROME,
+    parts: [
+      // Long squared-off classic roadster body with recessed open cockpit
+      lower(c, [[-16.0, 3.2], [16.0, 3.2], [16.3, 8.0], [4.2, 8.7], [4.2, 6.4], [-8.8, 6.4], [-8.8, 8.6], [-16.0, 8.2]], 14.0, .04, 3.2, 8.7),
+      // Side doors enclosing the open cabin
+      ...twin(box(13.4, 2.4, 1.5), c, [-2.3, 7.5, 6.25]),
+      // Open cabin floor, dark walnut/trim dashboard, steering wheel, and twin tan leather seats
+      part(box(12.6, .8, 11.2), DARK, [-2.3, 6.1, 0]),
+      part(box(2.2, 2.1, 11.0), TRIM, [3.2, 7.6, 0]),
+      part(drum(1.3, .45, 10), DARK, [1.8, 8.4, 2.8], [0, 0, 1.2]),
+      ...twin(box(4.0, 1.1, 4.0), d, [-2.6, 6.8, 2.8]),
+      ...twin(box(1.3, 3.6, 4.0), d, [-4.8, 8.5, 2.8], [0, 0, .18]),
+      // Folded soft-top tonneau cover behind the seats
+      part(box(2.6, 1.4, 11.8), TRIM, [-7.6, 8.9, 0]),
+      // Chrome-framed raked windscreen
+      part(box(.65, 3.7, 12.2), CHROME, [3.4, 10.1, 0], [0, 0, .42]),
+      part(box(.75, 2.9, 11.0), WINDSHIELD, [3.45, 10.1, 0], [0, 0, .42]),
+      // Chrome side rub strip, classic TR6 black grille with round chrome headlights, rear chrome deck strip
+      ...twin(box(30.4, .45, .5), CHROME, [0, 6.8, 7.02]),
+      part(box(.9, 2.4, 10.8), TRIM, [16.1, 6.2, 0]),
+      ...lamp(16.1, 6.4, 4.9, 1.3),
+      ...twin(box(.9, 1.7, 2.6), RED, [-16.0, 6.6, 4.7]),
+      ...underbody(32.0, 7.0, 10.8, -10.4),
+    ],
+  }),
+
+  // Caterham Seven: tiny open-wheel British track/kit car, narrow tapered fuselage, yellow nose cone, exposed front wheels, roll bar.
+  caterham: (c, d) => ({
+    axF: 10.2, axR: -9.6, halfW: 6.4, fx: 14.8, rx: -13.6,
+    lid: [[1.6, 7.9], [10.8, 7.1], 6.4],
+    bumper: TRIM,
+    bw: 7.4,
+    parts: [
+      // Narrow central body + bold contrasting nose cone (Lotus Yellow)
+      part(side([[-13.2, 3.0], [10.8, 3.0], [10.8, 7.2], [1.4, 8.0], [1.4, 5.8], [-9.2, 5.8], [-9.2, 8.0], [-13.2, 7.6]], 7.8, .05, 3.0, 8.0), c, [0, 0, 0]),
+      part(side([[10.4, 3.0], [14.8, 3.6], [14.6, 6.2], [10.4, 7.2]], 6.8, .12, 3.0, 7.2), d, [0, 0, 0]),
+      part(box(.7, 2.0, 4.6), TRIM, [14.65, 4.8, 0]),
+      // Narrow cockpit sidewalls, twin black bucket seats, steering wheel, and chrome side exhaust pipe
+      ...twin(box(11.0, 2.2, .9), c, [-3.9, 6.9, 3.45]),
+      part(box(10.2, .8, 6.2), DARK, [-3.9, 5.5, 0]),
+      ...twin(box(3.4, 1.0, 2.4), TRIM, [-4.4, 6.2, 1.5]),
+      ...twin(box(1.1, 3.3, 2.4), TRIM, [-6.2, 7.8, 1.5], [0, 0, .2]),
+      part(drum(1.1, .4, 10), DARK, [.2, 7.8, 1.5], [0, 0, 1.2]),
+      part(drum(.55, 14.5, 8), CHROME, [-.2, 4.2, 4.6], [0, 0, PI / 2]),
+      // Small low aero windscreen + iconic tall rear roll-bar hoop
+      part(box(.55, 2.8, 7.2), CHROME, [1.2, 9.1, 0], [0, 0, .38]),
+      part(box(.65, 2.2, 6.2), WINDSHIELD, [1.25, 9.1, 0], [0, 0, .38]),
+      ...twin(drum(.38, 4.6, 8), TRIM, [-8.0, 10.1, 2.9]),
+      part(drum(.38, 6.0, 8), TRIM, [-8.0, 12.4, 0], [PI / 2, 0, 0]),
+      // Front suspension wishbones + exposed cycle mudguards over front wheels + flared rear mudguards
+      ...twin(box(.7, .5, 4.4), TRIM, [10.2, 3.6, 4.2]),
+      ...arch(c, 10.2, 6.4, { r: 3.1, t: .75, out: .8, deep: 2.6 }),
+      ...arch(c, -9.6, 6.4, { r: 3.15, t: .9, out: .9, deep: 3.2 }),
+      // Exposed stalk-mounted round headlights + rear lights
+      ...lamp(11.4, 6.2, 4.5, 1.05),
+      ...twin(box(.8, 1.5, 1.8), RED, [-13.2, 6.0, 2.6]),
+      part(box(24, 1.8, 7.0), DARK, [-.5, 3.0, 0]),
     ],
   }),
 };

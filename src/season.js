@@ -1,12 +1,51 @@
-// Single-player Sunday League (9-match round robin) + The Car Cup (3-match knockout vs 3rd, 2nd, and a Cup Boss) + Crown unlocks & per-car stats.
+// Single-player 2-division Career (Premier Division & Sunday League, 8 clubs each, 7-round round robin,
+// 2 up / 2 down promotion & relegation, dynamic club strength) + The Car Cup (3-match knockout) + per-club Crown unlocks.
 // Pure module — zero DOM or Three.js dependencies so it runs cleanly in both browser and Node tests.
 
-export const LEAGUE_CLUBS = ['van', 'bus', 'cab', 'fourby', 'mini', 'tractor', 'rally', 'muscle', 'camper', 'pickup'];
+export const LEAGUE_CLUBS = [
+  'van', 'bus', 'cab', 'fourby', 'mini', 'tractor', 'rally', 'muscle', 'camper', 'pickup',
+  'icecream', 'tow', 'fiesta', 'abarth', 'tr6', 'caterham',
+];
 export const BOSS_CLUBS = ['gt', 'limo'];
 const ALL_CLUBS = new Set([...LEAGUE_CLUBS, ...BOSS_CLUBS]);
 
+export const DIVISIONS = {
+  premier: { id: 'premier', name: 'Premier Division', short: 'Premier', venue: 'stadium', promote: 0, relegate: 2 },
+  sunday: { id: 'sunday', name: 'Sunday League', short: 'Sunday League', venue: 'park', promote: 2, relegate: 0 },
+};
+
+// Every player starts their very first Career season with this exact 2-division hierarchy.
+export const INITIAL_PYRAMID = {
+  premier: ['muscle', 'rally', 'tr6', 'caterham', 'fiesta', 'fourby', 'bus', 'cab'],
+  sunday: ['van', 'mini', 'abarth', 'pickup', 'tow', 'tractor', 'camper', 'icecream'],
+};
+
 const CAREER_KEY = 'pcf_career_v1';
 const SEASON_KEY = 'pcf_season_v1';
+
+export function defaultPyramid() {
+  return { premier: [...INITIAL_PYRAMID.premier], sunday: [...INITIAL_PYRAMID.sunday] };
+}
+
+export function defaultStrength() {
+  const s = {};
+  INITIAL_PYRAMID.premier.forEach((k, i) => { s[k] = Number((1.05 - i * 0.007).toFixed(3)); });
+  INITIAL_PYRAMID.sunday.forEach((k, i) => { s[k] = Number((0.99 - i * 0.006).toFixed(3)); });
+  s.gt = 1.08;
+  s.limo = 1.06;
+  return s;
+}
+
+export function repairPyramid(raw) {
+  if (!raw || !Array.isArray(raw.premier) || !Array.isArray(raw.sunday)) return defaultPyramid();
+  const seen = new Set();
+  const clean = arr => arr.filter(k => LEAGUE_CLUBS.includes(k) && !seen.has(k) && (seen.add(k), true));
+  const premier = clean(raw.premier);
+  const sunday = clean(raw.sunday);
+  // If an older save is missing the new clubs (e.g. upgrading from 10 to 16), start fresh on the fixed 16-club pyramid.
+  if (premier.length !== 8 || sunday.length !== 8 || seen.size !== LEAGUE_CLUBS.length) return defaultPyramid();
+  return { premier, sunday };
+}
 
 export function defaultCareer() {
   return {
@@ -15,9 +54,27 @@ export function defaultCareer() {
     crownStats: { goals: 0, wins: 0, saves: 0 },
     bosses: [],
     leagueWins: {},
+    premierWins: {},
     cupWins: {},
+    pyramid: defaultPyramid(),
+    strength: defaultStrength(),
+    seasons: 0,
     totals: { played: 0, won: 0, lost: 0, gf: 0, ga: 0, saves: 0 },
   };
+}
+
+export function clubHasCrown(career, club) {
+  return !!(career?.leagueWins?.[club] > 0);
+}
+
+export function hatForClub(career, club) {
+  return career?.hat === 'crown' && clubHasCrown(career, club) ? 'crown' : null;
+}
+
+export function clubDivision(career, club) {
+  const pyr = repairPyramid(career?.pyramid);
+  if (BOSS_CLUBS.includes(club) || pyr.premier.includes(club)) return 'premier';
+  return 'sunday';
 }
 
 export function loadCareer() {
@@ -25,13 +82,22 @@ export function loadCareer() {
   try {
     const raw = JSON.parse(localStorage.getItem(CAREER_KEY) || '{}');
     if (raw && typeof raw === 'object') {
-      base.crown = !!raw.crown;
+      if (raw.leagueWins && typeof raw.leagueWins === 'object') base.leagueWins = { ...raw.leagueWins };
+      if (raw.premierWins && typeof raw.premierWins === 'object') base.premierWins = { ...raw.premierWins };
+      if (raw.cupWins && typeof raw.cupWins === 'object') base.cupWins = { ...raw.cupWins };
+      base.crown = !!raw.crown || Object.values(base.leagueWins).some(n => n > 0);
       base.hat = base.crown && raw.hat === 'crown' ? 'crown' : null;
       if (raw.crownStats) Object.assign(base.crownStats, raw.crownStats);
       if (Array.isArray(raw.bosses)) base.bosses = raw.bosses.filter(k => BOSS_CLUBS.includes(k));
-      if (raw.leagueWins && typeof raw.leagueWins === 'object') base.leagueWins = { ...raw.leagueWins };
-      if (raw.cupWins && typeof raw.cupWins === 'object') base.cupWins = { ...raw.cupWins };
       if (raw.totals && typeof raw.totals === 'object') Object.assign(base.totals, raw.totals);
+      base.pyramid = repairPyramid(raw.pyramid);
+      if (raw.strength && typeof raw.strength === 'object') {
+        for (const k of ALL_CLUBS) {
+          const v = Number(raw.strength[k]);
+          if (Number.isFinite(v) && v >= 0.7 && v <= 1.3) base.strength[k] = v;
+        }
+      }
+      if (Number.isFinite(raw.seasons) && raw.seasons > 0) base.seasons = Math.floor(raw.seasons);
     }
   } catch {}
   return base;
@@ -44,7 +110,11 @@ export function saveCareer(c) {
 export function loadSeason() {
   try {
     const raw = JSON.parse(localStorage.getItem(SEASON_KEY) || 'null');
-    if (raw && ALL_CLUBS.has(raw.club) && Array.isArray(raw.rounds) && raw.table) return raw;
+    if (raw && ALL_CLUBS.has(raw.club) && Array.isArray(raw.rounds) && raw.table) {
+      if (!raw.division || !DIVISIONS[raw.division]) raw.division = 'sunday';
+      if (!raw.otherDivision || !DIVISIONS[raw.otherDivision]) raw.otherDivision = raw.division === 'premier' ? 'sunday' : 'premier';
+      return raw;
+    }
   } catch {}
   return null;
 }
@@ -56,7 +126,7 @@ export function saveSeason(s) {
   } catch {}
 }
 
-// Standard circle-method round-robin for an even number of clubs (10 clubs -> 9 rounds, 5 fixtures per round).
+// Standard circle-method round-robin for an even number of clubs (8 clubs -> 7 rounds, 4 fixtures per round).
 export function makeSchedule(clubs, rng = Math.random) {
   const list = [...clubs];
   for (let i = list.length - 1; i > 0; i--) {
@@ -78,30 +148,50 @@ export function makeSchedule(clubs, rng = Math.random) {
   return rounds;
 }
 
-export function newSeason(club, foe = 'normal', rng = Math.random) {
+const emptyTable = teams => Object.fromEntries(teams.map(k => [k, { p: 0, w: 0, l: 0, gf: 0, ga: 0, pts: 0 }]));
+
+export function newSeason(club, foe = 'normal', rng = Math.random, career = null) {
+  const pyr = repairPyramid(career?.pyramid);
+  const division = clubDivision(career, club);
+  const otherDivision = division === 'premier' ? 'sunday' : 'premier';
   const teams = LEAGUE_CLUBS.includes(club)
-    ? [...LEAGUE_CLUBS]
-    : [club, ...LEAGUE_CLUBS.slice(0, 9)];
-  const table = Object.fromEntries(teams.map(k => [k, { p: 0, w: 0, l: 0, gf: 0, ga: 0, pts: 0 }]));
+    ? [...pyr[division]]
+    : [club, ...pyr.premier.slice(0, 7)];
+  const otherTeams = [...pyr[otherDivision]];
   return {
     club,
     foe,
+    division,
+    otherDivision,
     teams,
+    otherTeams,
     rounds: makeSchedule(teams, rng),
+    otherRounds: makeSchedule(otherTeams, rng),
     round: 0,
     stage: 'league', // 'league' | 'cup' | 'done'
-    table,
+    table: emptyTable(teams),
+    otherTable: emptyTable(otherTeams),
     squad: Array.from({ length: 4 }, () => ({ goals: 0, saves: 0 })),
     history: [],
     lastRound: null,
     cup: null,
+    movement: null,
     lastResult: null,
   };
 }
 
-export function sortedTable(season) {
-  return season.teams.map(k => ({ club: k, ...season.table[k], gd: season.table[k].gf - season.table[k].ga }))
+export function sortTable(teams, table) {
+  return teams.map(k => ({ club: k, ...table[k], gd: table[k].gf - table[k].ga }))
     .sort((a, b) => b.pts - a.pts || b.gd - a.gd || b.gf - a.gf || a.club.localeCompare(b.club));
+}
+
+export function sortedTable(season) {
+  return sortTable(season.teams, season.table);
+}
+
+export function sortedOtherTable(season) {
+  if (!season?.otherTeams || !season?.otherTable) return [];
+  return sortTable(season.otherTeams, season.otherTable);
 }
 
 export function playerRank(season) {
@@ -113,6 +203,7 @@ const CUP_SUBS = ['vs 3rd in the League', 'vs 2nd in the League', 'Championship 
 
 export function nextFixture(season) {
   if (!season || season.stage === 'done') return null;
+  const div = DIVISIONS[season.division] || DIVISIONS.sunday;
   if (season.stage === 'league') {
     const fx = season.rounds[season.round]?.find(([h, a]) => h === season.club || a === season.club);
     if (!fx) return null;
@@ -120,7 +211,9 @@ export function nextFixture(season) {
     const opp = isHome ? fx[1] : fx[0];
     return {
       stage: 'league',
-      title: `Sunday League · Round ${season.round + 1} of ${season.rounds.length}`,
+      division: div.id,
+      venue: div.venue,
+      title: `${div.name} · Round ${season.round + 1} of ${season.rounds.length}`,
       subtitle: isHome ? 'Home fixture' : 'Away fixture',
       home: fx[0],
       away: fx[1],
@@ -137,6 +230,8 @@ export function nextFixture(season) {
     const diff = r === 2 ? 'boss' : r === 1 ? (season.foe === 'easy' ? 'normal' : season.foe === 'boss' ? 'boss' : 'hard') : season.foe;
     return {
       stage: 'cup',
+      division: div.id,
+      venue: 'stadium',
       title: CUP_NAMES[r],
       subtitle: season.cup.subs?.[r] || CUP_SUBS[r],
       home: season.club,
@@ -156,13 +251,19 @@ export function nextFixture(season) {
 export const TENDENCY = {
   van: { atk: 1, def: 1 }, bus: { atk: .62, def: 1.62 }, cab: { atk: .85, def: 1.18 }, fourby: { atk: .95, def: 1.06 }, mini: { atk: 1.12, def: .9 },
   tractor: { atk: 1.6, def: .62 }, rally: { atk: 1.18, def: .85 }, muscle: { atk: 1.32, def: .76 }, camper: { atk: .84, def: 1.18 }, pickup: { atk: 1.05, def: .96 },
+  icecream: { atk: 1.04, def: .96 }, tow: { atk: .78, def: 1.28 }, fiesta: { atk: 1.16, def: .86 }, abarth: { atk: 1.24, def: .81 },
+  tr6: { atk: 1.08, def: .93 }, caterham: { atk: 1.42, def: .7 },
   gt: { atk: 1.35, def: .78 }, limo: { atk: .82, def: 1.26 },
 };
 const CHANCES = 22, CHANCE = .11; // chances per side in a match, and how often a neutral one goes in
 
 // Quick computer-against-computer result: first to 3, or the leader when chances run out, or Sudden Death when level.
-export function simAiMatch(home, away, rng) {
-  const h = TENDENCY[home] || TENDENCY.van, a = TENDENCY[away] || TENDENCY.van, score = [0, 0], odds = [CHANCE * h.atk / a.def, CHANCE * a.atk / h.def];
+// Optional `strength` map nudges a club's overall form in Career mode without changing its style ratio.
+export function simAiMatch(home, away, rng, strength = null) {
+  const h = TENDENCY[home] || TENDENCY.van, a = TENDENCY[away] || TENDENCY.van;
+  const hs = strength?.[home] ? Math.sqrt(strength[home]) : 1;
+  const as = strength?.[away] ? Math.sqrt(strength[away]) : 1;
+  const score = [0, 0], odds = [CHANCE * (h.atk * hs) / (a.def * as), CHANCE * (a.atk * as) / (h.def * hs)];
   for (let n = 0; Math.max(...score) < 3 && (n < CHANCES || score[0] === score[1]); n++) {
     const first = rng() < .5 ? 0 : 1; // whoever attacks first in each spell is a coin toss, so home sides get no edge
     for (const t of [first, 1 - first]) if (rng() < odds[t]) { score[t]++; if (score[t] === 3 || n >= CHANCES) break; }
@@ -185,13 +286,56 @@ function pickBoss(career, playerClub, rng) {
   return from[Math.floor(rng() * from.length)];
 }
 
+const clampStr = v => Number(Math.max(0.85, Math.min(1.18, v)).toFixed(3));
+const RANK_DELTA = [0.028, 0.018, 0.01, 0.004, -0.004, -0.01, -0.018, -0.026];
+
+function applySeasonEnd(season, career, stand, otherStand) {
+  career.pyramid = repairPyramid(career.pyramid);
+  career.strength = { ...defaultStrength(), ...(career.strength || {}) };
+  career.seasons = (career.seasons || 0) + 1;
+
+  // Nudge club strength honestly from league finish in both divisions.
+  for (const list of [stand, otherStand]) {
+    list.forEach((row, idx) => {
+      if (!LEAGUE_CLUBS.includes(row.club)) return;
+      const cur = career.strength[row.club] ?? 1;
+      career.strength[row.club] = clampStr(cur + (RANK_DELTA[idx] ?? 0));
+    });
+  }
+
+  // Only update pyramid when both 8-team divisions exist (skip legacy 10-team saves mid-flight).
+  if (!otherStand.length) return null;
+  const premStand = season.division === 'premier' ? stand : otherStand;
+  const sunStand = season.division === 'sunday' ? stand : otherStand;
+
+  // Filter to league clubs (in case the player ran a Boss club in Premier).
+  const premLeague = premStand.map(r => r.club).filter(k => LEAGUE_CLUBS.includes(k));
+  const sunLeague = sunStand.map(r => r.club).filter(k => LEAGUE_CLUBS.includes(k));
+  const missing = LEAGUE_CLUBS.filter(k => !premLeague.includes(k) && !sunLeague.includes(k));
+  const fullPrem = [...premLeague, ...missing];
+
+  const relegated = fullPrem.slice(-2);
+  const promoted = sunLeague.slice(0, 2);
+
+  const nextPrem = [...fullPrem.slice(0, fullPrem.length - 2), ...promoted];
+  const nextSun = [...relegated, ...sunLeague.slice(2)];
+  career.pyramid = repairPyramid({ premier: nextPrem, sunday: nextSun });
+
+  return {
+    promoted,
+    relegated,
+    playerPromoted: promoted.includes(season.club),
+    playerRelegated: relegated.includes(season.club),
+  };
+}
+
 export function recordSeasonMatch(season, career, gf, ga, carStats = [], rng = Math.random) {
   const fx = nextFixture(season);
   if (!fx) return { unlockedCrown: false, unlockedBoss: null };
   const won = gf > ga;
   let unlockedCrown = false, unlockedBoss = null;
 
-  // Per-car stats for this run + career totals + Crown tracker.
+  // Per-car stats for this run + career totals + Crown tracker (only counts when this club actually wears the Crown).
   let matchSaves = 0;
   for (let i = 0; i < 4; i++) {
     const g = carStats[i]?.goals || 0, s = carStats[i]?.saves || 0;
@@ -204,7 +348,7 @@ export function recordSeasonMatch(season, career, gf, ga, carStats = [], rng = M
   career.totals.gf += gf;
   career.totals.ga += ga;
   career.totals.saves += matchSaves;
-  if (career.hat === 'crown') {
+  if (hatForClub(career, season.club) === 'crown') {
     career.crownStats.goals += gf;
     career.crownStats.saves += matchSaves;
     if (won) career.crownStats.wins++;
@@ -221,20 +365,37 @@ export function recordSeasonMatch(season, career, gf, ga, carStats = [], rng = M
         addResult(season.table, h, a, hg, ag);
         results.push({ home: h, away: a, hg, ag });
       } else {
-        const [hg, ag] = simAiMatch(h, a, rng);
+        const [hg, ag] = simAiMatch(h, a, rng, career.strength);
         addResult(season.table, h, a, hg, ag);
         results.push({ home: h, away: a, hg, ag });
       }
     }
+    // Simulate the other division in parallel.
+    const otherFx = season.otherRounds?.[season.round];
+    if (otherFx && season.otherTable) {
+      for (const [h, a] of otherFx) {
+        const [hg, ag] = simAiMatch(h, a, rng, career.strength);
+        addResult(season.otherTable, h, a, hg, ag);
+      }
+    }
+
     season.lastRound = { round: season.round + 1, results };
     season.round++;
     if (season.round >= season.rounds.length) {
       const stand = sortedTable(season);
+      const otherStand = sortedOtherTable(season);
       const rank = stand.findIndex(r => r.club === season.club) + 1;
+      season.movement = applySeasonEnd(season, career, stand, otherStand);
+
       if (rank === 1) {
+        const firstForClub = !(career.leagueWins[season.club] > 0);
         career.leagueWins[season.club] = (career.leagueWins[season.club] || 0) + 1;
-        if (!career.crown) {
-          career.crown = true;
+        if (season.division === 'premier') {
+          career.premierWins = career.premierWins || {};
+          career.premierWins[season.club] = (career.premierWins[season.club] || 0) + 1;
+        }
+        career.crown = true;
+        if (firstForClub) {
           career.hat = 'crown';
           unlockedCrown = true;
         }

@@ -29,6 +29,12 @@ const CLUB_SHAPE = {
   muscle: 'heater',
   camper: 'arch',
   pickup: 'diamond',
+  icecream: 'arch',
+  tow: 'hex',
+  fiesta: 'penn',
+  abarth: 'shield',
+  tr6: 'round',
+  caterham: 'slim',
   gt: 'slim',
   limo: 'shield',
 };
@@ -129,6 +135,44 @@ function clubArt(kind, c, d, mini) {
         <rect x="0" y="27" width="48" height="27" fill="${d}"/>
         <polyline points="8,31 24,20 40,31" fill="none" stroke="${CREAM}" stroke-width="4.5" stroke-linejoin="miter"/>
         ${mini ? '' : `<polyline points="11,39 24,30 37,39" fill="none" stroke="${GOLD}" stroke-width="3.4"/>`}`;
+    case 'icecream':
+      return `
+        <rect x="0" y="0" width="48" height="54" fill="${CREAM}"/>
+        <rect x="0" y="0" width="16" height="54" fill="${c}"/>
+        <rect x="32" y="0" width="16" height="54" fill="${d}"/>
+        <polygon points="17,27 31,27 24,45" fill="#d9a45b" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/>
+        <circle cx="24" cy="22" r="7.5" fill="${CREAM}" stroke="${INK}" stroke-width="1.6"/>
+        ${mini ? '' : `<circle cx="24" cy="15.5" r="4.5" fill="${CREAM}" stroke="${INK}" stroke-width="1.4"/>`}`;
+    case 'tow':
+      return `
+        <rect x="0" y="0" width="48" height="54" fill="${c}"/>
+        <polygon points="0,34 48,14 48,25 0,45" fill="${d}"/>
+        <polygon points="0,48 48,28 48,39 0,54" fill="${d}"/>
+        ${mini ? '' : `<path d="M24 12 V26 M24 26 A5 5 0 1 1 19 31" fill="none" stroke="${INK}" stroke-width="3.2" stroke-linecap="round"/>`}`;
+    case 'fiesta':
+      return `
+        <rect x="0" y="0" width="48" height="54" fill="${c}"/>
+        <polygon points="0,0 48,0 48,22 0,34" fill="${d}"/>
+        <polygon points="0,34 48,22 48,28 0,40" fill="${CREAM}"/>
+        ${mini ? '' : `<polygon points="12,18 36,12 32,20 16,24" fill="${c}" stroke="${INK}" stroke-width="1.4"/>`}`;
+    case 'abarth':
+      return `
+        <rect x="0" y="0" width="48" height="54" fill="${c}"/>
+        <polygon points="0,0 48,0 48,28 0,28" fill="${d}"/>
+        <rect x="0" y="26" width="48" height="4" fill="${GOLD}"/>
+        ${mini ? '' : `<path d="M24 15 V38 M17 22 Q24 19 31 22 M16 30 Q24 27 32 30" fill="none" stroke="${INK}" stroke-width="2.6" stroke-linecap="round"/>`}`;
+    case 'tr6':
+      return `
+        <rect x="0" y="0" width="48" height="54" fill="${c}"/>
+        <circle cx="24" cy="27" r="15" fill="none" stroke="${d}" stroke-width="4.5"/>
+        <rect x="8" y="24" width="32" height="6" fill="${CREAM}" stroke="${INK}" stroke-width="1.4"/>
+        ${mini ? '' : `<circle cx="24" cy="27" r="4.5" fill="${d}" stroke="${INK}" stroke-width="1.4"/>`}`;
+    case 'caterham':
+      return `
+        <rect x="0" y="0" width="48" height="54" fill="${c}"/>
+        <rect x="19" y="0" width="10" height="54" fill="${d}"/>
+        ${mini ? '' : `<path d="M16 14 H32 L21 40" fill="none" stroke="${CREAM}" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M16 14 H32 L21 40" fill="none" stroke="${INK}" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>`}`;
     case 'gt':
       return `
         <rect x="0" y="0" width="48" height="54" fill="${c}"/>

@@ -10,6 +10,10 @@
 - Online rooms now run on separate per-room servers instead of sharing a 200-player global limit.
 - Added `VAN DIESEL` to the Stadium pitchside boards, renamed Golden Goal to Sudden Death, and toned down the heavy mud and jagged chalk lines on The Park pitch.
 - Sunday League: finishing in the top 3 now qualifies for the Car Cup (1st still wins the League Title and Crown).
+- Added 6 new league clubs (16 total): 99 Whippy FC (Ice Cream Van), Tow-tal Football (Breakdown Truck), ST United (Fiesta ST), Scorpion FC (Abarth 500), Racing Green Rovers (Triumph TR6 Convertible), and Seven Stars FC (Caterham Seven).
+- Career League now runs as two 8-club divisions (Premier Division at the Stadium, Sunday League at the Park), 7 rounds per season, with 2 promoted and 2 relegated each season and both divisions simulated in parallel.
+- Club picker now groups teams by their current division in your Career pyramid and shows Crown pips on clubs you have won a league with.
+- League Crown now unlocks per club: only clubs you have won a league title with can wear it.
 
 ## 2026-12-30 — Tutorial, save replays, and club car cleanup
 - Added a Tutorial on the title screen, next to Training and Set Pieces: a real first-to-2 match against Barry.

@@ -65,7 +65,7 @@ test('There are 25 achievements, unique, dry and reachable', () => {
   assert.equal(ACHIEVEMENTS.length, 25);
   assert.equal(new Set(ACHIEVEMENTS.map(a => a.id)).size, 25);
   const everything = Object.fromEntries(Object.keys(POWERS).map(k => [k, 5]));
-  const events = Array.from({ length: 60 }, (_, i) => match({ club: LEAGUE_CLUBS[i % 10], opp: LEAGUE_CLUBS[(i + 1) % 10], ga: 0, turns: 5, items: everything, golden: true, level: 'boss', mode: ['online', 'league', 'cup'][i % 3], champion: [null, 'league', 'cup'][i % 3] }));
+  const events = Array.from({ length: 64 }, (_, i) => match({ club: LEAGUE_CLUBS[i % LEAGUE_CLUBS.length], opp: LEAGUE_CLUBS[(i + 1) % LEAGUE_CLUBS.length], ga: 0, turns: 5, items: everything, golden: true, level: 'boss', mode: ['online', 'league', 'cup'][i % 3], champion: [null, 'league', 'cup'][i % 3] }));
   const { s, got } = play([...events, ...Array.from({ length: 25 }, () => match()), ...Array.from({ length: CHALLENGE_TOTAL }, (_, i) => challenge(`c${i}`))]);
   assert.deepEqual([...got].sort(), ACHIEVEMENTS.map(a => a.id).sort());
   for (const a of ACHIEVEMENTS) { assert.equal(progressOf(a, s), a.goal, a.id); assert.equal(progressOf(a, emptyStats()), 0, a.id); assert.equal(s.unlocked[a.id], 1000); }
