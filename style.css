@@ -364,6 +364,7 @@ dd{margin:2px 0 0;color:var(--faded);font-size:13px;line-height:1.25}
 .ticket-side{display:grid;justify-items:center;gap:3px}
 .ticket-side .badge{width:34px;height:38px}
 .ticket-side b{font:800 17px/1 var(--disp);text-transform:uppercase;color:var(--ink)}
+.ticket-side .style-tag{font:700 10px/1 var(--ui);text-transform:uppercase;letter-spacing:.5px;color:var(--faded)}
 .ticket-vs{font:800 15px/1 var(--disp);color:var(--faded);text-transform:uppercase}
 .ticket-sub{margin:0!important;font:600 12px/1.2 var(--ui);color:var(--faded);text-align:center}
 .ticket .main{width:100%;min-height:42px}

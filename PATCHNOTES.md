@@ -16,6 +16,9 @@
 - League Crown now unlocks per club: only clubs you have won a league title with can wear it.
 - Match logs and season/career syncs now queue locally and retry when reconnecting or returning from the background, preventing dropped match records or stale server saves.
 - Match stats now track both home and away sides: xG (broader shot quality), xGOT (on-target shot quality), xGA and post-shot xG faced (goals prevented), assists across turns (plus long-ball and cross assists), and per-pair block filtering so pile-ups no longer overcount blocks.
+- Saved replay GIFs now use descriptive filenames with mode/season, 3-letter club codes, and score (e.g. `S1-442-3-1-BOY.gif`, `QP-VAN-2-0-BUS.gif`).
+- Added a one-word playstyle keyword to every club in the club picker, Season Hub fixture ticket, and league table tooltips.
+- Swapped home and away crowd ends so each team attacks their own fans' end, and removed the wooden sticks from handheld crowd signs so they sit held up by the crowd.
 
 ## 2026-12-30 — Tutorial, save replays, and club car cleanup
 - Added a Tutorial on the title screen, next to Training and Set Pieces: a real first-to-2 match against Barry.

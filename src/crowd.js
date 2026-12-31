@@ -12,11 +12,11 @@ export function free(g) {
   g.traverse(o => { o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); if (o.material && o.material !== PAINT && !o.userData.ink) { o.material.map?.dispose(); o.material.dispose(); } });
 }
 
-// Everything left of SPLIT is home, everything right of it is away: about 65/35 once both ends are counted.
-const SPLIT = 205, NOMANS = 17, ROWS = 7, GAP = 11, LEGS = 5, UP = 50 * Math.PI / 180, US = Math.sin(UP), UC = Math.cos(UP);
+// Everything right of SPLIT is home (behind the goal they attack), everything left is away: about 65/35 once both ends are counted.
+const SPLIT = -205, NOMANS = 17, ROWS = 7, GAP = 11, LEGS = 5, UP = 50 * Math.PI / 180, US = Math.sin(UP), UC = Math.cos(UP);
 const TOPS = ['#8f3a32', '#2c4560', '#cfa34a', '#c7c3b2', '#5d6b45', '#6b4a63', '#4a4f57', '#7d5a3c'], SKIN = ['#e7c9a5', '#c09473', '#8a5a3a', '#d7ab85'], COATS = ['#5b5e63', '#7a6a55', '#a89f8c', '#46505c'], PARKAS = ['#3d4a3c', '#33415a', '#6b4a38', '#4a4550', '#7a6a4a'], CREAM = '#f2f0e8', HIVIS = '#d9e63a';
 const rand = (s, k) => s.h * k % 1;
-const side = x => x < SPLIT ? 0 : 1;
+const side = x => x > SPLIT ? 0 : 1;
 
 // Seats on steps. The side nearest the camera stays low so it never hides the pitch.
 function terraces(rot, g) {
@@ -24,7 +24,7 @@ function terraces(rot, g) {
   for (const [ox, oz] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) { const low = ox === near[0] && oz === near[1];
     for (let r = 0; r < ROWS; r++) { const out = (ox ? AX + DEEP : AY) + 32 + r * 16, half = ox ? AY + 24 : AX + DEEP + 30 + r * 16, y = low ? -4 - r * 5 : r * 10, shade = .96 - r * .055, base = { y, shade, turn: ox ? 1 : 0, r, low };
       steps.push({ geo: box(ox ? 16 : half * 2, 12, ox ? half * 2 : 16), color: new THREE.Color('#3a3d42').multiplyScalar(.92 - r * .1), at: [ox * out, y - 6, oz * out] });
-      for (let s = -half + 6; s < half - 4; s += GAP) { const h = hash(s * 3.1 + r * 71.7 + ox * 9 + oz * 5), at = s + (r & 1) * 5; if (h < .1 || oz && Math.abs(at - SPLIT) < NOMANS) continue; seats.push({ ...base, x: ox ? ox * out : at, z: oz ? oz * out : at, h, team: ox ? (ox + 1) / 2 : side(at) }); }
+      for (let s = -half + 6; s < half - 4; s += GAP) { const h = hash(s * 3.1 + r * 71.7 + ox * 9 + oz * 5), at = s + (r & 1) * 5; if (h < .1 || oz && Math.abs(at - SPLIT) < NOMANS) continue; seats.push({ ...base, x: ox ? ox * out : at, z: oz ? oz * out : at, h, team: ox ? (1 - ox) / 2 : side(at) }); }
       if (oz) for (const k of [-1, 1]) if ((r + (k > 0)) % 2) seats.push({ ...base, x: SPLIT + k * 7, z: oz * out, h: .5, team: -1 }); } }
   g.add(new THREE.Mesh(bake(steps), toon('#ffffff', { vertexColors: true }))); return seats;
 }
@@ -35,7 +35,7 @@ function standing(rot, rows) {
   const seats = [], near = rot ? [-1, 0] : [0, 1];
   const row = (ox, oz, out, from, to, r, keep) => { const low = ox === near[0] && oz === near[1]; if (low && r) return;
     for (let s = from; s < to; s += 12) { const h = hash(s * 2.3 + r * 41.9 + ox * 13 + oz * 7), at = s + (h - .5) * 5, q = out + (low ? 7 : 0) + rand({ h }, 31) * 5; if (vn(s * .03 + ox * 17 + 50, r * 5 + oz * 9 + 30) < keep || oz && Math.abs(at - SPLIT) < 26) continue;
-      seats.push({ x: ox ? ox * q : at, z: oz ? oz * q : at, y: LEGS, h, shade: 1, turn: ox ? 1 : 0, r, low, team: ox ? (ox + 1) / 2 : side(at) }); } };
+      seats.push({ x: ox ? ox * q : at, z: oz ? oz * q : at, y: LEGS, h, shade: 1, turn: ox ? 1 : 0, r, low, team: ox ? (1 - ox) / 2 : side(at) }); } };
   for (const o of [-1, 1]) {
     for (const [end, ...r] of rows) row(end ? o : 0, end ? 0 : o, ...r);
     seats.push({ x: SPLIT, z: o * (rows[0][1] + (o === near[1] ? 8 : 1)), y: LEGS, h: .5, shade: 1, turn: 0, r: 0, low: o === near[1], team: -1 });
@@ -46,7 +46,7 @@ function standing(rot, rows) {
 export const GALLERY = { front: 34, deck: 22, back: 70, side: 70, board: { u: -112, w: 78, h: 26, y: 9 } };
 function gallery(rot) {
   const seats = [], [far, across] = rot ? [AX + DEEP, AY] : [AY, AX + DEEP], half = across + GALLERY.side - 12, split = SPLIT * across / (AX + DEEP), spot = (u, out, r, q) => seats.push({ x: rot ? far + out : u, z: rot ? u : -far - out, y: GALLERY.deck + LEGS + r * 6, shade: 1 - r * .06, turn: rot ? 1 : 0, r, low: false, mid: Math.abs(u) < across - 46, ...q });
-  for (let r = 0; r < 2; r++) for (let s = -half; s < half; s += 11.5) { const h = hash(s * 2.7 + r * 53.3), u = s + (h - .5) * 4 + r * 5; if (h < .14 + r * .12 || Math.abs(u - split) < 18 || Math.abs(u - GALLERY.board.u) < GALLERY.board.w / 2 + 4) continue; spot(u, GALLERY.front + 8 + r * 13, r, { h, team: u < split ? 0 : 1 }); }
+  for (let r = 0; r < 2; r++) for (let s = -half; s < half; s += 11.5) { const h = hash(s * 2.7 + r * 53.3), u = s + (h - .5) * 4 + r * 5; if (h < .14 + r * .12 || Math.abs(u - split) < 18 || Math.abs(u - GALLERY.board.u) < GALLERY.board.w / 2 + 4) continue; spot(u, GALLERY.front + 8 + r * 13, r, { h, team: u > split ? 0 : 1 }); }
   spot(split, GALLERY.front + 9, 0, { h: .5, team: -1 }); return seats;
 }
 // How each kind of crowd is laid out. signs: how many home and away. seated: no legs or shadows. blocks: tall things signs keep off, as [x0, x1, z0, z1, top, bottom].
@@ -116,16 +116,15 @@ export class Crowd {
     const { rot, seats, layout } = this, uv = (x, y, z) => rot ? [z, y * UC + x * US] : [x, y * UC - z * US], ends = AX + DEEP + 6, taken = [];
     const block = (x0, x1, z0, z1, h, y0 = 0) => { const p = [x0, x1].flatMap(x => [z0, z1].flatMap(z => [uv(x, y0, z), uv(x, h, z)])), u = p.map(q => q[0]), v = p.map(q => q[1]); taken.push([Math.min(...u), Math.max(...u), Math.min(...v), Math.max(...v)]); };
     block(-AX - 6, AX + 6, -AY - 6, AY + 6, 8); block(-ends, ends, -GOAL_W - 6, GOAL_W + 6, GOAL_H); for (const b of layout.blocks?.(rot) ?? []) block(...b);
-    const pole = new THREE.MeshBasicMaterial({ color: '#5a4630' }), stick = box(1.3, 1, 1.3), used = new Set(), [nx, nz] = rot ? [-1, 0] : [0, 1];
+    const used = new Set(), [nx, nz] = rot ? [-1, 0] : [0, 1];
     for (const t of [0, 1]) { const kit = kits?.[t], seed = [...(kit?.k ?? 'any')].reduce((a, q) => a * 7 + q.charCodeAt(0), t * 31) % 997, code = CLUBS[kit?.k]?.code, mine = shuffle(kit ? [...OWN[kit.k] ?? [], ...code ? [`UP THE|${code}`, `${code} 'TIL|TEATIME`] : []] : [], seed), local = shuffle(t ? AWAY : HOME, seed + 9), any = shuffle(SHARED, seed + 5).filter(q => !used.has(q));
       const every = seats.filter(s => s.team === t && !s.low && s.r < 4 && (s.mid ?? Math.abs(s.x) < AX + 10)), front = every.filter(s => s.r < 2), want = layout.signs[t]; let made = 0;
       for (let i = 0; made < want && i < 40; i++) { const text = [mine, local, any, mine, any][i % 5].shift() ?? any.shift(); if (!text) break; const f = measure(text), hw = f.w / 2, hh = f.h / 2;
         for (let n = 0; n < 70; n++) { const spots = n < 50 ? front : every, s = spots[Math.floor(hash(seed + i * 13.1 + n * 1.9) * spots.length)]; if (!s) break;
-          // Hold it clear of every head it hangs over; those people then keep their jumps small.
-          const under = seats.filter(q => { const du = rot ? q.z - s.z : q.x - s.x, dn = (q.x - s.x) * nx + (q.z - s.z) * nz; return Math.abs(du) < hw + 5 && dn > -9 && dn < 19; }), y = Math.max(...under.map(q => q.y)) + 20 + hh * .8, x = s.x + nx * 5, z = s.z + nz * 5, [u, v] = uv(x, y, z), r = [u - hw - 6, u + hw + 6, v - hh - 3, v + hh + 9];
+          // Hold it right above the fans' heads as if held up in their hands; those underneath keep their jumps small.
+          const under = seats.filter(q => { const du = rot ? q.z - s.z : q.x - s.x, dn = (q.x - s.x) * nx + (q.z - s.z) * nz; return Math.abs(du) < hw + 5 && dn > -9 && dn < 19; }), y = Math.max(...under.map(q => q.y)) + 16.5 + hh * .75, x = s.x + nx * 5, z = s.z + nz * 5, [u, v] = uv(x, y, z), r = [u - hw - 6, u + hw + 6, v - hh - 3, v + hh + 9];
           if (y - s.y > 46 || under.some(q => q.team !== t) || taken.some(q => r[0] < q[1] && r[1] > q[0] && r[2] < q[3] && r[3] > q[2])) continue;
-          const g = new THREE.Group(), face = new THREE.Mesh(new THREE.PlaneGeometry(f.w, f.h), new THREE.MeshBasicMaterial({ map: signFace(f, kit, made % 3) })), long = y - s.y - 7;
-          for (const k of f.w > 30 ? [-.36, .36] : [0]) { const p = new THREE.Mesh(stick, pole); p.scale.y = long; p.position.set(rot ? -nx * 1.6 : k * f.w, -long / 2, rot ? k * f.w : -nz * 1.6); g.add(p); }
+          const g = new THREE.Group(), face = new THREE.Mesh(new THREE.PlaneGeometry(f.w, f.h), new THREE.MeshBasicMaterial({ map: signFace(f, kit, made % 3) }));
           g.add(face); g.position.set(x, y, z); this.boards.add(g); this.signs.push({ g, face, y, team: t, h: hash(i + seed), tilt: (hash(i * 9.3 + seed + t * 5) - .5) * .22, text }); taken.push(r); used.add(text); for (const q of under) if (q.y + 34 > y - hh * .8) q.cap = true; made++; break; } }
     }
   }

@@ -878,12 +878,24 @@ function keepLog() {
 // The few seconds round this turn's save, or null. Never part of the goals, stats or season photo.
 // Online everyone works out the same save and watches on their own: nothing is sent, the clock starts when they get back to
 // aiming, and the room waits for their arrows as usual. Spectators skip it, as a launch does not wait for them.
+function clipTag() {
+  if (inSeason) {
+    const isCup = activeFx?.isCup || season?.stage === 'cup';
+    const num = isCup ? Math.max(1, career?.seasons || 1) : (career?.seasons || 0) + 1;
+    return isCup ? `S${num}-CUP` : `S${num}`;
+  }
+  if (online()) return 'ON';
+  if (tutorial) return 'TUT';
+  if (friend()) return '2P';
+  return 'QP';
+}
+
 function saveClip() {
   const save = watch.best; if (!save?.at || !(save.close || save.kind) || calm || drag || tape.length < 8 || online() && mySide() < 0) return null;
   const start = Math.max(tape[0].t, save.at - 1.2), end = Math.min(tape.at(-1).t, save.at + 1);
   return {
     start, end, goal: save.at, strike: save.at, scorer: save.team, score: [...m.score], turn: m.turn, save,
-    tape: tape.filter(f => f.t >= start - .2 && f.t <= end + .1), sfx: sfxLog.filter(e => e.t >= start && e.t <= end), moments: [], clubs: [...kinds],
+    tape: tape.filter(f => f.t >= start - .2 && f.t <= end + .1), sfx: sfxLog.filter(e => e.t >= start && e.t <= end), moments: [], clubs: [...kinds], tag: clipTag(),
   };
 }
 
@@ -937,6 +949,7 @@ function over() {
       sfx: sfxLog.filter(e => e.t >= startT && e.t <= endT).map(e => ({ ...e })),
       moments: moments.filter(e => e.t >= startT && e.t <= endT).map(e => ({ ...e })),
       clubs: [...kinds],
+      tag: clipTag(),
     };
     matchGoals.push(clip);
     if (inSeason) seasonGoalClip = clip;
@@ -1105,7 +1118,12 @@ async function exportGoalGif(clip, btn) {
     }
     const bytes = encodeGif(W, H, frames);
     const blob = new Blob([bytes], { type: 'image/gif' });
-    const fname = `proper-car-football-${clip.save ? 'save' : 'goal'}-${clip.score?.join('-') || 'clip'}.gif`;
+    const hCode = CLUBS[clip.clubs?.[0] || kinds[0]]?.code || 'HOM';
+    const aCode = CLUBS[clip.clubs?.[1] || kinds[1]]?.code || 'AWY';
+    const s0 = clip.score?.[0] ?? 0, s1 = clip.score?.[1] ?? 0;
+    const prefix = clip.tag || 'HL';
+    const suffix = clip.save ? `-save-t${clip.turn || 0}` : '';
+    const fname = `${prefix}-${hCode}-${s0}-${s1}-${aCode}${suffix}.gif`;
     const url = URL.createObjectURL(blob);
     const a = Object.assign(document.createElement('a'), { href: url, download: fname });
     document.body.appendChild(a); a.click(); a.remove();
@@ -1450,7 +1468,7 @@ function seasonSetup(pickClub = set.side, pickFoe = (BOTS[set.foe] ? set.foe : '
     const item = CLUBS[k];
     const lw = career.leagueWins[k] || 0, cw = career.cupWins[k] || 0;
     const pip = cw ? '★' : lw ? '♛' : '';
-    const tip = `${item.club}|${item.name}${lw ? ` · ${lw} League${lw > 1 ? 's' : ''}` : ''}${cw ? ` · ${cw} Cup${cw > 1 ? 's' : ''}` : ''}`;
+    const tip = `${item.club}|${item.style} · ${item.name}${lw ? ` · ${lw} League${lw > 1 ? 's' : ''}` : ''}${cw ? ` · ${cw} Cup${cw > 1 ? 's' : ''}` : ''}`;
     return `<button class="cpick" data-sclub="${k}" aria-pressed="${k === pickClub}" data-tip="${tip}">${clubBadge(k, item.c, item.d, true)}<span>${item.code}${pip ? ` ${pip}` : ''}</span></button>`;
   });
   const diffRow = PUBLIC_BOTS.map(k => botBtn('sfoe', k, pickFoe === k)).join('');
@@ -1463,7 +1481,7 @@ function seasonSetup(pickClub = set.side, pickFoe = (BOTS[set.foe] ? set.foe : '
       <div class="show" style="--c:${C.c}">
         ${clubBadge(pickClub, C.c, C.d)}
         <canvas class="face" data-club="${pickClub}" data-c="${C.c}" data-d="${C.d}"></canvas>
-        <div><b>${C.club}</b><i>${C.name} · ${curDiv.name}${C.boss ? ' · Cup Boss' : ''}${clubHasCrown(career, pickClub) ? ' · ♛' : ''}</i></div>
+        <div><b>${C.club}</b><i>${C.name} · ${C.style} · ${curDiv.name}${C.boss ? ' · Cup Boss' : ''}${clubHasCrown(career, pickClub) ? ' · ♛' : ''}</i></div>
       </div>
       ${grids}
     </div>
@@ -1602,9 +1620,9 @@ function seasonHub(page = paperPage) {
     ticketHtml = `<div class="ticket${fx.isBoss ? ' boss' : ''}">
       <span class="ticket-kicker">${fx.title} · ${pitchName} · ${BOTS[fx.difficulty].name} CPU</span>
       <div class="ticket-match">
-        <div class="ticket-side">${clubBadge(fx.home, hc.c, hc.d)}<b>${hc.club}</b></div>
+        <div class="ticket-side">${clubBadge(fx.home, hc.c, hc.d)}<b>${hc.club}</b><small class="style-tag">${hc.style}</small></div>
         <span class="ticket-vs">vs</span>
-        <div class="ticket-side">${clubBadge(fx.away, ac.c, ac.d)}<b>${ac.club}</b></div>
+        <div class="ticket-side">${clubBadge(fx.away, ac.c, ac.d)}<b>${ac.club}</b><small class="style-tag">${ac.style}</small></div>
       </div>
       <button class="main" id="kickoff">Kick off</button>
     </div>`;
@@ -1626,7 +1644,7 @@ function seasonHub(page = paperPage) {
       const isPromo = divMeta.promote > 0 && i < divMeta.promote;
       const isReleg = divMeta.relegate > 0 && i >= rows.length - divMeta.relegate;
       const cls = [highlightMe && r.club === season.club ? 'me' : '', i === 0 ? 'top1' : isPromo ? 'promo' : i < 3 ? 'top3' : '', isReleg ? 'releg' : ''].filter(Boolean).join(' ');
-      return `<div class="lrow ${cls}"><span>${i + 1}</span><span class="cname">${clubBadge(r.club, c.c, c.d, true)}<b>${c.club}</b></span><span>${r.p}</span><span>${r.w}</span><span>${r.gd > 0 ? '+' + r.gd : r.gd}</span><b>${r.pts}</b></div>`;
+      return `<div class="lrow ${cls}"><span>${i + 1}</span><span class="cname" data-tip="${c.club}|${c.style} · ${c.name}">${clubBadge(r.club, c.c, c.d, true)}<b>${c.club}</b></span><span>${r.p}</span><span>${r.w}</span><span>${r.gd > 0 ? '+' + r.gd : r.gd}</span><b>${r.pts}</b></div>`;
     }).join('')
   }</div>`;
 
@@ -1643,7 +1661,7 @@ function seasonHub(page = paperPage) {
       const state = done ? '✓' : lostHere ? '✕' : cur ? 'Next' : '';
       return `<div class="cupstep${cur ? ' cur' : ''}${done ? ' won' : ''}${lostHere ? ' lost' : ''}">
         <span class="cstep-lbl">${labels[idx]}</span>
-        <span class="cname">${clubBadge(oppId, oc.c, oc.d, true)}<b>${oc.club}</b></span>
+        <span class="cname" data-tip="${oc.club}|${oc.style} · ${oc.name}">${clubBadge(oppId, oc.c, oc.d, true)}<b>${oc.club}</b></span>
         <span class="cstep-st">${state}</span>
       </div>`;
     }).join('')
@@ -2109,14 +2127,14 @@ function lobby() {
     const gridHtml = clubGroupsHtml(k => {
       const item = SIDES[k], taken = k === clubs[1 - s];
       const pip = clubHasCrown(career, k) ? ' ♛' : '';
-      return `<button class="cpick" data-pick="${s}" data-club="${k}" aria-pressed="${k === club}"${!canPick || taken ? ' disabled' : ''} data-tip="${item.club}|${item.name} (${item.code})">${clubBadge(k, item.c, item.d, true)}<span>${item.code}${pip}</span></button>`;
+      return `<button class="cpick" data-pick="${s}" data-club="${k}" aria-pressed="${k === club}"${!canPick || taken ? ' disabled' : ''} data-tip="${item.club}|${item.style} · ${item.name} (${item.code})">${clubBadge(k, item.c, item.d, true)}<span>${item.code}${pip}</span></button>`;
     });
     return `<section class="side${isMine ? ' mine' : ''}" style="--c:${kit.c}">
       <header><span>${tag}</span><div class="slots">${seatsHtml}</div></header>
       <div class="show" style="--c:${kit.c}">
         ${clubBadge(club, C.c, C.d)}
         <canvas class="face${canPick ? ' pickable' : ''}" data-club="${club}" data-c="${kit.c}" data-d="${kit.d}"${canPick ? ` data-kit="${s}" data-tip="Switch kit|Tap to toggle between home and away colours."` : ''}></canvas>
-        <div><b>${C.club}</b><i>${C.name} · ${C.code}${kit.isAway ? ' · Away kit' : ''}</i>${canPick ? `<small class="kithint">Tap car for ${kit.isAway ? 'home' : 'away'} kit</small>` : ''}</div>
+        <div><b>${C.club}</b><i>${C.name} · ${C.style}${kit.isAway ? ' · Away kit' : ''}</i>${canPick ? `<small class="kithint">Tap car for ${kit.isAway ? 'home' : 'away'} kit</small>` : ''}</div>
       </div>
       ${gridHtml}
       ${joinBtn}
