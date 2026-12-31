@@ -9,6 +9,7 @@
 - Signed-in accounts now sync career unlocks, active seasons, and full match history to the new `carfooty-db` database.
 - Online rooms now run on separate per-room servers instead of sharing a 200-player global limit.
 - Added `VAN DIESEL` to the Stadium pitchside boards, renamed Golden Goal to Sudden Death, and toned down the heavy mud and jagged chalk lines on The Park pitch.
+- Sunday League: finishing in the top 3 now qualifies for the Car Cup (1st still wins the League Title and Crown).
 
 ## 2026-12-30 — Tutorial, save replays, and club car cleanup
 - Added a Tutorial on the title screen, next to Training and Set Pieces: a real first-to-2 match against Barry.

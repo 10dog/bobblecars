@@ -1171,7 +1171,7 @@ function bank(w, forfeit = false) {
     delete season.live;
     recordSeasonMatch(season, career, gf, ga, matchCarStats);
     saveSeason(season); saveCareer(career); pushProgress();
-    if (fx.isCup ? season.cup?.won : season.cup) champion = fx.stage;
+    if (fx.isCup ? season.cup?.won : (season.stage === 'cup' && playerRank(season) === 1)) champion = fx.stage;
     activeFx = null;
   } else if (!online() && !friend()) {
     const gf = m.score[offSeat], ga = m.score[1 - offSeat];
@@ -1391,7 +1391,7 @@ function seasonSetup(pickClub = set.side, pickFoe = (BOTS[set.foe] ? set.foe : '
   }).join('');
   const diffRow = PUBLIC_BOTS.map(k => botBtn('sfoe', k, pickFoe === k)).join('');
   menu(`<div class="lhead"><h2>Sunday League</h2>${crownBtnHtml()}</div>
-    <p class="lead">Play all 9 clubs. Finish 1st to earn the Crown and enter the 3-match Car Cup.</p>
+    <p class="lead">Play all 9 clubs. Finish 1st for the Crown, or top 3 to qualify for the 3-match Car Cup.</p>
     <div class="seasonpick">
       <div class="show" style="--c:${C.c}">
         ${clubBadge(pickClub, C.c, C.d)}
@@ -1436,7 +1436,7 @@ function paperHeadline(s, rank) {
   if (!last) {
     return {
       hed: `NEW SEASON: ${me} READY FOR OPENING DAY`,
-      deck: `9-match Sunday League · Finish 1st to qualify for the Car Cup.`,
+      deck: `9-match Sunday League · Finish top 3 to qualify for the Car Cup.`,
     };
   }
   const opp = CLUBS[last.opp].club.toUpperCase();
@@ -1448,10 +1448,9 @@ function paperHeadline(s, rank) {
     };
   }
   if (last.unlockedCrown || (s.stage === 'cup' && s.cup?.round === 0 && !s.cup.out)) {
-    return {
-      hed: `${me} CLINCH SUNDAY LEAGUE TITLE`,
-      deck: `Finished 1st (${row.w}W–${row.l}L, ${gdStr} GD) · Car Cup knockout begins next.`,
-    };
+    return rank === 1
+      ? { hed: `${me} CLINCH SUNDAY LEAGUE TITLE`, deck: `Finished 1st (${row.w}W–${row.l}L, ${gdStr} GD) · Car Cup knockout begins next.` }
+      : { hed: `${me} QUALIFY FOR THE CAR CUP`, deck: `Finished ${ord(rank)} (${row.w}W–${row.l}L, ${gdStr} GD) · Car Cup knockout begins next.` };
   }
   if (s.cup?.out) {
     return {
@@ -1555,7 +1554,7 @@ function seasonHub(page = paperPage) {
   const cupHtml = season.cup ? `<div class="cupladder"><h3>The Car Cup</h3>${
     season.cup.opps.map((oppId, idx) => {
       const oc = CLUBS[oppId];
-      const labels = ['Round 1 · vs 3rd', 'Semi-Final · vs 2nd', 'Final · Cup Boss'];
+      const labels = season.cup.labels || ['Round 1 · vs 3rd', 'Semi-Final · vs 2nd', 'Final · Cup Boss'];
       const done = season.cup.won || idx < season.cup.round;
       const lostHere = season.cup.out && idx === season.cup.round;
       const cur = season.stage === 'cup' && idx === season.cup.round;

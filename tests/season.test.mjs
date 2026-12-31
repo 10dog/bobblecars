@@ -63,6 +63,25 @@ test('Finishing 1st unlocks Crown, launches 3-match Car Cup (3rd, 2nd, Boss), an
   assert.equal(career.crownStats.saves, 3);
 });
 
+test('Finishing 2nd or 3rd qualifies for the Car Cup without unlocking the League Crown', () => {
+  const rng = detRng(19);
+  const career = defaultCareer();
+  const s = newSeason('van', 'normal', rng);
+  // Play 8 rounds, then ensure one rival sits cleanly above us for round 9 so we finish 2nd
+  for (let r = 0; r < 8; r++) recordSeasonMatch(s, career, 3, 1, [], rng);
+  const rival = s.table.bus;
+  rival.pts = 99; rival.gf = 50;
+  recordSeasonMatch(s, career, 3, 1, [], rng);
+  const stand = sortedTable(s);
+  const rank = stand.findIndex(r => r.club === s.club) + 1;
+  assert.equal(rank, 2);
+  assert.equal(s.stage, 'cup');
+  assert.equal(career.crown, false);
+  assert.equal(Object.keys(career.leagueWins).length, 0);
+  assert.ok(!s.cup.opps.includes(s.club));
+  assert.equal(s.cup.opps[1], stand[0].club);
+});
+
 test('Upgraded bot supports club playstyles, boss tier, and lastTouch attribution', () => {
   const m = new Match('qualifier', 99);
   m.kickoff('forward', 'zone');

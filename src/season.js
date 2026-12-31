@@ -138,7 +138,7 @@ export function nextFixture(season) {
     return {
       stage: 'cup',
       title: CUP_NAMES[r],
-      subtitle: CUP_SUBS[r],
+      subtitle: season.cup.subs?.[r] || CUP_SUBS[r],
       home: season.club,
       away: opp,
       opp,
@@ -238,10 +238,16 @@ export function recordSeasonMatch(season, career, gf, ga, carStats = [], rng = M
           career.hat = 'crown';
           unlockedCrown = true;
         }
+      }
+      if (rank <= 3) {
         const boss = pickBoss(career, season.club, rng);
+        const others = [2, 1, 0].filter(i => stand[i].club !== season.club);
+        const ordRank = i => (i === 0 ? '1st' : i === 1 ? '2nd' : '3rd');
         season.stage = 'cup';
         season.cup = {
-          opps: [stand[2].club, stand[1].club, boss],
+          opps: [stand[others[0]].club, stand[others[1]].club, boss],
+          subs: [`vs ${ordRank(others[0])} in the League`, `vs ${ordRank(others[1])} in the League`, 'Championship Boss'],
+          labels: [`Round 1 · vs ${ordRank(others[0])}`, `Semi-Final · vs ${ordRank(others[1])}`, 'Final · Cup Boss'],
           round: 0,
           won: false,
           out: false,
