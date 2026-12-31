@@ -378,7 +378,8 @@ function label(t) {
 function setupBoard() {
   $('#board').style.cssText = `--a:${T(0).c};--b:${T(1).c}`;
   [0, 1].forEach(t => {
-    $('#b' + t).innerHTML = clubBadge(kinds[t], T(t).c, T(t).d, true);
+    const club = SIDES[kinds[t]] || SIDES.van;
+    $('#b' + t).innerHTML = clubBadge(kinds[t], club.c, club.d, true);
     $('#c' + t).textContent = T(t).code;
   });
   $('#shout').replaceChildren();
@@ -1209,7 +1210,10 @@ function ended() {
   snd.fulltime(); snd.setAmbient(false);
   const w = m.winner;
   if (!banked) { banked = true; if (!tutorial) bank(w); }
-  const side = t => `<div class="${t === w ? 'won' : ''}" style="--c:${T(t).c}">${clubBadge(kinds[t], T(t).c, T(t).d, true)}<canvas class="face"></canvas><span>${T(t).club}<small>${label(t)}</small></span><b>${m.score[t]}</b></div>`;
+  const side = t => {
+    const club = SIDES[kinds[t]] || SIDES.van;
+    return `<div class="${t === w ? 'won' : ''}" style="--c:${T(t).c}">${clubBadge(kinds[t], club.c, club.d, true)}<canvas class="face"></canvas><span>${T(t).club}<small>${label(t)}</small></span><b>${m.score[t]}</b></div>`;
+  };
   const heading = online() ? (w === mySide() ? 'You win' : 'You lose') : friend() ? label(w) + ' wins' : w === offSeat ? 'You win' : 'You lose';
   const unlockNote = inSeason && season?.lastResult?.unlockedCrown
     ? `<p class="notice">League Champions — Crown unlocked and equipped!</p>`
@@ -2023,7 +2027,7 @@ function lobby() {
     return `<section class="side${isMine ? ' mine' : ''}" style="--c:${kit.c}">
       <header><span>${tag}</span><div class="slots">${seatsHtml}</div></header>
       <div class="show" style="--c:${kit.c}">
-        ${clubBadge(club, kit.c, kit.d)}
+        ${clubBadge(club, C.c, C.d)}
         <canvas class="face${canPick ? ' pickable' : ''}" data-club="${club}" data-c="${kit.c}" data-d="${kit.d}"${canPick ? ` data-kit="${s}" data-tip="Switch kit|Tap to toggle between home and away colours."` : ''}></canvas>
         <div><b>${C.club}</b><i>${C.name} · ${C.code}${kit.isAway ? ' · Away kit' : ''}</i>${canPick ? `<small class="kithint">Tap car for ${kit.isAway ? 'home' : 'away'} kit</small>` : ''}</div>
       </div>
