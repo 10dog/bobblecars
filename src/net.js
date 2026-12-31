@@ -1,10 +1,11 @@
-// Lightweight WebSocket client for Bobble Cars online rooms.
+// Lightweight WebSocket client for Proper Car Football online rooms.
 const HOLD = 60000;     // the room keeps a dropped player's seat this long
 const BEAT = 8000;      // between pings. Two in a row with nothing back means the line is dead
 const PATIENCE = 8000;  // the longest wait for a connection, or for an answer to a rejoin
 const STALE = 180000;   // a saved seat this old is gone. It is saved again on every beat, at worst once a minute in a hidden tab
-const KEY = 'headknockRoom', OPEN = 1;
+const KEY = 'headknockRoom', OPEN = 1, ROOM_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const nap = ms => new Promise(done => setTimeout(done, ms));
+const newCode = () => { let s = ''; const b = crypto.getRandomValues(new Uint8Array(4)); for (let i = 0; i < 4; i++) s += ROOM_CHARS[b[i] % ROOM_CHARS.length]; return s; };
 
 export class Net {
   // env can stand in for the browser's WebSocket, location, sessionStorage and localStorage in tests.
@@ -27,12 +28,14 @@ export class Net {
   get side() { return this.me ? this.me.seat : -1; }
   get isHost() { return !!(this.room && this.room.host === this.id); }
 
-  connect() {
-    if (this.ws?.readyState === OPEN) return Promise.resolve();
+  connect(roomCode = '') {
+    const clean = String(roomCode || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+    if (this.ws?.readyState === OPEN && this.wsRoom === clean) return Promise.resolve();
     this.hangUp();
+    this.wsRoom = clean;
     return new Promise((resolve, reject) => {
       const Socket = this.env.WebSocket || globalThis.WebSocket, at = this.env.location || globalThis.location;
-      const ws = new Socket(`${at.protocol === 'https:' ? 'wss:' : 'ws:'}//${at.host}${at.pathname.replace(/[^/]*$/, '')}ws`);
+      const ws = new Socket(`${at.protocol === 'https:' ? 'wss:' : 'ws:'}//${at.host}${at.pathname.replace(/[^/]*$/, '')}ws${clean ? `?room=${clean}` : ''}`);
       this.ws = ws;
       const fail = () => { clearTimeout(limit); if (this.ws === ws) this.hangUp(); reject(new Error('Could not connect to server')); };
       const limit = setTimeout(fail, PATIENCE);
@@ -94,7 +97,7 @@ export class Net {
 
   // Asks for our seat back: 'in', 'no' (it is gone), 'live' (another tab has it) or 'gone' (no answer).
   async rejoin({ code, token, soft }) {
-    try { await this.connect(); } catch { return 'gone'; }
+    try { await this.connect(code); } catch { return 'gone'; }
     return new Promise(done => {
       const limit = setTimeout(() => this.hangUp(), PATIENCE);
       this.verdict = v => { clearTimeout(limit); this.verdict = null; done(v); };
@@ -121,13 +124,14 @@ export class Net {
 
   async create(name, club, mode, pool = null, venue = 'stadium') {
     if (this.away) this.quit();
-    await this.connect();
-    this.send({ type: 'create', name, club, mode, pool, venue });
+    const code = newCode();
+    await this.connect(code);
+    this.send({ type: 'create', code, name, club, mode, pool, venue });
   }
 
   async join(code, name, club) {
     if (this.away) this.quit();
-    await this.connect();
+    await this.connect(code);
     this.send({ type: 'join', code, name, club });
   }
 

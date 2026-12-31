@@ -1,4 +1,4 @@
-# Bobble Cars — Agent Guide
+# Proper Car Football (carfooty) — Agent Guide
 
 Turn-based car football. Plain ES modules, zero build step. The only runtime dependency is Three.js, loaded from a CDN by the import map in `index.html`.
 
@@ -35,6 +35,7 @@ Turn-based car football. Plain ES modules, zero build step. The only runtime dep
 ## Invariants
 
 - Keep `src/rules.js` 100% deterministic so forecast, replay, and future multiplayer stay in sync.
+- Pre-launch dev: prefer clean renames and schema changes over legacy workarounds; flag any data wipe plainly up front.
 - One camera, in `src/stage.js`. Pitch `(x, y, height)` is world `(x, height, z)`; models face +X.
 - Keep cars, props, and wear cosmetic: they read the match state and never change it.
 - Anything that changes a match outside the `Match` rules (such as a one-turn crate pool) must go in the match log and be honoured by `openTurn()` in `src/replays.js`, or replays drift.

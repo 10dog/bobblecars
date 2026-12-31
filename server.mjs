@@ -1,4 +1,4 @@
-// Zero-dependency static + WebSocket room server for Bobble Cars.
+// Zero-dependency static + WebSocket room server for Proper Car Football.
 // Supports 1v1, 2vCPU co-op (2 players sharing a side, 2 cars each), and 2v2.
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';

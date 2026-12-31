@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { handleAccounts, isAccountPath } from '../accounts.mjs';
 
 const ORIGIN = 'https://games.10dog.com', BASE = '/proper-car-footy', DAY = 86400e3, T0 = Date.UTC(2026, 11, 30);
-const MIGRATION = readFileSync(new URL('../migrations/0001_accounts.sql', import.meta.url), 'utf8');
+const MIGRATION = readFileSync(new URL('../migrations/0001_accounts.sql', import.meta.url), 'utf8') + '\n' + readFileSync(new URL('../migrations/0002_carfooty_v2.sql', import.meta.url), 'utf8');
 
 // Just enough of D1 on top of node:sqlite. before() runs once ahead of the next write, to play the part of another tab.
 function fakeD1() {
@@ -260,4 +260,16 @@ test('The profile works offline, then sends everything once when a server turns 
   await initProfile(); assert.equal(local().queue.length, 0); assert.equal(local().stats.played, 4); assert.equal(JSON.parse(env.DB.rows()[0].stats).played, 4);
 
   b.jar.clear(); recordEvent(win()); await idle(); assert.equal(local().queue.length, 0); assert.equal(env.DB.rows().length, 2); // lost cookie: carries on as a new guest
+});
+
+test('Progress and match logs save to accounts, matches, and match_players', async () => {
+  const env = makeEnv(), b = browser(env); await b.me();
+  const pRes = await b.go('/api/progress', { method: 'POST', body: { career: { crown: true, hat: 'crown' }, season: { club: 'van', round: 2 }, cosmetics: { hat: 'crown' } } });
+  assert.equal(pRes.status, 200);
+  const me = await b.me();
+  assert.equal(me.career.crown, true); assert.equal(me.season.round, 2); assert.equal(me.cosmetics.hat, 'crown');
+  const mRes = await b.go('/api/match', { method: 'POST', body: { id: 'm-1', kind: 'league', mode: 'qualifier', venue: 'park', home_club: 'van', away_club: 'bus', home_goals: 3, away_goals: 1, turns: 18, winner: 0, side: 0, players: { home: 'You', away: 'CPU' }, stats: { xg: 2.1 }, log: { v: 1, kicks: [] } } });
+  assert.equal(mRes.status, 200);
+  assert.equal(env.DB.db.prepare('SELECT count(*) as n FROM matches').get().n, 1);
+  assert.equal(env.DB.db.prepare('SELECT count(*) as n FROM match_players').get().n, 1);
 });

@@ -22,17 +22,17 @@ export function paintPark(GX, GY, past) {
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     const x = i + .5 - GX, y = j + .5 - GY, ax = Math.abs(x), ay = Math.abs(y), r = Math.hypot(x, y), d = (BAY[(j & 3) * 4 + (i & 3)] + .5) / 16, e = -past(x, y); let c, m = 1;
     if (e > 0 || ax < AX + DEEP && ay < GOAL_W) {
-      const mouth = ay < GOAL_W && ax > AX - 30, trim = e < TRIM && !mouth, wob = (vn(x * .03 + 3, y * .03 + 8) - .5) * 6 + (vn(x * .11, y * .11 + 5) - .5) * 1.6, thick = 1.1 + vn(x * .08 + 20, y * .08) * 1.1, on = (a, b) => Math.abs(a - b + wob) < thick;
+      const mouth = ay < GOAL_W && ax > AX - 30, trim = e < TRIM && !mouth, wob = (vn(x * .025 + 3, y * .025 + 8) - .5) * 1.8 + (vn(x * .11, y * .11 + 5) - .5) * .5, thick = 1.2 + vn(x * .08 + 20, y * .08) * .5, on = (a, b) => Math.abs(a - b + wob) < thick;
       const white = ax < AX && (on(x, 0) && !trim || on(r, 71) || r + wob < 5.5) || Math.abs(ax - AX + 1) < 1.7 && ay < GOAL_W || !mouth && on(e, TRIM) || on(ax, 235) && ay < 137 || on(ay, 136) && ax > 234 && ax < AX || on(Math.hypot(x, ay - AY + TRIM), 29) && !trim;
       const n = vn(x * .05 + 40, y * .05 + 9) * .55 + vn(x * .3, y * .3) * .45, big = vn(x * .016 + 27, y * .016 + 13), dry = vn(x * .024 + 71, y * .024 + 60);
-      const worn = Math.max(1.2 - Math.hypot((ax - AX + 8) / 120, y / 135), 1.05 - r / 105, .7 - ay / 170 + (big - .5) * .9, (big - .42) * 1.7, .56 - Math.abs(e - 24) / 40 + (big - .5) * .5, 0);
-      c = col(dry > .62 + d * .06 ? '#6d7037' : Math.floor((x + AX) / 55) & 1 ? '#486030' : '#506a34'); m = 1 + (Math.floor((n - .5) * 4 + d) - .5) * .07;
-      const mud = worn * (n + .36), wet = vn(x * .034 + 90, y * .034 + 50) + (n - .5) * .16;
-      if (mud > .36 + d * .12) { c = col('#75603d'); m = .94 + n * .14; } if (mud > .56 + d * .1) { c = col('#5f4c30'); m = .92 + n * .18; } if (mud > .8 + d * .1) c = col('#4e3d27');
-      if (mud > .4) for (const [k, f, p] of RUTS) { const q = Math.abs(y - k - Math.sin(x * f + p) * 46), z = Math.min(q, Math.abs(q - 14)); if (z < 2.1) m *= (x + Math.floor(z)) & 2 ? .8 : .88; }
-      if (mud > .5 && wet > .77) { c = col(wet > .81 && wet < .822 || wet > .84 && n > .56 ? '#8f9488' : wet < .785 ? '#43351f' : '#5d5c50'); m = 1; }
+      const worn = Math.max(.95 - Math.hypot((ax - AX + 8) / 96, y / 105), .72 - r / 85, .36 - ay / 160 + (big - .5) * .45, (big - .62) * 1.1, .34 - Math.abs(e - 24) / 36 + (big - .5) * .3, 0);
+      c = col(dry > .72 + d * .06 ? '#646e38' : Math.floor((x + AX) / 55) & 1 ? '#486030' : '#506a34'); m = 1 + (Math.floor((n - .5) * 4 + d) - .5) * .06;
+      const mud = worn * (n + .3), wet = vn(x * .034 + 90, y * .034 + 50) + (n - .5) * .16;
+      if (mud > .48 + d * .12) { c = col('#6e5c3b'); m = .94 + n * .12; } if (mud > .68 + d * .1) { c = col('#5c4a30'); m = .92 + n * .16; } if (mud > .88 + d * .1) c = col('#4e3d27');
+      if (mud > .52) for (const [k, f, p] of RUTS) { const q = Math.abs(y - k - Math.sin(x * f + p) * 46), z = Math.min(q, Math.abs(q - 14)); if (z < 2.1) m *= (x + Math.floor(z)) & 2 ? .84 : .9; }
+      if (mud > .65 && wet > .82) { c = col(wet > .85 && wet < .862 || wet > .88 && n > .56 ? '#8f9488' : wet < .835 ? '#43351f' : '#5d5c50'); m = 1; }
       if (ax > AX) { c = col('#57462d'); m = .84 + n * .24; }
-      if (white && hash(i * 7.3 + j * 3.1) > .06 + Math.min(.62, worn * .5)) { c = col('#dfdbc8'); m = .94 + d * .06; }
+      if (white && hash(i * 7.3 + j * 3.1) > .04 + Math.min(.32, worn * .28)) { c = col('#e4e0ce'); m = .95 + d * .05; }
     } else { const q = (mod(y) * TILE + mod(x)) * 4; c = [R[q], R[q + 1], R[q + 2]]; if (e > -7 && hash(i + j * 9.7) < .55 + e * .07) c = col('#6b5838'); }
     const q = (j * w + i) * 4; D[q] = c[0] * m; D[q + 1] = c[1] * m; D[q + 2] = c[2] * m; D[q + 3] = 255;
   }

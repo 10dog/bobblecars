@@ -32,11 +32,12 @@ export class Rooms extends DurableObject {
 
 export default {
   fetch(req, env) {
-    const { pathname } = new URL(req.url);
+    const url = new URL(req.url), { pathname } = url;
     if (isAccountPath(pathname)) return handleAccounts(req, env);
     if (pathname !== '/proper-car-footy/ws') return env.ASSETS.fetch(req);
     if (req.headers.get('Upgrade') !== 'websocket') return new Response('Not found', { status: 404 });
-    // Named after the published version, so an update never lands on a server still running old code.
-    return env.ROOMS.get(env.ROOMS.idFromName(env.VERSION.id)).fetch(req);
+    // One Durable Object per room code, scoped to the published version so updates never land on old room code.
+    const room = (url.searchParams.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+    return env.ROOMS.get(env.ROOMS.idFromName(room ? `${env.VERSION.id}:${room}` : env.VERSION.id)).fetch(req);
   },
 };

@@ -252,7 +252,8 @@ export function handleMsg(client, msg) {
 
   if (type === 'create') {
     leaveRoom(client);
-    const code = makeCode();
+    const want = typeof msg.code === 'string' ? msg.code.trim().toUpperCase() : '';
+    const code = /^[A-Z0-9]{4}$/.test(want) && !rooms.has(want) ? want : makeCode();
     client.name = String(msg.name || 'Player 1').slice(0, 18);
     client.seat = -1;
     client.ready = false;

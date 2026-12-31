@@ -160,7 +160,7 @@ export const TENDENCY = {
 };
 const CHANCES = 22, CHANCE = .11; // chances per side in a match, and how often a neutral one goes in
 
-// Quick computer-against-computer result: first to 3, or the leader when chances run out, or Golden Goal when level.
+// Quick computer-against-computer result: first to 3, or the leader when chances run out, or Sudden Death when level.
 export function simAiMatch(home, away, rng) {
   const h = TENDENCY[home] || TENDENCY.van, a = TENDENCY[away] || TENDENCY.van, score = [0, 0], odds = [CHANCE * h.atk / a.def, CHANCE * a.atk / h.def];
   for (let n = 0; Math.max(...score) < 3 && (n < CHANCES || score[0] === score[1]); n++) {

@@ -147,7 +147,7 @@ export const ACHIEVEMENTS = [
   { id: 'goals-150', name: 'Goal Machine, Some Rust', text: 'Score 150 goals.', goal: 150, of: s => s.gf },
   { id: 'margin-3', name: 'Mercy Rule', text: 'Win by three goals or more.', goal: 3, of: s => s.best.margin },
   { id: 'fast-6', name: 'Beat the Traffic', text: 'Score three and win inside 6 turns.', goal: 1, of: s => s.best.fast && s.best.fast <= 6 ? 1 : 0 },
-  { id: 'golden', name: 'Next Goal Wins', text: 'Win a match in Golden Goal.', goal: 1, of: s => s.goldenWins },
+  { id: 'golden', name: 'Next Goal Wins', text: 'Win a match in Sudden Death.', goal: 1, of: s => s.goldenWins },
   { id: 'saves-10', name: 'Safe Pair of Bumpers', text: 'Make 10 saves.', goal: 10, of: s => s.saves },
   { id: 'saves-100', name: 'Wrote Off the Goalkeeper', text: 'Make 100 saves.', goal: 100, of: s => s.saves },
   { id: 'clean-1', name: 'Nil, Thank You', text: 'Win without letting one in.', goal: 1, of: s => s.cleanSheets },

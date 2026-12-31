@@ -2,7 +2,7 @@
 // Network-first for app files so live updates land immediately; falls back to cache offline.
 // Never caches /api/ or WebSocket requests.
 
-const CACHE = 'pcf-pwa-v1';
+const CACHE = 'pcf-pwa-__BUILD__';
 const PRECACHE = [
   './',
   './index.html',

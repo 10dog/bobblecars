@@ -453,7 +453,7 @@ async function hosting(b, tab = b.tab()) {
 test('net: a lost connection comes back by itself', async t => {
   clocked(t);
   const b = browser(), a = await hosting(b), { id } = a.n;
-  assert.equal(b.net.sockets[0].url, 'wss://x.test/game/ws');
+  assert.equal(b.net.sockets[0].url, `wss://x.test/game/ws?room=${a.n.room.code}`);
   assert.equal(a.n.room.venue, 'park');
   b.net.up = false; b.cut(); await flush();
   assert.deepEqual(a.types(), ['reconnecting']);

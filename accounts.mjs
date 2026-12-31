@@ -5,7 +5,7 @@ import { applyEvent, cleanEvent, emptyStats, mergeStats, tidyStats } from './src
 const BASE = '/proper-car-footy', HOME = `${BASE}/`, CALLBACK = `${BASE}/auth/google/callback`;
 const SESSION = 'pcf_session', OAUTH = 'pcf_oauth';
 const DAY = 86400, SESSION_AGE = 400 * DAY, RENEW_AFTER = 7 * DAY, OAUTH_AGE = 600; // seconds; 400 days is the most browsers allow
-const MAX_BODY = 4096, TRIES = 8;
+const MAX_BODY = 4096, MAX_BIG_BODY = 196608, TRIES = 8;
 
 class Refused extends Error { constructor(status, code, headers) { super(code); Object.assign(this, { status, headers }); } }
 
@@ -50,9 +50,15 @@ const sessionCookie = async (env, id, now) => {
 const endSession = cookie(SESSION, '', 0);
 
 // --- Database ---
-const byId = (env, id) => env.DB.prepare('SELECT id, google_sub, name, stats, rev FROM accounts WHERE id = ?').bind(id).first();
-const byGoogle = (env, sub) => env.DB.prepare('SELECT id, google_sub, name, stats, rev FROM accounts WHERE google_sub = ?').bind(sub).first();
+const byId = (env, id) => env.DB.prepare('SELECT id, google_sub, name, stats, career, season, cosmetics, rev FROM accounts WHERE id = ?').bind(id).first();
+const byGoogle = (env, sub) => env.DB.prepare('SELECT id, google_sub, name, stats, career, season, cosmetics, rev FROM accounts WHERE google_sub = ?').bind(sub).first();
 const statsOf = row => { try { return tidyStats(JSON.parse(row.stats)); } catch { return emptyStats(); } };
+const jsonOr = (text, fallback) => { if (!text) return fallback; try { const v = JSON.parse(text); return v && typeof v === 'object' ? v : fallback; } catch { return fallback; } };
+const progressOfRow = row => ({
+  career: jsonOr(row?.career, null),
+  season: jsonOr(row?.season, null),
+  cosmetics: jsonOr(row?.cosmetics, {}),
+});
 
 // One write per event. If another tab saved in between, the revision no longer matches, nothing is written, and we go again from the new copy.
 async function saveEvent(env, id, event, now) {
@@ -78,9 +84,14 @@ async function link(env, guestId, { sub, name }, now) {
     if (known) {
       // Both or neither: the guest only goes if both rows are still as read, and the total is only written once the guest has gone.
       const total = JSON.stringify(mergeStats(statsOf(known), statsOf(guest), now));
+      const keepCareer = known.career && known.career !== '{}' ? known.career : (guest.career || '{}');
+      const keepSeason = known.season || guest.season || null;
+      const keepCosmetics = known.cosmetics && known.cosmetics !== '{}' ? known.cosmetics : (guest.cosmetics || '{}');
       const [gone] = await env.DB.batch([
         env.DB.prepare('DELETE FROM accounts WHERE id = ?1 AND rev = ?2 AND google_sub IS NULL AND EXISTS (SELECT 1 FROM accounts WHERE id = ?3 AND rev = ?4)').bind(guest.id, guest.rev, known.id, known.rev),
-        env.DB.prepare('UPDATE accounts SET stats = ?1, name = ?2, rev = rev + 1, updated_at = ?3 WHERE id = ?4 AND rev = ?5 AND NOT EXISTS (SELECT 1 FROM accounts WHERE id = ?6)').bind(total, name, now, known.id, known.rev, guest.id),
+        env.DB.prepare('UPDATE accounts SET stats = ?1, name = ?2, career = ?3, season = ?4, cosmetics = ?5, rev = rev + 1, updated_at = ?6 WHERE id = ?7 AND rev = ?8 AND NOT EXISTS (SELECT 1 FROM accounts WHERE id = ?9)').bind(total, name, keepCareer, keepSeason, keepCosmetics, now, known.id, known.rev, guest.id),
+        env.DB.prepare('UPDATE OR IGNORE match_players SET account_id = ?1 WHERE account_id = ?2').bind(known.id, guest.id),
+        env.DB.prepare('DELETE FROM match_players WHERE account_id = ?1').bind(guest.id),
       ]);
       if (gone.meta.changes) return known.id;
       continue;
@@ -88,10 +99,16 @@ async function link(env, guestId, { sub, name }, now) {
     // A new id, so a guest cookie from before signing in is worth nothing afterwards.
     const id = crypto.randomUUID();
     try {
-      const { meta } = await (guest
-        ? env.DB.prepare('UPDATE accounts SET id = ?1, google_sub = ?2, name = ?3, rev = rev + 1, updated_at = ?4 WHERE id = ?5 AND google_sub IS NULL').bind(id, sub, name, now, guest.id)
-        : env.DB.prepare('INSERT INTO accounts (id, google_sub, name, stats, rev, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, 1, ?5, ?5)').bind(id, sub, name, JSON.stringify(emptyStats()), now)).run();
-      if (meta.changes) return id;
+      if (guest) {
+        const [upd] = await env.DB.batch([
+          env.DB.prepare('UPDATE accounts SET id = ?1, google_sub = ?2, name = ?3, rev = rev + 1, updated_at = ?4 WHERE id = ?5 AND google_sub IS NULL').bind(id, sub, name, now, guest.id),
+          env.DB.prepare('UPDATE OR IGNORE match_players SET account_id = ?1 WHERE account_id = ?2').bind(id, guest.id),
+        ]);
+        if (upd.meta.changes) return id;
+      } else {
+        const { meta } = await env.DB.prepare('INSERT INTO accounts (id, google_sub, name, stats, rev, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, 1, ?5, ?5)').bind(id, sub, name, JSON.stringify(emptyStats()), now).run();
+        if (meta.changes) return id;
+      }
     } catch (e) { if (!/unique/i.test(e.message) || n === TRIES - 1) throw e; } // the same person signing in twice at once
   }
   throw new Refused(503, 'busy');
@@ -103,18 +120,56 @@ const hasGoogle = env => !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
 
 function sameOrigin(req, url) { if (req.headers.get('Origin') !== url.origin) throw new Refused(403, 'wrong origin'); }
 
-async function readJson(req) {
+async function readJson(req, limit = MAX_BODY) {
   if (!/^application\/json\s*(;|$)/i.test(req.headers.get('Content-Type') || '')) throw new Refused(415, 'json only');
-  if (Number(req.headers.get('Content-Length')) > MAX_BODY) throw new Refused(413, 'too big');
+  if (Number(req.headers.get('Content-Length')) > limit) throw new Refused(413, 'too big');
   const read = new TextDecoder(); let size = 0, text = '';
-  for await (const part of req.body || []) { if ((size += part.length) > MAX_BODY) throw new Refused(413, 'too big'); text += read.decode(part, { stream: true }); }
+  for await (const part of req.body || []) { if ((size += part.length) > limit) throw new Refused(413, 'too big'); text += read.decode(part, { stream: true }); }
   try { return JSON.parse(text + read.decode()); } catch { throw new Refused(400, 'bad json'); }
 }
 
 async function me({ req, env, now }) {
   const who = await session(req, env, now), id = who?.id || crypto.randomUUID(), row = who && await byId(env, id);
   const fresh = !who || now / 1000 - who.iat > RENEW_AFTER ? { 'Set-Cookie': await sessionCookie(env, id, now) } : {};
-  return json({ account: { guest: !row?.google_sub, name: row?.google_sub ? row.name : null }, stats: row ? statsOf(row) : emptyStats(), google: hasGoogle(env) }, 200, fresh);
+  const { career, season, cosmetics } = progressOfRow(row);
+  return json({ account: { guest: !row?.google_sub, name: row?.google_sub ? row.name : null }, stats: row ? statsOf(row) : emptyStats(), career, season, cosmetics, google: hasGoogle(env) }, 200, fresh);
+}
+
+async function progress({ req, env, url, now }) {
+  sameOrigin(req, url);
+  const who = await session(req, env, now); if (!who) throw new Refused(401, 'no session');
+  const body = await readJson(req, MAX_BIG_BODY);
+  if (!body || typeof body !== 'object') throw new Refused(400, 'bad progress');
+  const row = await byId(env, who.id);
+  const career = 'career' in body ? JSON.stringify(body.career && typeof body.career === 'object' ? body.career : {}) : (row?.career || '{}');
+  const season = 'season' in body ? (body.season && typeof body.season === 'object' ? JSON.stringify(body.season) : null) : (row?.season ?? null);
+  const cosmetics = 'cosmetics' in body ? JSON.stringify(body.cosmetics && typeof body.cosmetics === 'object' ? body.cosmetics : {}) : (row?.cosmetics || '{}');
+  await env.DB.prepare(`INSERT INTO accounts (id, stats, career, season, cosmetics, rev, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, 1, ?6, ?6)
+    ON CONFLICT (id) DO UPDATE SET career = excluded.career, season = excluded.season, cosmetics = excluded.cosmetics, rev = rev + 1, updated_at = excluded.updated_at`)
+    .bind(who.id, JSON.stringify(emptyStats()), career, season, cosmetics, now).run();
+  return json({ ok: true });
+}
+
+const cleanStr = (v, max = 32, fallback = '') => typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : fallback;
+const cleanInt = (v, fallback = 0) => Number.isInteger(v) && v >= 0 && v <= 99999 ? v : fallback;
+
+async function recordMatch({ req, env, url, now }) {
+  sameOrigin(req, url);
+  const who = await session(req, env, now); if (!who) throw new Refused(401, 'no session');
+  const m = await readJson(req, MAX_BIG_BODY);
+  const id = cleanStr(m?.id, 64);
+  if (!id || !cleanStr(m?.home_club, 24) || !cleanStr(m?.away_club, 24)) throw new Refused(400, 'bad match');
+  const side = m.side === 0 || m.side === 1 ? m.side : 0;
+  const winner = m.winner === 0 || m.winner === 1 ? m.winner : null;
+  await env.DB.batch([
+    env.DB.prepare(`INSERT OR IGNORE INTO matches (id, at, version, kind, mode, venue, home_club, away_club, home_goals, away_goals, turns, winner, forfeit, players, stats, log)
+      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)`)
+      .bind(id, Number.isFinite(m.at) ? Math.floor(m.at) : now, cleanStr(m.version, 16, '1'), cleanStr(m.kind, 16, 'quick'), cleanStr(m.mode, 16, 'qualifier'),
+        cleanStr(m.venue, 16, 'stadium'), cleanStr(m.home_club, 24), cleanStr(m.away_club, 24), cleanInt(m.home_goals), cleanInt(m.away_goals),
+        cleanInt(m.turns), winner, m.forfeit ? 1 : 0, JSON.stringify(m.players || {}), JSON.stringify(m.stats || {}), m.log ? JSON.stringify(m.log) : null),
+    env.DB.prepare('INSERT OR IGNORE INTO match_players (match_id, account_id, side) VALUES (?1, ?2, ?3)').bind(id, who.id, side),
+  ]);
+  return json({ ok: true });
 }
 
 async function stats({ req, env, url, now }) {
@@ -127,7 +182,10 @@ async function stats({ req, env, url, now }) {
 async function forget({ req, env, url, now }) {
   sameOrigin(req, url);
   const who = await session(req, env, now);
-  if (who) await env.DB.prepare('DELETE FROM accounts WHERE id = ?').bind(who.id).run();
+  if (who) await env.DB.batch([
+    env.DB.prepare('DELETE FROM match_players WHERE account_id = ?').bind(who.id),
+    env.DB.prepare('DELETE FROM accounts WHERE id = ?').bind(who.id),
+  ]);
   return json({ ok: true }, 200, { 'Set-Cookie': endSession });
 }
 
@@ -175,6 +233,8 @@ async function fromGoogle(ctx) {
 const ROUTES = {
   '/api/me': ['GET', me, true],
   '/api/stats': ['POST', stats, true],
+  '/api/progress': ['POST', progress, true],
+  '/api/match': ['POST', recordMatch, true],
   '/api/delete': ['POST', forget, true],
   '/auth/logout': ['POST', logout],
   '/auth/google': ['GET', toGoogle],

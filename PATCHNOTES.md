@@ -1,5 +1,15 @@
 # Patch Notes
 
+## 2026-12-31 — Fullscreen PWA, League resume, formation peek, and pitch polish
+- Installed mobile apps now launch fullscreen without top/bottom bars or repeated "Viewing full screen" popups when tapping menu buttons.
+- Added an in-app update banner so installed apps show a one-tap reload pill when a new build lands.
+- Formation picker: hold down anywhere outside the formation box to fade it out and see the pitch behind it.
+- Sunday League and Car Cup matches now save after every turn and automatically resume where you left off if you close or reload the app.
+- Added Pause -> Abandon match (0–3 forfeit) for League and Cup matches.
+- Signed-in accounts now sync career unlocks, active seasons, and full match history to the new `carfooty-db` database.
+- Online rooms now run on separate per-room servers instead of sharing a 200-player global limit.
+- Added `VAN DIESEL` to the Stadium pitchside boards, renamed Golden Goal to Sudden Death, and toned down the heavy mud and jagged chalk lines on The Park pitch.
+
 ## 2026-12-30 — Tutorial, save replays, and club car cleanup
 - Added a Tutorial on the title screen, next to Training and Set Pieces: a real first-to-2 match against Barry.
   - Turns 1 to 3 have no clock, and Barry draws his arrows on the pitch so you can see his plan and react to it.

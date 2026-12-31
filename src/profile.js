@@ -9,7 +9,7 @@ const $ = q => document.querySelector(q);
 const esc = s => String(s).replace(/[&<>"'|]/g, c => `&#${c.charCodeAt(0)};`);
 
 // link: 'on' talking to the server, 'off' there is no account server here, 'down' there is one but it did not answer.
-let link = 'off', google = false, account = null, flushing = null;
+let link = 'off', google = false, account = null, flushing = null, serverProgress = null;
 
 // Always read fresh before changing anything: another tab may have saved since.
 let memory = null; // stands in when storage is blocked
@@ -32,6 +32,7 @@ async function hello() {
     if (!res.ok) { link = res.status >= 500 && me.error !== 'accounts are off' ? 'down' : 'off'; return false; }
     if (!me.account || !me.stats) { link = 'off'; return false; }
     link = 'on'; account = me.account; google = !!me.google;
+    serverProgress = { career: me.career || null, season: me.season || null, cosmetics: me.cosmetics || {} };
     adopt(me.stats, load().queue);
     return true;
   } catch { link = 'down'; return false; }
@@ -54,7 +55,16 @@ const flush = () => flushing ??= (async () => {
   } catch { link = 'down'; return false; } finally { flushing = null; }
 })();
 
-export async function initProfile() { try { if (await hello()) await flush(); } catch {} }
+export async function initProfile() { try { if (await hello()) await flush(); } catch {} return serverProgress; }
+export function getServerProgress() { return serverProgress; }
+export function syncProgress(body) {
+  if (link !== 'on') return;
+  post('api/progress', body).catch(() => {});
+}
+export function recordMatch(match) {
+  if (link !== 'on') return;
+  post('api/match', match).catch(() => {});
+}
 
 // Counts it here at once and returns any achievements it earned; the server hears about it in the background.
 export function recordEvent(event) {
