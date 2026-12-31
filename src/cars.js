@@ -7,7 +7,7 @@ export const CLUBS = {
   bus: { name: 'Double Decker', club: 'Double Deckers', code: 'BUS', c: '#d9342b', d: '#6b1614', away: { c: '#45a56c', d: '#154028' } },
   cab: { name: 'Black Cab', club: 'Black Cabs', code: 'CAB', c: '#30353d', d: '#14171c', away: { c: '#8f2d45', d: '#3d121d' } },
   fourby: { name: '4x4', club: '4x4x2s', code: '442', c: '#4f86d9', d: '#1e3660', away: { c: '#d9b878', d: '#5c4520' } },
-  mini: { name: 'Mini', club: 'The Minis', code: 'MIN', c: '#38b6d9', d: '#195470', away: { c: '#f0c430', d: '#755710' } },
+  mini: { name: 'Mini', club: 'The Minis', code: 'MIN', c: '#38b6d9', d: '#195470', away: { c: '#c8d628', d: '#1d2026' } },
   tractor: { name: 'Tractor', club: 'Tractor Boys', code: 'TRA', c: '#379a46', d: '#e8c238', away: { c: '#c9382b', d: '#e8dfc5' } },
   rally: { name: '90s Rally', club: 'The Boy Racers', code: 'BOY', c: '#2d62d9', d: '#e3b530', away: { c: '#dde3ea', d: '#c92a2a' } },
   muscle: { name: 'Muscle Car', club: 'Muscle Car Soccer Club', code: 'MSC', c: '#e6562e', d: '#691f10', away: { c: '#2b4c8c', d: '#142342' } },
@@ -258,27 +258,39 @@ const MODELS = {
   }),
 
   // Classic compact Mini: stubby wheelbase, contrast white roof, twin bonnet stripes, round lamps.
-  mini: (c, d) => ({
-    axF: 8.6, axR: -8.6, halfW: 6.9, fx: 13.6, rx: -13.6,
-    lid: [[4.8, 8.8], [13.0, 7.4], 10.4, [1.5, 1.5, 2.2]],
-    bumper: CHROME,
-    parts: [
-      lower(c, [[-13.2, 3.0], [13.2, 3.0], [13.6, 7.4], [4.8, 8.9], [-13.4, 8.9]], 13.8, .05),
-      ...cabin(c, [-12.2, -10.2, 1.8, 5.0], 8.8, 14.4, 13.2, .14, [[-9.6, -8.4, -3.4, -3.4], [-2.2, -2.2, 1.0, 3.8]]),
-      // Classic contrast white roof cap
-      part(box(12.6, .75, 11.6), WHITE, [-4.2, 14.55, 0]),
-      // Chunky black arch flares + lower sill
-      ...arch(TRIM, 8.6, 6.9, { t: .8 }),
-      ...arch(TRIM, -8.6, 6.9, { t: .8 }),
-      part(box(26.4, .9, 14.0), d, [0, 4.6, 0]),
-      // Cute round headlights + wide chrome grille
-      ...lamp(13.4, 6.7, 4.7, 1.55),
-      part(box(.9, 2.0, 5.6), CHROME, [13.4, 6.1, 0]),
-      part(box(1.0, 1.3, 4.8), TRIM, [13.45, 6.1, 0]),
-      ...twin(box(.9, 2.2, 1.6), RED, [-13.2, 6.5, 5.2]),
-      ...underbody(26.5, 6.9, 8.6, -8.6),
-    ],
-  }),
+  // Away kit: Citron lime-green with matte black bonnet, body-coloured roof, and a brass padlock on the driver's door.
+  mini: (c, d) => {
+    const bean = c === CLUBS.mini.away.c;
+    return {
+      axF: 8.6, axR: -8.6, halfW: 6.9, fx: 13.6, rx: -13.6,
+      lid: bean ? [[4.8, 8.8], [13.0, 7.4], 10.4] : [[4.8, 8.8], [13.0, 7.4], 10.4, [1.5, 1.5, 2.2]],
+      lidColor: bean ? TRIM : c,
+      bumper: CHROME,
+      parts: [
+        lower(c, [[-13.2, 3.0], [13.2, 3.0], [13.6, 7.4], [4.8, 8.9], [-13.4, 8.9]], 13.8, .05),
+        ...cabin(c, [-12.2, -10.2, 1.8, 5.0], 8.8, 14.4, 13.2, .14, [[-9.6, -8.4, -3.4, -3.4], [-2.2, -2.2, 1.0, 3.8]]),
+        // Classic contrast white roof cap (home kit only; away kit keeps a matching Citron roof)
+        ...(bean ? [] : [part(box(12.6, .75, 11.6), WHITE, [-4.2, 14.55, 0])]),
+        // Brass door bolt & padlock on the driver's side (+Z) for the away kit
+        ...(bean ? [
+          part(box(2.8, .55, .35), CHROME, [-2.4, 7.7, 6.95]),
+          part(box(.75, .75, .55), CHROME, [-3.2, 7.7, 7.08]),
+          part(box(.6, .5, .32), STEEL, [-3.2, 7.45, 7.12]),
+          part(box(1.05, 1.15, .45), GOLD, [-3.2, 6.85, 7.12]),
+        ] : []),
+        // Chunky black arch flares + lower sill
+        ...arch(TRIM, 8.6, 6.9, { t: .8 }),
+        ...arch(TRIM, -8.6, 6.9, { t: .8 }),
+        part(box(26.4, .9, 14.0), d, [0, 4.6, 0]),
+        // Cute round headlights + wide chrome grille
+        ...lamp(13.4, 6.7, 4.7, 1.55),
+        part(box(.9, 2.0, 5.6), CHROME, [13.4, 6.1, 0]),
+        part(box(1.0, 1.3, 4.8), TRIM, [13.45, 6.1, 0]),
+        ...twin(box(.9, 2.2, 1.6), RED, [-13.2, 6.5, 5.2]),
+        ...underbody(26.5, 6.9, 8.6, -8.6),
+      ],
+    };
+  },
 
   // 90s Rally Saloon (Boy Racers): bonnet scoop, wide arches, tall rear rally wing, fog lamps, gold wheels on home kit.
   rally: (c, d) => ({
@@ -566,10 +578,10 @@ const common = () => shared ??= {
 
 const shapes = (kind, c, d) => cache[kind + c + d] ??= (() => {
   const spec = (MODELS[kind] || MODELS.van)(c, d);
-  const { parts, lid: [[x, y], [fx, fy], w, stripes], lidParts = [], bumper = CHROME } = spec;
+  const { parts, lid: [[x, y], [fx, fy], w, stripes], lidParts = [], lidColor = c, bumper = CHROME } = spec;
   const l = Math.hypot(fx - x, fy - y);
   const lid = [
-    part(box(l, .65, w), c, [l / 2, .2, 0]),
+    part(box(l, .65, w), lidColor, [l / 2, .2, 0]),
     ...(stripes ? [part(box(l, .3, stripes[0]), WHITE, [l / 2, .45, stripes[2]]), part(box(l, .3, stripes[1]), WHITE, [l / 2, .45, -stripes[2]])] : []),
     ...lidParts,
   ];
