@@ -140,7 +140,8 @@ export function makeSchedule(clubs, rng = Math.random) {
     const fixtures = [];
     for (let i = 0; i < half; i++) {
       const a = pair[i], b = pair[n - 1 - i];
-      fixtures.push((r + i) % 2 === 0 ? [a, b] : [b, a]);
+      const flip = i === 0 ? r % 2 === 1 : i % 2 === 1;
+      fixtures.push(flip ? [b, a] : [a, b]);
     }
     rounds.push(fixtures);
     rot.unshift(rot.pop());

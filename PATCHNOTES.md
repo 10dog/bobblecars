@@ -1,5 +1,8 @@
 # Patch Notes
 
+## v0.2.2 (2026-12-31) — Balanced home/away league schedule
+- Fixed a league schedule bug where one club in an 8-team division played all 7 league matches away (and two clubs played 6 at home). Every club now gets 3 or 4 home matches and 3 or 4 away matches per season.
+
 ## v0.2.1 (2026-12-31) — Build version on title screen and Season table order
 - Added the build version (`v0.2.1`) to the bottom of the title screen next to Privacy so you can tell which build is live.
 - Season Hub dual-table view now always shows Premier Division on the left and Sunday League on the right.

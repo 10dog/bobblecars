@@ -19,6 +19,7 @@ test('2-division Career starts with 16 clubs split 8 and 8, and pairs all 8 club
   assert.equal(s.rounds.length, 7);
   assert.equal(s.otherRounds.length, 7);
   const seen = new Set();
+  const homeCount = Object.fromEntries(s.teams.map(k => [k, 0]));
   for (const round of s.rounds) {
     assert.equal(round.length, 4);
     const inRound = new Set();
@@ -26,12 +27,16 @@ test('2-division Career starts with 16 clubs split 8 and 8, and pairs all 8 club
       assert.notEqual(h, a);
       assert.ok(!inRound.has(h) && !inRound.has(a));
       inRound.add(h); inRound.add(a);
+      homeCount[h]++;
       const key = [h, a].sort().join(':');
       assert.ok(!seen.has(key), `duplicate fixture ${key}`);
       seen.add(key);
     }
   }
   assert.equal(seen.size, 28);
+  for (const k of s.teams) {
+    assert.ok(homeCount[k] === 3 || homeCount[k] === 4, `${k} got ${homeCount[k]} home matches`);
+  }
 });
 
 test('Finishing 1st unlocks Crown for that club only, promotes top 2 / relegates bottom 2, and launches 3-match Car Cup', () => {
