@@ -91,8 +91,10 @@ let challenge = null, setPieces = loadChallenges();
 let tutorial = null;
 // For the player's record: this match's id, the power-ups our side has used, whether it has been written down yet, and what that unlocked.
 let matchId = '', itemUses = {}, banked = false, unlocks = [];
-const blankStats = () => ({ assists: 0, blocks: 0, clearances: 0, posts: 0, bars: 0, bumpers: 0, xg: 0 });
-let matchStats = blankStats(), turnTouches = [], turnXg = [0, 0], turnCleared = false;
+const blankSideStats = () => ({ shots: 0, onTarget: 0, xg: 0, xgot: 0, assists: 0, longAssists: 0, crossAssists: 0, blocks: 0, clearances: 0, saves: 0, posts: 0, bars: 0, bumpers: 0, items: {} });
+const blankStats = () => [blankSideStats(), blankSideStats()];
+const cloneStats = s => [0, 1].map(t => ({ ...blankSideStats(), ...(Array.isArray(s) ? s[t] : null), items: { ...(Array.isArray(s) ? s[t]?.items : null) } }));
+let matchStats = blankStats(), touchChain = [], turnXg = [0, 0], turnXgot = [0, 0], turnCleared = [false, false], turnBlocked = new Set();
 // Online: players whose seat is being held, when we locked in, whether we have asked to unready, and a computer plan wanted for a turn we have not reached.
 let away = new Map(), awayLeft = 0, lockedAt = 0, unlocking = false, botAsk = null, keepNotice = false;
 // beat: the instant power-up show that is running. fires, blasts, trails: NOS flames, Honk rings, where each car last left a mark. settling: a goal playing out before its replay.
@@ -211,20 +213,21 @@ function noteSave(s) {
 const CAR_TONE = { bus: .78, tractor: .8, van: .86, tow: .86, fourby: .88, icecream: .88, limo: .92, pickup: .94, camper: .96, cab: 1.0, muscle: 1.02, tr6: 1.04, fiesta: 1.08, rally: 1.12, gt: 1.14, caterham: 1.16, mini: 1.18, abarth: 1.2 };
 const hitTone = (a, b) => ((CAR_TONE[kinds[a.team]] || 1) + (CAR_TONE[kinds[b.team]] || 1)) * .5;
 
-// Lightweight deterministic expected goals for a shot struck by `team`.
-function shotXg(team) {
-  if (!m) return 0;
+// Lightweight deterministic shot quality for a strike by `team`:
+// - xg: positional chance quality for any strike broadly aimed toward the opponent goal (wider cone, no speed penalty).
+// - xgot: post-shot / on-target expected goals (inside the posts, weighted by shot pace and alignment).
+function shotMetrics(team) {
+  if (!m) return null;
   const b = m.ball, opp = -m.home[team];
-  if (b.vx * opp <= 75) return 0;
+  if (b.vx * opp <= 60) return null;
   const gx = opp * AX, dx = gx - b.x, dy = -b.y, dist = Math.hypot(dx, dy);
-  if (dist < 1 || dist > AX * 1.9) return 0;
+  if (dist < 1 || dist > AX * 1.95) return null;
   const W = m.goalW, aTop = Math.atan2(W - b.y, gx - b.x), aBot = Math.atan2(-W - b.y, gx - b.x);
   const spread = Math.abs(Math.atan2(Math.sin(aTop - aBot), Math.cos(aTop - aBot)));
   const aim = Math.atan2(b.vy, b.vx), toGoal = Math.atan2(dy, dx), off = Math.abs(Math.atan2(Math.sin(aim - toGoal), Math.cos(aim - toGoal)));
-  if (off > spread * .85 + .22) return 0;
-  const spd = Math.hypot(b.vx, b.vy), speedK = clamp((spd - 75) / 480, .18, 1);
-  const angleK = clamp(spread / 1.15, .06, 1), distK = clamp(1 - dist / (AX * 1.75), .08, 1);
-  const alignK = clamp(1 - off / Math.max(.25, spread * .85 + .22), .2, 1);
+  const shotCone = spread * 1.35 + .32;
+  if (off > shotCone) return null;
+  const angleK = clamp(spread / 1.15, .08, 1), distK = clamp(1 - dist / (AX * 1.8), .1, 1);
   let defs = 0;
   for (const d of m.bobbles) {
     if (d.team === team) continue;
@@ -234,23 +237,45 @@ function shotXg(team) {
       if (Math.hypot(d.x - px, d.y - py) < d.r + W * .32 * t + 14) defs++;
     }
   }
-  return clamp((.04 + .88 * angleK * distK * speedK * alignK) * (.62 ** defs), .02, .92);
+  const defK = .66 ** defs;
+  const xg = clamp((.05 + .82 * angleK * distK) * defK, .02, .9);
+  const onTarget = b.vx * opp > 90 && off <= spread * .55 + .04;
+  let xgot = 0;
+  if (onTarget) {
+    const spd = Math.hypot(b.vx, b.vy), speedK = clamp((spd - 80) / 460, .2, 1);
+    const alignK = clamp(1 - off / Math.max(.18, spread * .55 + .04), .28, 1);
+    xgot = clamp((.06 + .88 * angleK * distK * speedK * alignK) * defK, .03, .95);
+  }
+  return { xg, onTarget, xgot };
 }
 
 const HEAR = {
   knock: d => {
     if (d.hit < 25) return;
     const p = Math.min(1, d.hit / 420);
-    const myS = online() ? mySide() : offSeat;
     if (d.hit > 220) cheer = Math.max(cheer, Math.min(.65, d.hit / 580));
     if (d.ball) {
       lastStrikeT = reel;
-      turnTouches.push({ team: d.a.team, i: d.a.i });
-      if (m && d.a.team === myS && !training && !challenge && !tutorial) {
-        const g = shotXg(myS);
-        if (g > 0) turnXg[myS] = Math.min(1, turnXg[myS] + g);
-        const own = m.home[myS];
-        if (!turnCleared && d.b.x * own > AX / 3 && d.b.vx * (-own) > 140) { turnCleared = true; matchStats.clearances++; }
+      const t = d.a.team;
+      if (m && !training && !challenge && !tutorial) {
+        if (touchChain.length && touchChain.at(-1).team !== t) touchChain = [];
+        if (touchChain.length && touchChain.at(-1).i === d.a.i) {
+          touchChain.at(-1).x = m.ball.x; touchChain.at(-1).y = m.ball.y;
+        } else {
+          touchChain.push({ team: t, i: d.a.i, x: m.ball.x, y: m.ball.y });
+          if (touchChain.length > 2) touchChain.shift();
+        }
+        const sm = shotMetrics(t);
+        if (sm) {
+          matchStats[t].shots++;
+          turnXg[t] = Math.min(1, turnXg[t] + sm.xg);
+          if (sm.onTarget) {
+            matchStats[t].onTarget++;
+            turnXgot[t] = Math.min(1, turnXgot[t] + sm.xgot);
+          }
+        }
+        const own = m.home[t];
+        if (!turnCleared[t] && d.b.x * own > AX / 3 && d.b.vx * (-own) > 140) { turnCleared[t] = true; matchStats[t].clearances++; }
       }
       if (d.hit > 160) tagMoment('strike', p);
       snd.kick(.28 + p * .72); logSfx('kick', .28 + p * .72);
@@ -260,8 +285,14 @@ const HEAR = {
       if (d.hit > 90) { look(d.a).arm = 1; look(d.a).lean = Math.min(.45, look(d.a).lean + p * .12); }
       predictDrama();
     } else {
-      if (m && d.hit >= 110 && d.a.team !== d.b.team && (d.a.team === myS || d.b.team === myS) && !training && !challenge && !tutorial) {
-        matchStats.blocks++;
+      if (m && d.hit >= 140 && d.a.team !== d.b.team && !training && !challenge && !tutorial) {
+        const na = carNo(d.a), nb = carNo(d.b), pair = Math.min(na, nb) * 10 + Math.max(na, nb);
+        if (!turnBlocked.has(pair)) {
+          const sa = Math.hypot(d.a.vx, d.a.vy), sb = Math.hypot(d.b.vx, d.b.vy);
+          if (sa > sb * 1.15 && sb > 30) { turnBlocked.add(pair); matchStats[d.a.team].blocks++; }
+          else if (sb > sa * 1.15 && sa > 30) { turnBlocked.add(pair); matchStats[d.b.team].blocks++; }
+          else if (sa > 50 && sb > 50) { turnBlocked.add(pair); matchStats[d.a.team].blocks++; matchStats[d.b.team].blocks++; }
+        }
       }
       const tone = hitTone(d.a, d.b);
       snd.clang(.18 + p * .75, tone); logSfx('clang', .18 + p * .75, tone);
@@ -279,9 +310,9 @@ const HEAR = {
     const p = Math.min(1, d.hit / 320);
     const crossbar = d.b.ball && Math.abs(d.y) < m.goalW - 8 && (d.b.z + d.b.r * 1.6) >= GOAL_H - 2;
     const kind = d.b.ball ? (crossbar ? 'crossbar' : 'post') : 'car';
-    const myS = online() ? mySide() : offSeat;
-    if (d.b.ball && m && m.lastTouch?.team === myS && Math.sign(d.x) === -m.home[myS] && !training && !challenge && !tutorial) {
-      matchStats[crossbar ? 'bars' : 'posts']++;
+    const lt = m?.lastTouch?.team;
+    if (d.b.ball && m && (lt === 0 || lt === 1) && Math.sign(d.x) === -m.home[lt] && !training && !challenge && !tutorial) {
+      matchStats[lt][crossbar ? 'bars' : 'posts']++;
     }
     snd.post(.32 + p * .65, kind); logSfx('post', .32 + p * .65, kind);
     puff(d.x, d.y, d.b.z + 8, SPARK, d.b.ball ? 10 + p * 10 : 5 + p * 5);
@@ -313,8 +344,10 @@ const HEAR = {
     pops[d.corner] = clock;
     snd.bumper(.85); logSfx('bumper', .8);
     puff(d.x, d.y, 10, SPARK, 10); wave(d.x, d.y, .6);
-    const myS = online() ? mySide() : offSeat;
-    if (m && !training && !challenge && !tutorial && ((d.b.ball && m.lastTouch?.team === myS) || (!d.b.ball && d.b.team === myS))) matchStats.bumpers++;
+    if (m && !training && !challenge && !tutorial) {
+      const bt = d.b.ball ? m.lastTouch?.team : d.b.team;
+      if (bt === 0 || bt === 1) matchStats[bt].bumpers++;
+    }
     if (d.b.ball) { stage.squeeze(Math.atan2(d.y - d.b.y, d.x - d.b.x), d.hit); predictDrama(); }
     else stage.dent(carNo(d.b), d.b, look(d.b).yaw, d.x, d.y, d.hit * .5);
     twirl(d.b, rnd(-14, 14), .8);
@@ -389,11 +422,15 @@ function initLog() {
   matchGoals = [];
   turnUses = [];
   matchLog = { v: 1, mode: m.mode, seed: m.seed, clubs: [...kinds], ...(stage.venue !== 'stadium' ? { venue: stage.venue } : {}), ...(m.pool ? { pool: [...m.pool] } : {}), kicks: [] };
-  matchId = online() ? `${net.room.code}-${m.seed}-${net.id}` : newId(); itemUses = {}; matchStats = blankStats(); banked = false; unlocks = [];
+  matchId = online() ? `${net.room.code}-${m.seed}-${net.id}` : newId(); itemUses = {}; matchStats = blankStats(); touchChain = []; banked = false; unlocks = [];
 }
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 // Every power-up played by either side is noted here.
-function noteUse(t, k, at) { turnUses.push({ t, k, at }); if (t === mySide()) itemUses[k] = (itemUses[k] || 0) + 1; }
+function noteUse(t, k, at) {
+  turnUses.push({ t, k, at });
+  if (t === 0 || t === 1) matchStats[t].items[k] = (matchStats[t].items[k] || 0) + 1;
+  if (t === mySide()) itemUses[k] = (itemUses[k] || 0) + 1;
+}
 function logTurn(sides) {
   if (!matchLog?.kicks.length) return;
   const round = n => Math.round(n * 1000) / 1000;
@@ -404,11 +441,17 @@ function creditGoal(goal) {
   const myS = online() ? mySide() : offSeat;
   if (goal === myS && m.lastTouch?.team === goal && matchCarStats[m.lastTouch.i]) {
     matchCarStats[m.lastTouch.i].goals++;
-    if (!training && !challenge && !tutorial && turnTouches.length >= 2) {
-      const last = turnTouches.at(-1), prev = turnTouches.at(-2);
-      if (last.team === goal && prev.team === goal && prev.i !== last.i) matchStats.assists++;
+  }
+  if (!training && !challenge && !tutorial && m.lastTouch?.team === goal && touchChain.length >= 2) {
+    const prev = touchChain.at(-2), last = touchChain.at(-1);
+    if (prev.team === goal && last.team === goal && prev.i !== last.i) {
+      matchStats[goal].assists++;
+      if (Math.hypot(last.x - prev.x, last.y - prev.y) >= AX) matchStats[goal].longAssists++;
+      const opp = -m.home[goal];
+      if (prev.x * opp > 0 && Math.abs(prev.y) > AY * .52 && Math.abs(last.y) < m.goalW * 1.35) matchStats[goal].crossAssists++;
     }
   }
+  touchChain = [];
 }
 
 function start() {
@@ -437,7 +480,7 @@ function saveLiveSeason() {
   if (!inSeason || !season || !activeFx || !m || m.winner !== null) return;
   season.live = {
     id: matchId, atk, log: matchLog,
-    stats: { ...matchStats },
+    stats: cloneStats(matchStats),
     carStats: matchCarStats.map(c => ({ ...c })),
     itemUses: { ...itemUses },
   };
@@ -489,7 +532,7 @@ function resumeSeasonMatch() {
   paused = false; boxAges = {};
   initLog();
   matchId = live.id || matchId;
-  matchStats = { ...blankStats(), ...(live.stats || {}) };
+  matchStats = cloneStats(live.stats);
   matchCarStats = Array.isArray(live.carStats) && live.carStats.length === 4 ? live.carStats.map(c => ({ goals: c.goals || 0, saves: c.saves || 0 })) : Array.from({ length: 4 }, () => ({ goals: 0, saves: 0 }));
   itemUses = { ...(live.itemUses || {}) };
   let end = 'goal';
@@ -580,7 +623,7 @@ function repair() { kits = resolveKits(kinds[0], kinds[1], kitPrefs, true); wear
 function listen() { m.say = (k, d) => { if (k === 'knock') debugHit(d, m); HEAR[k]?.(d); watch.say(k, d); challenge?.tracker.say(k, d); }; }
 const newLook = b => ({ yaw: b.team ? Math.PI : 0, w: 0, arm: 0, spin: 0, lean: 0, prec: 0, tilt: 0, way: 0, tum: 0, speed: 0, steer: 0, roll: 0, fwd: 1 });
 function fresh() {
-  bits = []; tape = []; sfxLog = []; moments = []; film = null; reel = 0; pace = 1; pre = []; pops = {}; pendingSave = null; lastStrikeT = 0;
+  bits = []; tape = []; sfxLog = []; moments = []; film = null; reel = 0; pace = 1; pre = []; pops = {}; pendingSave = null; lastStrikeT = 0; touchChain = [];
   drama = { onTarget: false, eta: 9, side: 0, postSoon: false }; tension = 0;
   beat = null; zapAt = -9; fires = []; blasts = []; trails = []; settling = null;
   stage.setZoom(1); $('#letterbox').hidden = true;
@@ -806,7 +849,7 @@ function revealAndLaunch() {
     tape = []; sfxLog = []; moments = []; reel = 0; stepTick = 0; lastStrikeT = 0;
     tape.push(snapFrame());
     reel = .45;
-    phase = 'play'; watch.reset(turnUses); turnTouches = []; turnXg = [0, 0]; turnCleared = false; m.launch(plans); tutorial?.launched(); acc = 0; pendingSave = null;
+    phase = 'play'; watch.reset(turnUses); turnXg = [0, 0]; turnXgot = [0, 0]; turnCleared = [false, false]; turnBlocked = new Set(); m.launch(plans); tutorial?.launched(); acc = 0; pendingSave = null;
     tape.push(snapFrame());
     predictDrama();
     plans.forEach((side, t) => {
@@ -848,8 +891,10 @@ function over() {
   if (training) return trainOver();
   if (challenge) return challengeOver();
   const goal = m.scored, r = m.settle(); phase = 'rest'; pendingSave = null;
-  const myS = online() ? mySide() : offSeat;
-  if (myS >= 0 && !tutorial) matchStats.xg += turnXg[myS];
+  if (!tutorial) {
+    matchStats[0].xg += turnXg[0]; matchStats[1].xg += turnXg[1];
+    matchStats[0].xgot += turnXgot[0]; matchStats[1].xgot += turnXgot[1];
+  }
   const saved = goal === null && r !== 'end' ? saveClip() : null; keepLog();
   drama = { onTarget: false, eta: 9, side: 0, postSoon: false }; tension = 0;
   if (goal !== null || r === 'end') { pre = []; drag = sel = undo = null; }
@@ -1187,12 +1232,19 @@ function bank(w, forfeit = false) {
   }
   const mine = online() ? mySide() : offSeat; if (mine < 0 || friend()) return;
   const gf = forfeit ? 0 : m.score[mine], ga = forfeit ? 3 : m.score[1 - mine];
-  const saves = matchCarStats.reduce((n, c) => n + (c?.saves || 0), 0);
+  const myS = matchStats[mine], oppS = matchStats[1 - mine];
+  const carSaves = matchCarStats.reduce((n, c) => n + (c?.saves || 0), 0);
+  const saves = Math.max(myS.saves, carSaves);
+  const roundSide = s => ({ ...s, xg: Number(s.xg.toFixed(3)), xgot: Number(s.xgot.toFixed(3)) });
   unlocks = recordEvent({
     id: matchId, type: 'match', mode: fx ? fx.stage : online() ? 'online' : 'quick', club: kinds[mine], opp: kinds[1 - mine], won: !forfeit && w === mine,
     gf, ga, saves, items: { ...itemUses },
-    assists: matchStats.assists, blocks: matchStats.blocks, clearances: matchStats.clearances,
-    posts: matchStats.posts, bars: matchStats.bars, bumpers: matchStats.bumpers, xg: Math.round(matchStats.xg * 100),
+    shots: myS.shots, onTarget: myS.onTarget,
+    assists: myS.assists, longAssists: myS.longAssists, crossAssists: myS.crossAssists,
+    blocks: myS.blocks, clearances: myS.clearances,
+    posts: myS.posts, bars: myS.bars, bumpers: myS.bumpers,
+    xg: Math.round(myS.xg * 100), xgot: Math.round(myS.xgot * 100),
+    xga: Math.round(oppS.xg * 100), psxg: Math.round(oppS.xgot * 100),
     level: botSide() >= 0 ? level : null, champion, golden: !!m.golden, turns: m.turn,
   });
   recordMatch({
@@ -1200,7 +1252,7 @@ function bank(w, forfeit = false) {
     home_club: kinds[0], away_club: kinds[1], home_goals: forfeit ? (mine === 0 ? 0 : 3) : m.score[0], away_goals: forfeit ? (mine === 1 ? 0 : 3) : m.score[1],
     turns: m.turn, winner: forfeit ? 1 - mine : w, forfeit, side: mine,
     players: { home: names[0], away: names[1], bot: botSide() >= 0 ? { side: botSide(), level } : null },
-    stats: { ...matchStats, saves, items: { ...itemUses } }, log: matchLog,
+    stats: { home: roundSide(matchStats[0]), away: roundSide(matchStats[1]) }, log: matchLog,
   });
 }
 const unlockHtml = () => unlocks.map(a => `<p class="notice good"><b>${a.name}</b> ${a.text}</p>`).join('');
@@ -2714,6 +2766,7 @@ function tick(dt) {
     if (pendingSave.t <= 0) {
       if (m && m.scored === null) {
         const myS = online() ? mySide() : offSeat;
+        if (!training && !challenge && !tutorial && (pendingSave.team === 0 || pendingSave.team === 1)) matchStats[pendingSave.team].saves++;
         if (pendingSave.team === myS && matchCarStats[pendingSave.i]) matchCarStats[pendingSave.i].saves++;
         tagMoment('save', pendingSave.close ? 1.2 : .9);
         snd.crowd(pendingSave.close ? .85 : .68);

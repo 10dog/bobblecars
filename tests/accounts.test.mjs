@@ -268,8 +268,34 @@ test('Progress and match logs save to accounts, matches, and match_players', asy
   assert.equal(pRes.status, 200);
   const me = await b.me();
   assert.equal(me.career.crown, true); assert.equal(me.season.round, 2); assert.equal(me.cosmetics.hat, 'crown');
-  const mRes = await b.go('/api/match', { method: 'POST', body: { id: 'm-1', kind: 'league', mode: 'qualifier', venue: 'park', home_club: 'van', away_club: 'bus', home_goals: 3, away_goals: 1, turns: 18, winner: 0, side: 0, players: { home: 'You', away: 'CPU' }, stats: { xg: 2.1 }, log: { v: 1, kicks: [] } } });
+  const mRes = await b.go('/api/match', { method: 'POST', body: { id: 'm-1', kind: 'league', mode: 'qualifier', venue: 'park', home_club: 'van', away_club: 'bus', home_goals: 3, away_goals: 1, turns: 18, winner: 0, side: 0, players: { home: 'You', away: 'CPU' }, stats: { home: { xg: 2.1 }, away: { xg: 0.9 } }, log: { v: 1, kicks: [] } } });
   assert.equal(mRes.status, 200);
   assert.equal(env.DB.db.prepare('SELECT count(*) as n FROM matches').get().n, 1);
   assert.equal(env.DB.db.prepare('SELECT count(*) as n FROM match_players').get().n, 1);
+});
+
+test('Match records and progress snapshots queue offline and flush when back online', async t => {
+  const env = makeEnv(), b = browser(env), box = new Map(); let up = false;
+  const put = { localStorage: { getItem: k => box.get(k) ?? null, setItem: (k, v) => box.set(k, v), removeItem: k => box.delete(k) }, location: new URL(`${ORIGIN}${BASE}/`), history: { replaceState: () => {} } };
+  for (const [k, v] of Object.entries(put)) Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true });
+  t.mock.method(globalThis, 'fetch', async (url, o = {}) => {
+    if (!up) throw new TypeError('offline');
+    return b.go(url.slice(BASE.length), { method: o.method, raw: o.body, headers: { ...o.headers } });
+  });
+  const { initProfile, recordMatch, syncProgress } = await import('../src/profile.js');
+  await initProfile();
+  recordMatch({ id: 'm-off-1', kind: 'league', mode: 'qualifier', venue: 'stadium', home_club: 'fourby', away_club: 'tr6', home_goals: 3, away_goals: 2, turns: 14, winner: 0, side: 0, stats: { home: { xg: 1.8 }, away: { xg: 1.2 } }, log: { v: 1, kicks: [] } });
+  syncProgress({ career: { crown: false }, season: { club: 'fourby', stage: 'cup', round: 7 }, cosmetics: {} });
+  syncProgress({ career: { crown: true }, season: { club: 'fourby', stage: 'done', round: 7 }, cosmetics: { crown: true } });
+  assert.equal(JSON.parse(box.get('pcf_match_queue_v1')).length, 1);
+  assert.equal(JSON.parse(box.get('pcf_progress_pending_v1')).season.stage, 'done');
+
+  up = true;
+  await initProfile();
+  assert.equal(box.has('pcf_match_queue_v1'), false);
+  assert.equal(box.has('pcf_progress_pending_v1'), false);
+  assert.equal(env.DB.db.prepare('SELECT count(*) as n FROM matches').get().n, 1);
+  const me = await b.me();
+  assert.equal(me.season.stage, 'done');
+  assert.equal(me.career.crown, true);
 });

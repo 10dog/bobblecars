@@ -11,11 +11,11 @@ const play = (events, s = emptyStats()) => { const got = []; for (const e of eve
 
 test('A win and a loss land in every total', () => {
   const { s } = play([
-    match({ items: { nos: 2, goo: 1 }, ga: 0, golden: true, assists: 2, blocks: 3, clearances: 1, posts: 1, bars: 2, bumpers: 4, xg: 185 }),
-    match({ won: false, gf: 1, ga: 3, mode: 'league', level: 'hard', assists: 1, blocks: 2, clearances: 2, posts: 1, bars: 0, bumpers: 3, xg: 92 }),
+    match({ items: { nos: 2, goo: 1 }, ga: 0, golden: true, shots: 6, onTarget: 4, assists: 2, longAssists: 1, crossAssists: 1, blocks: 3, clearances: 1, posts: 1, bars: 2, bumpers: 4, xg: 185, xgot: 140, xga: 75, psxg: 60 }),
+    match({ won: false, gf: 1, ga: 3, mode: 'league', level: 'hard', shots: 3, onTarget: 2, assists: 1, longAssists: 0, crossAssists: 1, blocks: 2, clearances: 2, posts: 1, bars: 0, bumpers: 3, xg: 92, xgot: 65, xga: 210, psxg: 190 }),
   ]);
   assert.deepEqual([s.played, s.wins, s.losses, s.gf, s.ga, s.saves, s.cleanSheets, s.goldenWins], [2, 1, 1, 4, 3, 4, 1, 1]);
-  assert.deepEqual([s.assists, s.blocks, s.clearances, s.posts, s.bars, s.bumpers, s.xg], [3, 5, 3, 2, 2, 7, 277]);
+  assert.deepEqual([s.shots, s.onTarget, s.assists, s.longAssists, s.crossAssists, s.blocks, s.clearances, s.posts, s.bars, s.bumpers, s.xg, s.xgot, s.xga, s.psxg], [9, 6, 3, 1, 2, 5, 3, 2, 2, 7, 277, 205, 285, 250]);
   assert.deepEqual(s.items, { nos: 2, goo: 1 });
   assert.deepEqual(s.clubs, { van: { p: 2, w: 1, gf: 4, ga: 3 } });
   assert.deepEqual(s.modes, { quick: { p: 1, w: 1 }, league: { p: 1, w: 0 } });

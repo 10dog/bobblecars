@@ -3,27 +3,49 @@ import { ACHIEVEMENTS, applyEvent, cleanEvent, emptyStats, progressOf, tidyStats
 import { POWERS } from './rules.js';
 import { clubBadge } from './badges.js';
 
-const KEY = 'pcf_profile_v1', MAX_QUEUE = 500;
+const KEY = 'pcf_profile_v1', MATCH_KEY = 'pcf_match_queue_v1', PROG_KEY = 'pcf_progress_pending_v1', MAX_QUEUE = 500, MAX_MATCH_QUEUE = 25;
 const api = path => location.pathname.replace(/[^/]*$/, '') + path;
 const $ = q => document.querySelector(q);
 const esc = s => String(s).replace(/[&<>"'|]/g, c => `&#${c.charCodeAt(0)};`);
 
 // link: 'on' talking to the server, 'off' there is no account server here, 'down' there is one but it did not answer.
-let link = 'off', google = false, account = null, flushing = null, serverProgress = null;
+let link = 'off', google = false, account = null, flushing = null, serverProgress = null, progSeq = 0;
 
 // Always read fresh before changing anything: another tab may have saved since.
-let memory = null; // stands in when storage is blocked
+let memory = null, matchMem = null, progMem = null; // stand in when storage is blocked
 function load() {
   let raw = memory;
   try { raw = JSON.parse(localStorage.getItem(KEY)) || memory; } catch {}
   return { stats: tidyStats(raw?.stats), queue: Array.isArray(raw?.queue) ? raw.queue.filter(cleanEvent) : [] };
 }
 function store(p) { memory = p; try { localStorage.setItem(KEY, JSON.stringify(p)); memory = null; } catch {} }
-function wipe() { memory = null; try { localStorage.removeItem(KEY); } catch {} }
+function loadMatches() {
+  let raw = matchMem;
+  try { raw = JSON.parse(localStorage.getItem(MATCH_KEY) || 'null') ?? matchMem; } catch {}
+  return Array.isArray(raw) ? raw.filter(m => m && typeof m.id === 'string') : [];
+}
+function storeMatches(list) {
+  const cut = list.slice(-MAX_MATCH_QUEUE);
+  matchMem = cut;
+  try { if (cut.length) localStorage.setItem(MATCH_KEY, JSON.stringify(cut)); else localStorage.removeItem(MATCH_KEY); matchMem = null; } catch {}
+}
+function loadProgress() {
+  let raw = progMem;
+  try { raw = JSON.parse(localStorage.getItem(PROG_KEY) || 'null') ?? progMem; } catch {}
+  return raw && typeof raw === 'object' ? raw : null;
+}
+function storeProgress(p) {
+  progMem = p;
+  try { if (p) localStorage.setItem(PROG_KEY, JSON.stringify(p)); else localStorage.removeItem(PROG_KEY); progMem = null; } catch {}
+}
+function wipe() {
+  memory = matchMem = progMem = null;
+  try { localStorage.removeItem(KEY); localStorage.removeItem(MATCH_KEY); localStorage.removeItem(PROG_KEY); } catch {}
+}
 // The server's copy, plus whatever it has not been told yet.
 function adopt(stats, queue) { store({ stats: queue.reduce((s, e) => applyEvent(s, e).stats, tidyStats(stats)), queue }); }
 
-const post = (path, body) => fetch(api(path), { method: 'POST', credentials: 'same-origin', keepalive: true, ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) });
+const post = (path, body, keepalive = true) => fetch(api(path), { method: 'POST', credentials: 'same-origin', keepalive, ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) });
 
 async function hello() {
   try {
@@ -44,26 +66,56 @@ const flush = () => flushing ??= (async () => {
   await null; // so an empty queue cannot finish before flushing is set
   try {
     for (let e; link === 'on' && (e = load().queue[0]);) {
-      const res = await post('api/stats', e);
+      const res = await post('api/stats', e, true);
       if (res.status === 401 && !renewed) { renewed = true; if (await hello()) continue; return false; }
       const refused = [400, 413, 415].includes(res.status); // it will never be accepted, so let it go
       if (!res.ok && !refused) return false;
       const saved = res.ok && await res.json(), now = load(), rest = now.queue.filter(q => q.id !== e.id);
       if (saved) adopt(saved.stats, rest); else store({ ...now, queue: rest });
     }
+    for (let m; link === 'on' && (m = loadMatches()[0]);) {
+      const res = await post('api/match', m, false);
+      if (res.status === 401 && !renewed) { renewed = true; if (await hello()) continue; return false; }
+      const refused = [400, 413, 415].includes(res.status);
+      if (!res.ok && !refused) return false;
+      storeMatches(loadMatches().filter(q => q.id !== m.id));
+    }
+    while (link === 'on') {
+      const snap = loadProgress();
+      if (!snap) break;
+      const seq = progSeq;
+      const res = await post('api/progress', snap, false);
+      if (res.status === 401 && !renewed) { renewed = true; if (await hello()) continue; return false; }
+      const refused = [400, 413, 415].includes(res.status);
+      if (!res.ok && !refused) return false;
+      if (progSeq === seq) { storeProgress(null); break; }
+    }
     return link === 'on';
   } catch { link = 'down'; return false; } finally { flushing = null; }
 })();
 
+const hasPending = () => load().queue.length > 0 || loadMatches().length > 0 || !!loadProgress();
+const kick = () => { if (link === 'on') flush(); else if (link === 'down') initProfile(); };
+if (typeof addEventListener === 'function') {
+  addEventListener('online', () => { if (hasPending()) kick(); });
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && hasPending()) kick();
+  });
+}
+
 export async function initProfile() { try { if (await hello()) await flush(); } catch {} return serverProgress; }
 export function getServerProgress() { return serverProgress; }
 export function syncProgress(body) {
-  if (link !== 'on') return;
-  post('api/progress', body).catch(() => {});
+  progSeq++;
+  storeProgress(body);
+  kick();
 }
 export function recordMatch(match) {
-  if (link !== 'on') return;
-  post('api/match', match).catch(() => {});
+  if (!match || typeof match.id !== 'string') return;
+  const list = loadMatches().filter(m => m.id !== match.id);
+  list.push(match);
+  storeMatches(list);
+  kick();
 }
 
 // Counts it here at once and returns any achievements it earned; the server hears about it in the background.
@@ -100,14 +152,19 @@ export async function profileModal({ menu, back, click = () => {}, icon }) {
   const { CLUBS } = await import('./cars.js'); // already loaded by the game; kept out of the top so the rest runs without Three.js
   const s = load().stats, got = ACHIEVEMENTS.filter(a => s.unlocked[a.id]).length, list = [...ACHIEVEMENTS].sort((a, b) => !!s.unlocked[b.id] - !!s.unlocked[a.id]);
   const tile = (n, label, tip) => `<div class="ptile" data-tip="${label}|${tip}"><b>${n}</b><small>${label}</small></div>`;
+  const prevG = ((s.psxg / 100) - s.ga);
+  const prevStr = `${prevG >= 0 ? '+' : ''}${prevG.toFixed(1)}`;
   const tiles = [
     tile(s.played, 'Played', `${s.wins} won, ${s.losses} lost.`), tile(s.wins, 'Won', s.played ? `${Math.round(100 * s.wins / s.played)}% of matches.` : 'Nothing yet.'),
-    tile(s.gf, 'Goals', `${s.ga} let in. Most in one match: ${s.best.gf}.`), tile((s.xg / 100).toFixed(1), 'xG', `Expected goals across all matches (${(s.xg / 100).toFixed(2)}).`),
-    tile(s.assists, 'Assists', 'Goals set up by a teammate on the same turn.'), tile(s.saves, 'Saves', `Most in one match: ${s.best.saves}.`),
+    tile(s.gf, 'Goals', `${s.ga} let in. Most in one match: ${s.best.gf}.`),
+    tile((s.xg / 100).toFixed(1), 'xG', `Expected goals: ${(s.xg / 100).toFixed(2)} · On-target xGOT: ${(s.xgot / 100).toFixed(2)} (${s.onTarget}/${s.shots} shots on target).`),
+    tile((s.xga / 100).toFixed(1), 'xGA', `Expected goals conceded: ${(s.xga / 100).toFixed(2)} · Post-shot xG faced: ${(s.psxg / 100).toFixed(2)} (${prevStr} goals prevented).`),
+    tile(s.assists, 'Assists', `Goals set up by a teammate (${s.longAssists} long ball, ${s.crossAssists} cross).`),
+    tile(s.saves, 'Saves', `Most in one match: ${s.best.saves}.`),
     tile(s.clearances, 'Clearances', 'Cleared out of your defensive third.'), tile(s.blocks, 'Blocks', 'Opponent cars knocked off their run.'),
     tile(s.posts + s.bars, 'Woodwork', `${s.posts} post${s.posts === 1 ? '' : 's'}, ${s.bars} crossbar${s.bars === 1 ? '' : 's'}.`), tile(s.bumpers, 'Bumpers', 'Corner bumpers used.'),
     tile(s.cleanSheets, 'Clean sheets', 'Matches won without letting one in.'), tile(s.best.streak, 'Best run', `Wins in a row. Right now: ${s.streak}.`),
-    tile(s.leagueTitles + s.cupTitles, 'Trophies', `${s.leagueTitles} Sunday League, ${s.cupTitles} Car Cup.`), tile(Object.keys(s.challenges).length, 'Challenges', 'Different challenges finished.'),
+    tile(s.leagueTitles + s.cupTitles, 'Trophies', `${s.leagueTitles} League, ${s.cupTitles} Car Cup.`), tile(Object.keys(s.challenges).length, 'Challenges', 'Different challenges finished.'),
   ].join('');
   const badges = list.map(a => {
     const at = s.unlocked[a.id], n = progressOf(a, s);

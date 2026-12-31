@@ -14,6 +14,8 @@
 - Career League now runs as two 8-club divisions (Premier Division at the Stadium, Sunday League at the Park), 7 rounds per season, with 2 promoted and 2 relegated each season and both divisions simulated in parallel.
 - Club picker now groups teams by their current division in your Career pyramid and shows Crown pips on clubs you have won a league with.
 - League Crown now unlocks per club: only clubs you have won a league title with can wear it.
+- Match logs and season/career syncs now queue locally and retry when reconnecting or returning from the background, preventing dropped match records or stale server saves.
+- Match stats now track both home and away sides: xG (broader shot quality), xGOT (on-target shot quality), xGA and post-shot xG faced (goals prevented), assists across turns (plus long-ball and cross assists), and per-pair block filtering so pile-ups no longer overcount blocks.
 
 ## 2026-12-30 — Tutorial, save replays, and club car cleanup
 - Added a Tutorial on the title screen, next to Training and Set Pieces: a real first-to-2 match against Barry.

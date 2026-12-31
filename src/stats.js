@@ -9,7 +9,7 @@ const CLUBS = [...LEAGUE_CLUBS, ...BOSS_CLUBS], ITEMS = Object.keys(POWERS);
 const PLAY_MODES = ['quick', 'league', 'cup', 'online'], LEVELS = ['easy', 'normal', 'hard', 'boss'];
 const RECENT = 80;          // event ids remembered, so a retry never counts twice
 const MAX_CHALLENGES = 64;  // different challenge ids one player can hold
-const SUMS = ['played', 'wins', 'losses', 'gf', 'ga', 'saves', 'assists', 'blocks', 'clearances', 'posts', 'bars', 'bumpers', 'xg', 'cleanSheets', 'goldenWins', 'leagueTitles', 'cupTitles'];
+const SUMS = ['played', 'wins', 'losses', 'gf', 'ga', 'saves', 'shots', 'onTarget', 'assists', 'longAssists', 'crossAssists', 'blocks', 'clearances', 'posts', 'bars', 'bumpers', 'xg', 'xgot', 'xga', 'psxg', 'cleanSheets', 'goldenWins', 'leagueTitles', 'cupTitles'];
 const BEST = ['streak', 'gf', 'margin', 'saves'];
 const EVENT_ID = /^[\w-]{6,40}$/, SLUG = /^[a-z0-9][\w-]{0,31}$/i;
 
@@ -45,8 +45,11 @@ export function cleanEvent(e) {
   for (const k of ITEMS) if (has(e.items, k) && num(e.items[k])) items[k] = num(e.items[k], 30);
   return {
     id, type, mode: e.mode, club: e.club, opp: e.opp, won, gf, ga, saves: num(e.saves, 60), items, turns,
-    assists: num(e.assists, 10), blocks: num(e.blocks, 80), clearances: num(e.clearances, 80),
-    posts: num(e.posts, 60), bars: num(e.bars, 60), bumpers: num(e.bumpers, 120), xg: num(e.xg, 1500),
+    shots: num(e.shots, 120), onTarget: num(e.onTarget, 120),
+    assists: num(e.assists, 10), longAssists: num(e.longAssists, 10), crossAssists: num(e.crossAssists, 10),
+    blocks: num(e.blocks, 80), clearances: num(e.clearances, 80),
+    posts: num(e.posts, 60), bars: num(e.bars, 60), bumpers: num(e.bumpers, 120),
+    xg: num(e.xg, 1500), xgot: num(e.xgot, 1500), xga: num(e.xga, 1500), psxg: num(e.psxg, 1500),
     level: LEVELS.includes(e.level) ? e.level : null,
     champion: e.champion === e.mode && (e.mode === 'league' || (e.mode === 'cup' && won)) ? e.mode : null,
     golden: e.golden === true,
@@ -62,7 +65,7 @@ const tally = (map, key, won, more) => {
 function addMatch(s, e) {
   s.played++; s[e.won ? 'wins' : 'losses']++;
   s.gf += e.gf; s.ga += e.ga; s.saves += e.saves;
-  for (const k of ['assists', 'blocks', 'clearances', 'posts', 'bars', 'bumpers', 'xg']) s[k] += e[k];
+  for (const k of ['shots', 'onTarget', 'assists', 'longAssists', 'crossAssists', 'blocks', 'clearances', 'posts', 'bars', 'bumpers', 'xg', 'xgot', 'xga', 'psxg']) s[k] += e[k];
   s.streak = e.won ? s.streak + 1 : 0;
   if (e.won && !e.ga) s.cleanSheets++;
   if (e.won && e.golden) s.goldenWins++;
