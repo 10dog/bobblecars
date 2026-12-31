@@ -42,6 +42,7 @@ Turn-based car football. Plain ES modules, zero build step. The only runtime dep
 - Hitboxes in `src/rules.js` must match what is drawn in `src/stage.js`, `src/cars.js`, and `src/props.js`.
 - Run `npm test` after any change to `src/rules.js` or `src/bot.js`.
 - Update `PATCHNOTES.md` for player-facing gameplay, balance, or behaviour changes (including replays/modes): plain-English bullets, no internal variable names, no paragraphs. For numeric changes use `Name: old -> new` without extra words like "increased"/"reduced". Group related changes with a short `Reason:` bullet; skip purely cosmetic/UI styling tweaks.
+- Bump `BUILD` in `src/version.js` (and `package.json`) on each player-facing deploy, put that version number in the `PATCHNOTES.md` heading, and report it when deployed.
 
 ## Screenshots & Visual Verification (Strict)
 

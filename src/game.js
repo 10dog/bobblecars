@@ -7,6 +7,7 @@ import { CLUBS, LEAGUE_CLUBS, resolveKits, kitsClash, carThumb, makeIdlePreview,
 import { CREST, clubBadge } from './badges.js';
 import { Net } from './net.js';
 import { encodeGif } from './gif.js';
+import { BUILD } from './version.js';
 import { DIVISIONS, loadCareer, saveCareer, loadSeason, saveSeason, newSeason, sortedTable, sortedOtherTable, playerRank, nextFixture, recordSeasonMatch, clubDivision, clubHasCrown, hatForClub, repairPyramid } from './season.js';
 import { CHALLENGES, buildChallenge, nextChallengeTurn, rivalPlan, track, judge, loadChallenges, markChallenge } from './challenges.js';
 import { Tutorial, lineUp, LEVEL as BARRY_LEVEL } from './tutorial.js';
@@ -1422,7 +1423,7 @@ function title() {
     ${note}
     <div class="cta"><button class="main" id="season">${seasonLabel}</button><button id="play">Quick Match</button><button id="online">Online Room</button><div class="trio"><button id="tutorial">Tutorial</button><button id="training">Training</button><button id="setpieces">Set Pieces</button></div></div>
     <div class="subcta"><button id="record">Your Record</button><button id="rules">How to Play</button><button id="settings">Settings</button><button id="soundbtn">${snd.on ? 'Sound: On' : 'Sound: Muted'}</button></div>
-    <a class="plink" href="./privacy.html" target="_blank" rel="noopener">Privacy</a>`, 'title');
+    <div class="tfoot"><span class="ver">v${BUILD}</span><span aria-hidden="true">·</span><a class="plink" href="./privacy.html" target="_blank" rel="noopener">Privacy</a></div>`, 'title');
   netNotice = '';
   $('#season').onclick = () => { snd.ui('click'); if (hasRun) seasonHub(); else seasonSetup(); };
   $('#play').onclick = () => { snd.ui('click'); offSeat = set.seat; kitPrefs = [0, 0]; lobby(); };
@@ -1692,6 +1693,8 @@ function seasonHub(page = paperPage) {
   }</div></div>`;
 
   const leftOverview = season.stage === 'cup' || season.cup ? `${cupHtml}${tableHtml}` : tableHtml;
+  const premTableHtml = div.id === 'premier' ? tableHtml : otherTableHtml;
+  const sunTableHtml = div.id === 'premier' ? otherTableHtml : tableHtml;
   const abandonBtn = season.stage !== 'done' ? `<button id="abandon">Abandon</button>` : '';
 
   const bodyHtml = paperPage === 0
@@ -1707,7 +1710,7 @@ function seasonHub(page = paperPage) {
             </div>
           </div>
         </div>`
-      : `<div class="hub-grid"><div class="hub-col">${otherTableHtml}</div><div class="hub-col">${tableHtml}</div></div>`;
+      : `<div class="hub-grid"><div class="hub-col">${premTableHtml}</div><div class="hub-col">${sunTableHtml}</div></div>`;
 
   menu(`<div class="pmast">
       <div class="pmast-brand"><h2>${hubTitle}</h2><span class="pmast-meta">${edition} · ${myClub.club}</span></div>

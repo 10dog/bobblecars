@@ -1,6 +1,10 @@
 # Patch Notes
 
-## 2026-12-31 — Fullscreen PWA, League resume, formation peek, and pitch polish
+## v0.2.1 (2026-12-31) — Build version on title screen and Season table order
+- Added the build version (`v0.2.1`) to the bottom of the title screen next to Privacy so you can tell which build is live.
+- Season Hub dual-table view now always shows Premier Division on the left and Sunday League on the right.
+
+## v0.2.0 (2026-12-31) — Fullscreen PWA, League resume, formation peek, and pitch polish
 - Installed mobile apps now launch fullscreen without top/bottom bars or repeated "Viewing full screen" popups when tapping menu buttons.
 - Added an in-app update banner so installed apps show a one-tap reload pill when a new build lands.
 - Formation picker: hold down anywhere outside the formation box to fade it out and see the pitch behind it.
