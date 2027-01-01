@@ -1,14 +1,14 @@
 // Lightweight WebSocket client for Proper Car Football online rooms.
 const HOLD = 60000;     // the room keeps a dropped player's seat this long
-const BEAT = 8000;      // between pings. Two in a row with nothing back means the line is dead
+const BEAT = 5000;      // between pings. Two missed foreground intervals (~10s) means the line is dead
+const WAKE_DEADLINE = 2500; // wake-up ping deadline when returning to foreground or coming back online
 const PATIENCE = 8000;  // the longest wait for a connection, or for an answer to a rejoin
 const STALE = 180000;   // a saved seat this old is gone. It is saved again on every beat, at worst once a minute in a hidden tab
 const KEY = 'headknockRoom', OPEN = 1, ROOM_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const nap = ms => new Promise(done => setTimeout(done, ms));
 const newCode = () => { let s = ''; const b = crypto.getRandomValues(new Uint8Array(4)); for (let i = 0; i < 4; i++) s += ROOM_CHARS[b[i] % ROOM_CHARS.length]; return s; };
 
 export class Net {
-  // env can stand in for the browser's WebSocket, location, sessionStorage and localStorage in tests.
+  // env can stand in for the browser's WebSocket, location, sessionStorage, localStorage, document and window in tests.
   constructor(onEvent, env = {}) {
     this.onEvent = onEvent;
     this.env = env;
@@ -17,9 +17,39 @@ export class Net {
     this.token = null;
     this.room = null;
     this.beat = null;
+    this.wakeTimer = null;
+    this.wakeSleep = null;
     this.away = null;     // set while getting back into a room after losing the connection
     this.held = null;     // a resume message waiting for the room view that comes right behind it
     this.verdict = null;  // settles the rejoin being tried
+    const doc = env.document || globalThis.document;
+    const win = env.window || globalThis.window;
+    this._onWake = () => this.wake();
+    doc?.addEventListener?.('visibilitychange', this._onWake);
+    win?.addEventListener?.('focus', this._onWake);
+    win?.addEventListener?.('online', this._onWake);
+  }
+
+  isHidden() { return !!(this.env.document || globalThis.document)?.hidden; }
+
+  wake() {
+    if (this.isHidden()) return;
+    if (this.wakeSleep) { const fn = this.wakeSleep; this.wakeSleep = null; fn(); }
+    const ws = this.ws;
+    if (ws?.readyState === OPEN && !this.away) {
+      this.raw({ type: 'ping' });
+      clearTimeout(this.wakeTimer);
+      this.wakeTimer = setTimeout(() => {
+        this.wakeTimer = null;
+        if (this.ws === ws && !this.isHidden()) this.lost(ws);
+      }, WAKE_DEADLINE);
+    }
+  }
+
+  resync() {
+    if (!this.room || !this.token || this.away || this.ws?.readyState !== OPEN) return false;
+    this.raw({ type: 'rejoin', code: this.room.code, token: this.token });
+    return true;
   }
 
   get online() { return !!this.room; } // stays true while reconnecting
@@ -44,10 +74,15 @@ export class Net {
         if (this.ws !== ws) return;
         up = true; clearTimeout(limit);
         let quiet = 0;
-        this.beat = setInterval(() => { if (++quiet > 2) this.lost(ws); else this.raw({ type: 'ping' }); }, BEAT);
+        this.beat = setInterval(() => {
+          if (this.isHidden()) { this.raw({ type: 'ping' }); return; }
+          if (++quiet >= 2) this.lost(ws); else this.raw({ type: 'ping' });
+        }, BEAT);
         ws.onmessage = e => {
           if (this.ws !== ws) return;
           quiet = 0;
+          clearTimeout(this.wakeTimer);
+          this.wakeTimer = null;
           let msg;
           try { msg = JSON.parse(e.data); } catch { return; }
           this.hear(msg);
@@ -91,7 +126,10 @@ export class Net {
       const got = await this.rejoin(seat), left = away.until - Date.now();
       if (this.away !== away) return; // back in, or left for good
       if (got === 'no' || left <= 0) { this.forget(); this.quit({ type: 'disconnected' }); return; }
-      await nap(Math.min(wait, left));
+      await new Promise(done => {
+        const t = setTimeout(() => { this.wakeSleep = null; done(); }, Math.min(wait, left));
+        this.wakeSleep = () => { clearTimeout(t); done(); };
+      });
     }
   }
 
@@ -112,12 +150,15 @@ export class Net {
     const { ws } = this;
     this.ws = this.held = null;
     clearInterval(this.beat);
+    clearTimeout(this.wakeTimer);
+    this.wakeTimer = null;
     this.verdict?.('gone');
     try { ws?.close(); } catch {}
   }
 
   quit(news = null) {
     this.room = this.away = this.token = null;
+    if (this.wakeSleep) { const fn = this.wakeSleep; this.wakeSleep = null; fn(); }
     this.hangUp();
     if (news) this.onEvent(news);
   }

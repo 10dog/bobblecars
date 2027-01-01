@@ -1,5 +1,17 @@
 # Patch Notes
 
+## v0.2.10 (2027-01-01) — Online sync, reconnect speed, and menu stability
+- Opening the menu or Settings during an online match no longer pauses replays or blocks automatic turn lock-in when the clock runs out.
+- Closing Settings while picking a formation returns to the same 3 choices without reshuffling, or drops straight into aiming if kickoff already happened.
+- Fixed Local 2P `Esc` -> Resume on the hand-over screen returning to an empty pitch instead of the hand-over prompt.
+- Online matches now resync cleanly if a kickoff or launch arrives while a turn or save replay is still finishing, without losing saved match highlights.
+- Skipped winning-goal replays online now go straight to Full Time instead of formation picking, and late skip signals no longer interrupt formation picking.
+- Co-op formation waiting now shows "Waiting for teammate to pick formation" for the non-picking teammate and preserves early opponent-ready status.
+- Silent benched hosts now time out and hand over CPU host duties automatically, and late formation messages can no longer apply to a future kickoff.
+- Silent disconnect detection: 24s -> 10s in the foreground, with miss-counting paused while the tab is backgrounded and an immediate 2.5s check when returning or coming back online.
+- Room silent timeout: 30s -> 20s.
+- Added a top-level reconnecting banner that stays visible over menus and formation pickers.
+
 ## v0.2.9 (2027-01-01) — Cleaner title screen layout
 - Kept `Proper Car Football` on a single line across desktop and mobile landscape.
 - Grouped the title screen into primary play modes (`Career League`, `Quick Match`, `Online Room`), a separated `Practice` row (`Tutorial`, `Training`, `Set Pieces`), and a lighter utility strip (`Your Record`, `How to Play`, `Settings`).

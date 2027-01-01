@@ -122,14 +122,54 @@ test('a power-up for a turn that has launched, or for the other side, is ignored
   assert.equal(r.entry.powers.length, 8);
 });
 
-test('forms: own side only, and a repeat after the kickoff does not count for the next one', () => {
+test('forms: own side only, stale kickoff index rejected, and a repeat after the kickoff does not count for the next one', () => {
   const { ps: [a, b], r } = room([0, 1]);
   b.send({ type: 'form', side: 0, form: 'wall' });
   assert.deepEqual(r.forms, [null, null]);
-  a.send({ type: 'form', form: 'forward' }); b.send({ type: 'form', form: 'zone' });
+  a.send({ type: 'form', form: 'forward', kick: 1 }); // wrong kickoff index
+  assert.deepEqual(r.forms, [null, null]);
+  a.send({ type: 'form', form: 'forward', kick: 0 }); b.send({ type: 'form', form: 'zone', kick: 0 });
   assert.deepEqual(a.last('kickoff').forms, ['forward', 'zone']);
+  assert.equal(a.last('kickoff').kick, 0);
   b.send({ type: 'form', form: 'box' });
   assert.deepEqual(r.forms, [null, null]);
+
+  // After turn 1 launches, kickoffDue() is true again, but a stale kick: 0 form must be ignored
+  a.send({ type: 'plan', turn: 1, plan: GO }); b.send({ type: 'plan', turn: 1, plan: BACK });
+  b.send({ type: 'form', form: 'box', kick: 0 });
+  assert.deepEqual(r.forms, [null, null]);
+  b.send({ type: 'form', form: 'box', kick: 1 });
+  assert.deepEqual(r.forms, [null, 'box']);
+});
+
+test('silent benched host times out in dropQuiet and hands over host duties for the CPU side', t => {
+  clocked(t);
+  const { ps: [host, p1], r } = kicked([-1, 0]);
+  let closed = 0; host.c.ws.close = () => { closed++; };
+  p1.send({ type: 'plan', turn: 1, plan: GO });
+  assert.equal(host.last('need_bot').side, 1);
+  p1.clear();
+  for (let n = 0; n <= QUIET_MS; n += 5_000) {
+    mock.timers.tick(5_000);
+    p1.send({ type: 'ping' });
+    dropQuiet();
+  }
+  assert.equal(closed, 1);
+  assert.equal(r.host, p1.c.id);
+  assert.equal(p1.last('need_bot').side, 1);
+});
+
+test('host drop during rest/replay hands over host and asks new host for CPU formation', t => {
+  clocked(t);
+  const { ps: [a, b], r } = kicked([0, 0]);
+  a.send({ type: 'plan', turn: 1, plan: GO }); b.send({ type: 'plan', turn: 1, plan: GO });
+  a.send({ type: 'bot_plan', turn: 1, plan: BACK, ask: a.last('need_bot').ask });
+  assert.ok(b.last('launch'));
+  b.clear();
+  // Host drops while clients are in post-goal rest/replay before picking next formations
+  a.drop();
+  assert.equal(r.host, b.c.id);
+  assert.deepEqual(b.last('need_form'), { type: 'need_form', side: 1 });
 });
 
 test('plans are cut down to four pairs of numbers', () => {
@@ -439,7 +479,7 @@ function browser() {
     close() { if (this.readyState > 1) return; this.readyState = 3; if (this.client && !net.deaf) dropClient(this.client); queueMicrotask(() => this.onclose?.()); }
   }
   const location = { protocol: 'https:', host: 'x.test', pathname: '/game/index.html' };
-  const tab = (sessionStorage = shelf()) => { const got = [], n = new Net(m => got.push({ ...m, on: n.online, side: n.side }), { WebSocket: Socket, location, sessionStorage, localStorage }); return { n, got, sessionStorage, types: () => got.map(m => m.type) }; };
+  const tab = (sessionStorage = shelf(), extra = {}) => { const got = [], n = new Net(m => got.push({ ...m, on: n.online, side: n.side }), { WebSocket: Socket, location, sessionStorage, localStorage, ...extra }); return { n, got, sessionStorage, types: () => got.map(m => m.type) }; };
   return { net, tab, localStorage, cut: () => { for (const s of net.sockets) s.close(); } };
 }
 async function hosting(b, tab = b.tab()) {
@@ -483,16 +523,47 @@ test('net: gives up when the hold is over, or at once when the room says no', as
   assert.deepEqual(c.types(), ['reconnecting', 'disconnected']);
 });
 
-test('net: a silent line is dropped and picked up again', async t => {
+test('net: a silent line is dropped in ~10s (2x 5s) and picked up again', async t => {
   clocked(t);
   const b = browser(), a = await hosting(b);
-  for (let i = 0; i < 20; i++) { mock.timers.tick(8000); await flush(); }
+  for (let i = 0; i < 20; i++) { mock.timers.tick(5000); await flush(); }
   assert.deepEqual(a.got, []);
   b.net.deaf = true;
-  mock.timers.tick(8000); mock.timers.tick(8000); await flush();
+  mock.timers.tick(5000); await flush();
   assert.deepEqual(a.got, []);
-  mock.timers.tick(8000); b.net.deaf = false; await flush();
+  mock.timers.tick(5000); b.net.deaf = false; await flush();
   assert.deepEqual(a.types(), ['reconnecting', 'resume', 'room', 'need_form']); // took over the socket the room still thought was fine
+});
+
+test('net: hidden tab pauses miss-counting and wake-up ping detects dead line in 2.5s and cuts backoff', async t => {
+  clocked(t);
+  const listeners = { doc: {}, win: {} };
+  const doc = { hidden: false, addEventListener: (k, fn) => { listeners.doc[k] = fn; } };
+  const win = { addEventListener: (k, fn) => { listeners.win[k] = fn; } };
+  const b = browser(), a = await hosting(b, b.tab(shelf(), { document: doc, window: win }));
+
+  // Backgrounded tab: even on a deaf line, pings do not trigger false disconnect
+  doc.hidden = true;
+  b.net.deaf = true;
+  for (let i = 0; i < 6; i++) { mock.timers.tick(5000); await flush(); }
+  assert.deepEqual(a.got, []);
+
+  // Returning to foreground fires immediate wake-up ping with 2.5s deadline
+  doc.hidden = false;
+  listeners.doc.visibilitychange();
+  mock.timers.tick(2400); await flush();
+  assert.deepEqual(a.got, []);
+  b.net.up = false; // first reconnect attempt fails immediately and enters backoff wait
+  mock.timers.tick(200); await flush();
+  assert.deepEqual(a.types(), ['reconnecting']);
+
+  // While in reconnect backoff, coming back online cuts the wait short immediately (without ticking the backoff timer)
+  b.net.deaf = false;
+  b.net.up = true;
+  listeners.win.online();
+  await flush();
+  assert.deepEqual(a.types(), ['reconnecting', 'resume', 'room', 'need_form']);
+  a.n.leave();
 });
 
 test('net: leaving is heard by the room and stops the retries', async t => {

@@ -6,6 +6,7 @@ import { Stage, BALLS, LIGHTS, VENUES } from './stage.js';
 import { CLUBS, LEAGUE_CLUBS, resolveKits, kitsClash, carThumb, makeIdlePreview, damageCar } from './cars.js';
 import { CREST, clubBadge } from './badges.js';
 import { Net } from './net.js';
+import { teardownFor, decideNetEvent } from './phase.js';
 import { encodeGif } from './gif.js';
 import { BUILD } from './version.js';
 import { DIVISIONS, ELO_MEAN, defaultCareer, defaultElo, loadCareer, saveCareer, loadSeason, saveSeason, newSeason, sortedTable, sortedOtherTable, playerRank, nextFixture, recordSeasonMatch, clubDivision, clubHasCrown, hatForClub, repairPyramid } from './season.js';
@@ -36,7 +37,7 @@ if (!SIDES[set.oppSide] || set.oppSide === set.side) set.oppSide = CLUB_KEYS.fin
 if (set.seat !== 0 && set.seat !== 1) set.seat = 0;
 if (set.aim !== 'click') set.aim = 'drag';
 set.ball = 'classic';
-if (!LIGHTS[set.light]) set.light = 'day';
+if (!LIGHTS[set.light]) set.light = 'night';
 if (!['low', 'med', 'high'].includes(set.gfx)) set.gfx = 'high';
 if (!VENUES[set.venue]) set.venue = 'stadium';
 if (set.soloClock !== 'on') set.soloClock = 'off';
@@ -67,7 +68,7 @@ const itemsLabel = (pool = activePool()) => {
 
 let atk = 0, picking = 0, formSecond = null, turnFirst = 0, names = ['You', 'Normal CPU'];
 const formsFor = t => Object.entries(FORMATIONS).filter(([, f]) => f.side === (t === atk ? 'Attack' : 'Defence'));
-let m = null, kinds = [set.side, set.oppSide], kitPrefs = [0, 0], kits = resolveKits(kinds[0], kinds[1], kitPrefs), phase = 'menu', who = 0, plans = [[], []], pre = [], left = 0, drag = null, sel = null, undo = null, placing = false, spot = null, wait = 0, then = null, acc = 0, looks = [], bits = [], waves = [], shake = 0, flash = 0, forms = [], wear = [], frameDt = 0, boxAges = {}, clock = 0, pops = {}, asked = 0, pace = 1, tape = [], sfxLog = [], moments = [], film = null, reel = 0;
+let m = null, kinds = [set.side, set.oppSide], kitPrefs = [0, 0], kits = resolveKits(kinds[0], kinds[1], kitPrefs), phase = 'menu', who = 0, plans = [[], []], pre = [], left = 0, drag = null, sel = null, undo = null, placing = false, spot = null, wait = 0, then = null, acc = 0, looks = [], bits = [], waves = [], shake = 0, flash = 0, forms = [], wear = [], frameDt = 0, boxAges = {}, clock = 0, pops = {}, asked = 0, pace = 1, tape = [], sfxLog = [], moments = [], goalMark = null, film = null, reel = 0;
 let career = loadCareer(), season = loadSeason(), inSeason = false, activeFx = null, matchCarStats = [], foePromise = null;
 const playableClubs = () => [...LEAGUE_CLUBS, ...career.bosses];
 const foeLevel = () => tutorial ? BARRY_LEVEL : inSeason && activeFx ? activeFx.difficulty : online() ? netBot : (BOTS[set.foe] ? set.foe : 'normal');
@@ -79,7 +80,7 @@ const sideHats = () => {
   else h[0] = hatForClub(career, kinds[0]);
   return h;
 };
-let netNotice = '', oppReady = false, oppFormReady = false, myLocked = false, paused = false, modalBack = null, hintFlash = '', hintFlashT = 0;
+let netNotice = '', oppReady = false, oppFormReady = false, myFormSent = false, myLocked = false, paused = false, overlayOpen = false, modalBack = null, hintFlash = '', hintFlashT = 0, formChoices = null, resyncing = false;
 let netSeats = [[], []], netBot = 'normal', myCars = [0, 1, 2, 3], offSeat = set.seat, idleCars = [];
 const watch = new SaveWatch(); // spots goal-line saves as the turn plays
 let pendingSave = null, lastStrikeT = 0, saveCooldown = 0, gaspCooldown = 0;
@@ -117,6 +118,34 @@ const canControl = b => b && b.team === who && (online() ? myCars.includes(b.i) 
 const friend = () => !online() && !training && !challenge && !tutorial && set.foe === 'friend';
 const clockActive = () => tutorial ? tutorial.clock : !training && !challenge && (online() || friend() || set.soloClock === 'on');
 const T = t => ({ ...SIDES[kinds[t]], ...kits[t] }), later = (s, f) => { wait = s; then = f; };
+function setPhase(next, opts = {}) {
+  const prev = phase;
+  const td = teardownFor(prev, next, { scored: opts.scored ?? (m?.scored !== null && m?.scored !== undefined) });
+  if (td.timers) { then = null; wait = 0; }
+  if (td.settling) settling = null;
+  if (td.goalMark) goalMark = null;
+  if (td.restoreBallTurn && film?.clip?.save && film.ballTurn) stage.turn.copy(film.ballTurn);
+  if (td.film) {
+    if (film && $('#shout').className === 'replay') $('#shout').replaceChildren();
+    film = null;
+    $('#letterbox').hidden = true;
+    stage.setZoom(1);
+  }
+  placing = false;
+  spot = null;
+  if (td.clearAim) { drag = undo = null; sel = null; }
+  if (td.clearPre) pre = [];
+  phase = next;
+}
+function syncNetBanner() {
+  const el = $('#net-status');
+  if (!el) return;
+  let text = '';
+  if (online() && net.reconnecting) text = 'Connection lost — getting you back in…';
+  else if (online() && away.size) text = `${[...away.values()].map(p => p.name).join(' & ')} lost connection — holding their place for ${awayLeft = holdLeft()}s`;
+  el.textContent = text;
+  el.hidden = !text;
+}
 const isTouch = () => matchMedia('(pointer: coarse)').matches;
 const carBtnMode = () => set.carBtn ?? (isTouch() ? 'left' : 'off');
 const btnPosMode = () => set.btnPos ?? (isPhoneSize() ? 'side' : 'bottom');
@@ -573,8 +602,9 @@ function resumeSeasonMatch() {
 
 // Everything about an online match that comes from the room's match_start, whether it is just starting or being picked up again.
 function dressOnline(msg) {
-  inSeason = false; activeFx = null; training = challenge = null; latePowers = []; then = null; wait = 0; asked++; settling = null; film = null;
-  away.clear(); botAsk = null; unlocking = false; setVenue(msg.venue);
+  inSeason = false; activeFx = null; training = challenge = null; latePowers = []; asked++;
+  setPhase('menu', { scored: true });
+  away.clear(); botAsk = null; unlocking = false; resyncing = false; setVenue(msg.venue);
   kinds = [...msg.clubs];
   kitPrefs = Array.isArray(msg.kits) ? [msg.kits[0] ? 1 : 0, msg.kits[1] ? 1 : 0] : [0, 0];
   netSeats = msg.seats || [[], []];
@@ -585,18 +615,19 @@ function dressOnline(msg) {
   atk = msg.atk;
   m = new Match(msg.mode, msg.seed, Array.isArray(msg.pool) ? msg.pool : null); m.seed0 = msg.seed; // the seed moves on as crates drop
   matchCarStats = Array.from({ length: 4 }, () => ({ goals: 0, saves: 0 }));
-  paused = false; boxAges = {};
+  paused = false; overlayOpen = false; boxAges = {};
   initLog();
-  oppFormReady = false; oppReady = false; myLocked = false; matePlans = {}; sentAim = '';
+  oppFormReady = false; myFormSent = false; oppReady = false; myLocked = false; matePlans = {}; sentAim = ''; formChoices = null;
 }
 function sendBotForm() {
   const bs = botSide(); if (bs < 0 || !net.isHost) return;
-  net.send({ type: 'form', side: bs, form: pickFormation(bs === atk ? 'Attack' : 'Defence', kinds[bs], formsFor(bs).map(([k]) => k)) });
+  net.send({ type: 'form', side: bs, form: pickFormation(bs === atk ? 'Attack' : 'Defence', kinds[bs], formsFor(bs).map(([k]) => k)), kick: matchLog ? matchLog.kicks.length : 0 });
 }
 function onlineForms(sent = false) {
   const ms = mySide();
+  myFormSent = !!sent;
   if (!sent && ms >= 0 && netSeats[ms][0]?.id === net.id) pickForms(ms);
-  else { phase = 'wait_form'; close(); hud(); }
+  else { setPhase('wait_form', { scored: true }); if (!overlayOpen) close(); hud(); }
 }
 function startOnline(msg) {
   dressOnline(msg);
@@ -606,8 +637,11 @@ function startOnline(msg) {
 }
 // Back after a refresh or a lost connection: plays the room's log through the rules in one go to get to where the match is now.
 function resumeOnline(msg) {
-  const old = m?.seed0 === msg.start.seed && m.turn === msg.turn ? plans[mySide()] : null;
+  const sameMatch = m?.seed0 === msg.start.seed;
+  const old = sameMatch && m.turn === msg.turn ? plans[mySide()] : null;
+  const prevGoals = sameMatch ? matchGoals : [];
   dressOnline(msg.start);
+  matchGoals = prevGoals;
   let end = 'goal', begun = false;
   for (const k of msg.kicks) {
     end = 'turn'; m.kickoff(...k.forms); forms = [...k.forms]; matchLog.kicks.push({ forms: [...k.forms], turns: [] });
@@ -631,7 +665,7 @@ function resumeOnline(msg) {
   pre = msg.plan?.map(p => p || undefined) || old || [];
   newTurn(begun);
   oppReady = msg.locked.some(id => netSeats[1 - mySide()]?.some(p => p.id === id));
-  if (msg.plan) { myLocked = true; phase = 'wait_net'; sel = null; lockedAt = clock; }
+  if (msg.plan) { myLocked = true; setPhase('wait_net'); lockedAt = clock; }
   hud();
 }
 
@@ -639,28 +673,15 @@ function repair() { kits = resolveKits(kinds[0], kinds[1], kitPrefs, true); wear
 function listen() { m.say = (k, d) => { if (k === 'knock') debugHit(d, m); HEAR[k]?.(d); watch.say(k, d); challenge?.tracker.say(k, d); }; }
 const newLook = b => ({ yaw: b.team ? Math.PI : 0, w: 0, arm: 0, spin: 0, lean: 0, prec: 0, tilt: 0, way: 0, tum: 0, speed: 0, steer: 0, roll: 0, fwd: 1 });
 function fresh() {
-  bits = []; tape = []; sfxLog = []; moments = []; film = null; reel = 0; pace = 1; pre = []; pops = {}; pendingSave = null; lastStrikeT = 0; touchChain = [];
+  bits = []; tape = []; sfxLog = []; moments = []; goalMark = null; film = null; reel = 0; pace = 1; pre = []; pops = {}; pendingSave = null; lastStrikeT = 0; touchChain = [];
   drama = { onTarget: false, eta: 9, side: 0, postSoon: false }; tension = 0;
   beat = null; zapAt = -9; fires = []; blasts = []; trails = []; settling = null;
   stage.setZoom(1); $('#letterbox').hidden = true;
   looks = m.all.map(b => ({ yaw: b.team ? Math.PI : 0, w: 0, arm: 0, spin: 0, lean: 0, prec: 0, tilt: 0, way: 0, tum: 0, speed: 0, steer: 0, roll: 0, fwd: 1 }));
 }
 
-function pickForms(t) {
-  phase = 'form'; picking = t; oppFormReady = false; myLocked = false;
-  const v = turned(), all = formsFor(t).slice(), w = t ? 1 : -1, role = t === atk ? 'Attack' : 'Defence';
-  for (let i = all.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [all[i], all[j]] = [all[j], all[i]]; }
-  const list = all.slice(0, 3);
-  const saved = set.lastForms[t]?.[role];
-  forms[t] = list.some(([k]) => k === saved) ? saved : list[0][0];
-  if (!online() && !friend()) forms[1 - t] = pickFormation((1 - t) === atk ? 'Attack' : 'Defence', kinds[1 - t], formsFor(1 - t).map(([k]) => k));
-  else if (!online() && friend() && formSecond !== null) {
-    const otherRole = (1 - t) === atk ? 'Attack' : 'Defence';
-    const otherSaved = set.lastForms[1 - t]?.[otherRole];
-    const otherList = formsFor(1 - t);
-    forms[1 - t] = otherList.some(([k]) => k === otherSaved) ? otherSaved : otherList[0][0];
-  } else if (online()) forms[1 - t] = formsFor(1 - t)[0][0];
-  hud();
+function renderFormPicker(t, list) {
+  const v = turned(), w = t ? 1 : -1, role = t === atk ? 'Attack' : 'Defence';
   const show = k => {
     forms[t] = k; set.lastForms[t][role] = k; save();
     m.kickoff(...forms); fresh();
@@ -676,8 +697,9 @@ function pickForms(t) {
   $('#play').onclick = () => {
     snd.ui('lock');
     if (online()) {
-      net.send({ type: 'form', form: forms[t] });
-      phase = 'wait_form';
+      myFormSent = true;
+      net.send({ type: 'form', form: forms[t], kick: matchLog ? matchLog.kicks.length : 0 });
+      setPhase('wait_form', { scored: true });
       close();
       hud();
       return;
@@ -690,8 +712,29 @@ function pickForms(t) {
   };
 }
 
+function pickForms(t) {
+  setPhase('form', { scored: true }); picking = t; myLocked = false;
+  const all = formsFor(t).slice(), role = t === atk ? 'Attack' : 'Defence';
+  for (let i = all.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [all[i], all[j]] = [all[j], all[i]]; }
+  const list = all.slice(0, 3);
+  formChoices = { t, list };
+  const saved = set.lastForms[t]?.[role];
+  forms[t] = list.some(([k]) => k === saved) ? saved : list[0][0];
+  if (!online() && !friend()) forms[1 - t] = pickFormation((1 - t) === atk ? 'Attack' : 'Defence', kinds[1 - t], formsFor(1 - t).map(([k]) => k));
+  else if (!online() && friend() && formSecond !== null) {
+    const otherRole = (1 - t) === atk ? 'Attack' : 'Defence';
+    const otherSaved = set.lastForms[1 - t]?.[otherRole];
+    const otherList = formsFor(1 - t);
+    forms[1 - t] = otherList.some(([k]) => k === otherSaved) ? otherSaved : otherList[0][0];
+  } else if (online()) forms[1 - t] = formsFor(1 - t)[0][0];
+  hud();
+  if (!overlayOpen) renderFormPicker(t, list);
+  else { m.kickoff(...forms); fresh(); }
+}
+
 function kickoffPlay() {
-  m.kickoff(...forms); fresh(); close();
+  oppFormReady = false; myFormSent = false; formChoices = null;
+  m.kickoff(...forms); fresh(); if (!overlayOpen) close();
   if (matchLog) matchLog.kicks.push({ forms: [...forms], turns: [] });
   saveLiveSeason();
   snd.whistle('kickoff');
@@ -761,7 +804,7 @@ function again() { if (training) return resetSetup(); if (online() || !snap || !
   // The log forgets this go too: the launch, and whatever we have played since the turn began.
   if (/play|rest/.test(phase)) matchLog?.kicks.at(-1)?.turns.pop(); turnUses = turnUses.filter(u => u.t === botSide());
   debugReset(); m = snap.clone(); listen(); m.resize(); fresh(); plans = [[], []]; plans[s] = mine[s]; aim(s); }
-const canPre = () => !friend() && !training && !challenge && !paused && (phase === 'play' || (phase === 'rest' && m?.scored === null));
+const canPre = () => !friend() && !training && !challenge && !paused && !overlayOpen && (phase === 'play' || (phase === 'rest' && m?.scored === null));
 const readyCar = b => b && b.team === mySide() && (!online() || myCars.includes(b.i)) && Math.hypot(b.vx, b.vy) < 40 && b.z <= 1;
 const activePlans = () => phase === 'plan' ? plans[who] : pre;
 function closestCar() {
@@ -775,12 +818,12 @@ function closestCar() {
     Math.hypot(b.x - m.ball.x, b.y - m.ball.y) < Math.hypot(best.x - m.ball.x, best.y - m.ball.y) ? b : best
   );
 }
-function aim(t, keep = false) { who = t; phase = 'plan'; left = TUNE.planTime; placing = false; spot = null; if (!keep) { drag = undo = null; sel = closestCar(); } hud(); }
+function aim(t, keep = false) { who = t; setPhase('plan', { scored: false }); left = TUNE.planTime; if (!keep) { drag = undo = null; sel = closestCar(); } hud(); }
 function drop() { if (undo) activePlans()[undo.b.i] = undo.p; undo = drag = sel = null; hud(); }
 const hold = b => { sel = b; undo = { b, p: activePlans()[b.i] }; };
 
 // Ready pressed a second time: back to aiming, as long as the other side has not locked in and there is clock left.
-const canUnready = () => !paused && !unlocking && (phase === 'wait_net' && myLocked || phase === 'think') && (!clockActive() || left > .3);
+const canUnready = () => !paused && !overlayOpen && !unlocking && (phase === 'wait_net' && myLocked || phase === 'think') && (!clockActive() || left > .3);
 function unready() {
   if (!canUnready() || clock - lockedAt < .35) return; // so a double click on Ready does not undo itself
   snd.ui('cancel');
@@ -788,25 +831,28 @@ function unready() {
   asked++; backToPlan();
 }
 const holdLeft = () => Math.max(0, Math.ceil((Math.min(...[...away.values()].map(p => p.until)) - performance.now()) / 1000));
-function backToPlan() { unlocking = myLocked = false; phase = 'plan'; sel = closestCar(); hud(); }
+function backToPlan() { unlocking = myLocked = false; setPhase('plan', { scored: false }); sel = closestCar(); hud(); }
+function showPassScreen() {
+  const nextWho = 1 - turnFirst;
+  menu(`<h2>${label(nextWho)} to aim</h2><p>${label(turnFirst)}’s arrows are hidden. Hand over, then start.</p><div class="acts"><button id="unready">Unready</button><button class="main" id="ready">Start</button></div>`);
+  $('#unready').onclick = () => { snd.ui('cancel'); close(); backToPlan(); };
+  $('#ready').onclick = () => { snd.ui('click'); close(); aim(nextWho); };
+}
 function lock() {
   if (phase !== 'plan' || paused || online() && net.reconnecting) return;
-  placing = false; drag = sel = spot = undo = null; snd.ui('lock'); lockedAt = clock; unlocking = false;
+  snd.ui('lock'); lockedAt = clock; unlocking = false;
   if (online()) {
-    myLocked = true; phase = 'wait_net';
+    myLocked = true; setPhase('wait_net');
     net.send({ type: 'plan', turn: m.turn, plan: tidyPlan(plans[mySide()]).map(p => p || null) });
     hud();
     return;
   }
   if (friend() && who === turnFirst) {
-    const nextWho = 1 - turnFirst;
-    phase = 'pass'; hud();
-    menu(`<h2>${label(nextWho)} to aim</h2><p>${label(turnFirst)}’s arrows are hidden. Hand over, then start.</p><div class="acts"><button id="unready">Unready</button><button class="main" id="ready">Start</button></div>`);
-    $('#unready').onclick = () => { snd.ui('cancel'); close(); backToPlan(); };
-    $('#ready').onclick = () => { snd.ui('click'); close(); aim(nextWho); };
+    setPhase('pass'); hud();
+    showPassScreen();
     return;
   }
-  phase = 'think'; hud(); const mine = ++asked, bs = botSide();
+  setPhase('think'); hud(); const mine = ++asked, bs = botSide();
   setTimeout(() => { if (phase === 'think' && mine === asked) hud(); }, 220); // Unready only shows if the computer is still thinking
   setTimeout(async () => {
     const plan = bs < 0 ? null : foePlan || await (foePromise || thinkAsync(m, bs, foeLevel(), kinds[bs]));
@@ -857,7 +903,7 @@ function filmTurn({ before, turn }) {
 function revealAndLaunch() {
   // Launch exactly what the log keeps. Online the room's copy of the arrows is the one everybody plays.
   if (!online() && !training && !challenge) plans = plans.map(tidyPlan);
-  phase = 'show'; hud(); tutorial?.reveal(plans);
+  setPhase('show'); hud(); tutorial?.reveal(plans);
   if (training) training.base = { m: m.clone(), plans: plans.map(side => side.map(p => p && [...p])), bench: training.bench?.map(b => ({ ...b })) || null };
   later(training ? .4 : REVEAL, () => {
     logTurn(plans);
@@ -865,7 +911,7 @@ function revealAndLaunch() {
     tape = []; sfxLog = []; moments = []; reel = 0; stepTick = 0; lastStrikeT = 0;
     tape.push(snapFrame());
     reel = .45;
-    phase = 'play'; watch.reset(turnUses); turnXg = [0, 0]; turnXgot = [0, 0]; turnCleared = [false, false]; turnBlocked = new Set(); m.launch(plans); tutorial?.launched(); acc = 0; pendingSave = null;
+    setPhase('play'); watch.reset(turnUses); turnXg = [0, 0]; turnXgot = [0, 0]; turnCleared = [false, false]; turnBlocked = new Set(); m.launch(plans); tutorial?.launched(); acc = 0; pendingSave = null;
     tape.push(snapFrame());
     predictDrama();
     plans.forEach((side, t) => {
@@ -918,32 +964,16 @@ function saveClip() {
 function over() {
   if (training) return trainOver();
   if (challenge) return challengeOver();
-  const goal = m.scored, r = m.settle(); phase = 'rest'; pendingSave = null;
+  const goal = m.scored, r = m.settle();
+  setPhase('rest', { scored: goal !== null || r === 'end' });
+  pendingSave = null;
   if (!tutorial) {
     matchStats[0].xg += turnXg[0]; matchStats[1].xg += turnXg[1];
     matchStats[0].xgot += turnXgot[0]; matchStats[1].xgot += turnXgot[1];
   }
   const saved = goal === null && r !== 'end' ? saveClip() : null; keepLog();
   drama = { onTarget: false, eta: 9, side: 0, postSoon: false }; tension = 0;
-  if (goal !== null || r === 'end') { pre = []; drag = sel = undo = null; }
   hud();
-  if (goal !== null) {
-    atk = 1 - goal;
-    creditGoal(goal);
-    tagMoment('goal', 1.4);
-    if (inSeason) {
-      const snap = stage.snapshot(360, 200);
-      if (snap) seasonPhoto = { url: snap, scorer: T(goal).club, score: [...m.score] };
-    }
-    film = { goal: reel, strike: lastStrikeT, scorer: goal, score: [...m.score], turn: m.turn };
-    goalBoard(goal);
-    skipVote = { count: 0, total: online() ? netSeats[0].length + netSeats[1].length : 1, voted: false };
-    if (online() && calm && mySide() >= 0) net.send({ type: 'replay_skip' }); // reduced motion shows no replay, so never hold the others up
-    snd.goal(kinds[goal]); logSfx('goal', kinds[goal]);
-    shake = calm ? 0 : 9; flash = calm ? 0 : .32;
-    wave(m.ball.x, m.ball.y, 1);
-    puff(m.ball.x, m.ball.y, 20, [T(goal).c, '#ebede9', '#e8c170'], 60, 260);
-  } else if (r === 'golden' && !saved) shout('Next goal wins', undefined, true);
   const next = () => {
     if (r === 'end') return ended();
     if (goal !== null) {
@@ -955,12 +985,30 @@ function over() {
     }
     newTurn();
   };
-  const captureAndReplay = () => {
-    const startT = Math.max(tape[0].t, film.goal - 5.5);
-    const endT = Math.min(tape.at(-1).t, film.goal + 1.7);
+  if (goal !== null) {
+    atk = 1 - goal;
+    creditGoal(goal);
+    tagMoment('goal', 1.4);
+    if (inSeason) {
+      const snap = stage.snapshot(360, 200);
+      if (snap) seasonPhoto = { url: snap, scorer: T(goal).club, score: [...m.score] };
+    }
+    goalMark = { goal: reel, strike: lastStrikeT, scorer: goal, score: [...m.score], turn: m.turn, next };
+    goalBoard(goal);
+    skipVote = { count: 0, total: online() ? netSeats[0].length + netSeats[1].length : 1, voted: false };
+    if (online() && calm && mySide() >= 0) net.send({ type: 'replay_skip' }); // reduced motion shows no replay, so never hold the others up
+    snd.goal(kinds[goal]); logSfx('goal', kinds[goal]);
+    shake = calm ? 0 : 9; flash = calm ? 0 : .32;
+    wave(m.ball.x, m.ball.y, 1);
+    puff(m.ball.x, m.ball.y, 20, [T(goal).c, '#ebede9', '#e8c170'], 60, 260);
+  } else if (r === 'golden' && !saved) shout('Next goal wins', undefined, true);
+  const captureClip = () => {
+    if (!goalMark) return null;
+    const startT = Math.max(tape[0].t, goalMark.goal - 5.5);
+    const endT = Math.min(tape.at(-1).t, goalMark.goal + 1.7);
     const clip = {
-      start: startT, end: endT, goal: film.goal, strike: film.strike,
-      scorer: film.scorer, score: film.score, turn: film.turn,
+      start: startT, end: endT, goal: goalMark.goal, strike: goalMark.strike,
+      scorer: goalMark.scorer, score: goalMark.score, turn: goalMark.turn,
       tape: tape.filter(f => f.t >= startT - .2 && f.t <= endT + .1).map(f => ({ ...f })),
       sfx: sfxLog.filter(e => e.t >= startT && e.t <= endT).map(e => ({ ...e })),
       moments: moments.filter(e => e.t >= startT && e.t <= endT).map(e => ({ ...e })),
@@ -969,10 +1017,14 @@ function over() {
     };
     matchGoals.push(clip);
     if (inSeason) seasonGoalClip = clip;
-    replay(next, clip);
+    return clip;
   };
-  const afterSave = () => { if (r !== 'golden') return next(); phase = 'rest'; shout('Next goal wins', undefined, true); later(1.4, next); };
-  if (goal !== null && !calm && tape.length > 8) settling = { t: 0, held: false, go: captureAndReplay };
+  const captureAndReplay = () => {
+    const clip = captureClip();
+    if (clip) replay(next, clip); else next();
+  };
+  const afterSave = () => { if (r !== 'golden') return next(); setPhase('rest', { scored: false }); shout('Next goal wins', undefined, true); later(1.4, next); };
+  if (goal !== null && !calm && tape.length > 8) settling = { t: 0, held: false, go: captureAndReplay, capture: captureClip, next };
   // Someone already dragging next turn's arrow is not interrupted.
   else if (saved) later(.35, () => drag ? afterSave() : replay(afterSave, saved, saved.save.close ? 'Off the line' : 'Save'));
   else later(goal !== null ? 2.15 : r === 'golden' ? 1.4 : .25, next);
@@ -995,8 +1047,8 @@ function bindReplayBar() {
 // A goal in a match is shown twice: at full speed from the normal camera, then close up. Highlights only get the close-up. Skipping ends both.
 // Broadcast goal replay: letterbox overlay, smooth ball zoom, moment-driven slow-mo, recorded audio, Rocket League-style skip, GIF export.
 function replay(next, clip, labelText = null) {
-  phase = 'replay';
-  fires = []; blasts = []; trails = []; beat = null; settling = null;
+  setPhase('replay');
+  fires = []; blasts = []; trails = []; beat = null;
   const clipTape = clip.tape;
   const audio = clip.sfx.map(e => ({ ...e, done: false }));
   const baseM = m ? m.clone() : new Match('qualifier', 1);
@@ -1200,7 +1252,7 @@ function loadSharedReplay(log) {
   matchGoals = clips;
   matchLog = log;
   const finishShared = () => {
-    phase = 'menu'; stage.setZoom(1); $('#letterbox').hidden = true;
+    setPhase('menu', { scored: true });
     menu(`<h2>Shared Highlights</h2><p class="lead">${T(0).club} ${m.score[0]} – ${m.score[1]} ${T(1).club}</p><div class="hlbar"><button id="hlwatch">Replay highlights (${clips.length})</button><button id="hlgif">Save GIF</button></div><div class="acts"><button class="main" id="playnow" style="width:100%">Play Proper Car Football</button></div>`, 'end');
     $('#hlwatch').onclick = () => { snd.ui('click'); playHighlightReel(clips, finishShared); };
     $('#hlgif').onclick = e => { snd.ui('click'); exportGoalGif(clips.at(-1), e.currentTarget); };
@@ -1294,7 +1346,7 @@ function bank(w, forfeit = false) {
 const unlockHtml = () => unlocks.map(a => `<p class="notice good"><b>${a.name}</b> ${a.text}</p>`).join('');
 
 function ended() {
-  phase = 'menu'; paused = false; stage.setZoom(1); $('#letterbox').hidden = true;
+  setPhase('menu', { scored: true }); paused = false; overlayOpen = false;
   snd.fulltime(); snd.setAmbient(false);
   const w = m.winner;
   if (!banked) { banked = true; if (!tutorial) bank(w); }
@@ -1331,33 +1383,71 @@ function ended() {
 }
 
 // --- Network event handler ---
+function netState() {
+  return {
+    phase,
+    turn: m?.turn,
+    kicks: matchLog ? matchLog.kicks.length : 0,
+    hasGoalMark: !!goalMark,
+    hasSettling: !!settling,
+    hasFilm: !!film,
+    isSaveReplay: !!film?.clip?.save,
+    overlayOpen,
+  };
+}
+function requestResync(interruptSave = false) {
+  if (interruptSave) setPhase('rest', { scored: false });
+  if (resyncing) return;
+  resyncing = true;
+  if (!net.resync()) resyncing = false;
+}
 function onNet(msg) {
   if (kept) debugFlip(); // the room needs the screen back
   if (msg.type === 'err') { netNotice = msg.text; if (phase === 'menu') { if (online()) lobby(); else onlineMenu(); } else shout(msg.text, undefined, true); return; }
-  if (msg.type === 'reconnecting') { away.clear(); botAsk = null; hud(); return; }
-  if (msg.type === 'resume') { resumeOnline(msg); return; }
-  if (msg.type === 'player_dropped') { away.set(msg.id, { name: msg.name, until: performance.now() + msg.until }); hud(); return; }
-  if (msg.type === 'player_back') { away.delete(msg.id); flashHint(`${msg.name} is back`, 2); return; }
+  if (msg.type === 'reconnecting') { away.clear(); botAsk = null; resyncing = false; syncNetBanner(); hud(); return; }
+  if (msg.type === 'resume') { resumeOnline(msg); syncNetBanner(); return; }
+  if (msg.type === 'player_dropped') { away.set(msg.id, { name: msg.name, until: performance.now() + msg.until }); syncNetBanner(); hud(); return; }
+  if (msg.type === 'player_back') { away.delete(msg.id); syncNetBanner(); flashHint(`${msg.name} is back`, 2); return; }
   if (msg.type === 'player_unready') {
     if (!m || msg.turn !== m.turn) return;
     if (msg.id === net.id) { if (phase === 'wait_net') backToPlan(); } else { if (msg.side !== mySide()) oppReady = false; hud(); }
     return;
   }
-  if (msg.type === 'need_form') { if (m && /form/.test(phase)) sendBotForm(); return; }
-  if (msg.type === 'disconnected') { netNotice = msg.text || 'Disconnected from room'; m = null; snd.setAmbient(false); stage.setZoom(1); $('#letterbox').hidden = true; title(); return; }
-  if (msg.type === 'opp_left') { netNotice = `${msg.name || 'Opponent'} left the match`; keepNotice = true; away.clear(); phase = 'menu'; then = null; snd.setAmbient(false); stage.setZoom(1); $('#letterbox').hidden = true; lobby(); return; }
+  if (msg.type === 'need_form') {
+    if (m && decideNetEvent(netState(), msg).action === 'apply') sendBotForm();
+    return;
+  }
+  if (msg.type === 'disconnected') { netNotice = msg.text || 'Disconnected from room'; resyncing = false; overlayOpen = false; paused = false; setPhase('menu', { scored: true }); m = null; snd.setAmbient(false); syncNetBanner(); title(); return; }
+  if (msg.type === 'opp_left') { netNotice = `${msg.name || 'Opponent'} left the match`; keepNotice = true; resyncing = false; overlayOpen = false; paused = false; away.clear(); setPhase('menu', { scored: true }); snd.setAmbient(false); syncNetBanner(); lobby(); return; }
   if (msg.type === 'room') {
+    syncNetBanner();
     if (msg.phase !== 'lobby') return; // someone dropping or coming back mid-match
+    resyncing = false;
     if (!keepNotice) netNotice = ''; keepNotice = false;
     if (phase !== 'menu') {
-      paused = false; then = null; snd.setAmbient(false); stage.setZoom(1); $('#letterbox').hidden = true;
+      paused = false; overlayOpen = false; setPhase('menu', { scored: true }); snd.setAmbient(false);
       lobby();
     } else lobby();
     return;
   }
-  if (msg.type === 'match_start') { startOnline(msg); return; }
-  if (msg.type === 'opp_form') { oppFormReady = true; hud(); return; }
-  if (msg.type === 'kickoff') { forms = msg.forms; kickoffPlay(); return; }
+  if (msg.type === 'match_start') { startOnline(msg); syncNetBanner(); return; }
+  if (msg.type === 'opp_form') {
+    if (msg.side === mySide()) myFormSent = true;
+    else oppFormReady = true;
+    hud();
+    return;
+  }
+  if (msg.type === 'kickoff') {
+    const dec = decideNetEvent(netState(), msg);
+    if (dec.action === 'ignore') return;
+    if (dec.action === 'resync') { requestResync(dec.interruptSave); return; }
+    if (dec.action === 'catchup') {
+      if (dec.captureFirst && settling) settling.capture?.();
+      repair();
+    }
+    forms = msg.forms; kickoffPlay();
+    return;
+  }
   if (msg.type === 'power') {
     // Played for a turn this screen has not reached yet: keep it until then.
     if (m && msg.turn && (msg.turn > m.turn || !/plan|wait_net/.test(phase))) latePowers.push(msg); else netPower(msg);
@@ -1369,7 +1459,23 @@ function onNet(msg) {
     return;
   }
   if (msg.type === 'replay_done') {
-    if (phase === 'replay' && film) cutFilm();
+    const dec = decideNetEvent(netState(), msg);
+    if (dec.action !== 'apply') return;
+    if (phase === 'replay' && film) { cutFilm(); return; }
+    if (phase === 'rest') {
+      if (dec.captureFirst && settling) {
+        settling.capture?.();
+        const fn = settling.next;
+        settling = null; goalMark = null; then = null; wait = 0;
+        fn?.();
+        return;
+      }
+      if (goalMark?.next) {
+        const fn = goalMark.next;
+        goalMark = null; then = null; wait = 0;
+        fn();
+      }
+    }
     return;
   }
   if (msg.type === 'mate_plan') { matePlans[msg.id] = msg; if (m && (phase === 'plan' || phase === 'wait_net')) showMates(); return; }
@@ -1379,6 +1485,9 @@ function onNet(msg) {
     return;
   }
   if (msg.type === 'launch') {
+    const dec = decideNetEvent(netState(), msg);
+    if (dec.action === 'ignore') return;
+    if (dec.action === 'resync') { requestResync(dec.interruptSave); return; }
     plans = msg.plans.map(p => (p || []).map(v => v || undefined)); unlocking = myLocked = false;
     revealAndLaunch();
   }
@@ -1400,7 +1509,7 @@ function menu(html, how = '', onBack = null) {
   modalBack = onBack;
   el.className = how; el.innerHTML = `<div>${html}</div>`; el.hidden = false; el.scrollTop = 0;
   $('#board').hidden = $('#corner').hidden = off;
-  $('#dock').hidden = off || phase === 'form' || phase === 'wait_form' || paused;
+  $('#dock').hidden = off || phase === 'form' || phase === 'wait_form' || paused || overlayOpen;
   $('#hint').hidden = true;
   el.onpointerdown = e => { snd.wake(); bgDown = e.target === el; };
   el.onclick = e => {
@@ -1453,10 +1562,11 @@ function wireTitleAccount() {
 
 function title() {
   if (online()) net.leave();
-  inSeason = false; activeFx = null; training = challenge = tutorial = null; settling = null; fires = []; blasts = []; trainBar();
-  phase = 'menu'; paused = false; then = null; m = null;
+  inSeason = false; activeFx = null; training = challenge = tutorial = null; fires = []; blasts = []; trainBar();
+  setPhase('menu', { scored: true }); paused = false; overlayOpen = false; m = null;
   setVenue(set.venue);
-  stage.setZoom(1); $('#letterbox').hidden = true; $('#shout').replaceChildren();
+  $('#shout').replaceChildren();
+  syncNetBanner();
   snd.setAmbient(false);
   const note = (netNotice ? `<p class="notice">${netNotice}</p>` : '') + (signedIn ? `<p class="notice good">${signedIn}</p>` : ''); signedIn = null;
   const hasRun = season && season.stage !== 'done';
@@ -1504,7 +1614,7 @@ function clubGroupsHtml(renderBtn) {
 }
 
 function seasonSetup(pickClub = set.side, pickFoe = (BOTS[set.foe] ? set.foe : 'normal')) {
-  phase = 'menu'; paused = false; then = null; inSeason = false;
+  setPhase('menu', { scored: true }); paused = false; overlayOpen = false; inSeason = false;
   const clubs = playableClubs();
   if (!clubs.includes(pickClub)) pickClub = clubs[0];
   const C = CLUBS[pickClub];
@@ -1617,7 +1727,7 @@ function paperHeadline(s, rank) {
 function seasonHub(page = paperPage) {
   if (!season) return seasonSetup();
   paperPage = page === 2 ? 2 : page ? 1 : 0;
-  phase = 'menu'; paused = false; then = null; inSeason = false;
+  setPhase('menu', { scored: true }); paused = false; overlayOpen = false; inSeason = false;
   const div = DIVISIONS[season.division] || DIVISIONS.sunday;
   const otherDiv = DIVISIONS[season.otherDivision] || (div.id === 'premier' ? DIVISIONS.sunday : DIVISIONS.premier);
   const stand = sortedTable(season);
@@ -1953,7 +2063,7 @@ function startTraining() {
 }
 function trainPlan() { m.scored = null; plans = [[], []]; pre = []; aim(0); }
 function trainOver() {
-  const goal = m.scored; phase = 'rest'; pendingSave = null; drama = { onTarget: false, eta: 9, side: 0, postSoon: false }; tension = 0; hud();
+  const goal = m.scored; setPhase('rest', { scored: goal !== null }); pendingSave = null; drama = { onTarget: false, eta: 9, side: 0, postSoon: false }; tension = 0; hud();
   if (goal === null) { m.settle(); m.ball.loose = false; m.separate(); later(.15, trainPlan); return; }
   shout('Goal!', goal, true); snd.goal(kinds[goal]); shake = calm ? 0 : 7; flash = calm ? 0 : .25; puff(m.ball.x, m.ball.y, 20, [T(goal).c, '#ebede9', '#e8c170'], 40, 240); later(1.8, resetSetup);
 }
@@ -2010,7 +2120,7 @@ function startTutorial() {
 
 // --- Set Pieces: hand-made puzzles from challenges.js. Same pitch, cars and items; no clock, no crates, and the other side only makes scripted moves.
 function challengesMenu() {
-  phase = 'menu'; paused = false; then = null; m = null; challenge = null; snd.setAmbient(false); stage.setZoom(1); $('#shout').replaceChildren();
+  setPhase('menu', { scored: true }); paused = false; overlayOpen = false; m = null; challenge = null; snd.setAmbient(false); $('#shout').replaceChildren();
   const beaten = CHALLENGES.filter(c => setPieces.done[c.id]).length;
   menu(`<div class="lhead"><h2>Set Pieces</h2><span class="icount">${beaten} / ${CHALLENGES.length} done</span></div>
     <p class="lead">One or two turns to pull each one off. Try as often as you like.</p>
@@ -2031,7 +2141,7 @@ function startChallenge(ch, again = false) {
 function challengePlan(arrows = []) { plans = [arrows.map(p => p && [...p]), rivalPlan(challenge.ch, challenge.turn).map(p => p || undefined)]; pre = []; aim(0); }
 function challengeOver() {
   const { ch, turn, tracker } = challenge, goal = m.scored, verdict = judge(ch, m, turn, tracker);
-  phase = 'rest'; pendingSave = null; drama = { onTarget: false, eta: 9, side: 0, postSoon: false }; tension = 0; hud();
+  setPhase('rest', { scored: goal !== null || verdict !== 'next' }); pendingSave = null; drama = { onTarget: false, eta: 9, side: 0, postSoon: false }; tension = 0; hud();
   if (verdict === 'next') { later(.5, () => { nextChallengeTurn(ch, m, ++challenge.turn); challengePlan(); }); return; }
   const won = verdict === 'won';
   if (goal !== null) { snd.goal(kinds[goal]); shake = calm ? 0 : 7; flash = calm ? 0 : .25; puff(m.ball.x, m.ball.y, 20, [T(goal).c, '#ebede9', '#e8c170'], 40, 240); }
@@ -2041,7 +2151,7 @@ function challengeOver() {
 function challengeWon(ch, turns) {
   const first = markChallenge(setPieces, ch.id, turns), next = CHALLENGES[CHALLENGES.indexOf(ch) + 1];
   unlocks = first ? recordEvent({ id: newId(), type: 'challenge', challenge: ch.id, turns }) : [];
-  phase = 'menu'; $('#shout').replaceChildren();
+  setPhase('menu', { scored: true }); $('#shout').replaceChildren();
   menu(`<h2><small>Set piece complete</small>${ch.name}</h2><p>${CHALLENGES.filter(c => setPieces.done[c.id]).length} of ${CHALLENGES.length} done.</p>${unlockHtml()}
     <div class="acts"><button id="all">All set pieces</button><button id="redo">Play again</button>${next ? '<button class="main" id="next">Next</button>' : ''}</div>`, 'end');
   $('#all').onclick = () => { snd.ui('click'); challengesMenu(); };
@@ -2060,13 +2170,14 @@ function rulesModal(back) {
 
 function pauseMenu() {
   if (!m || phase === 'menu') return;
-  paused = true;
+  overlayOpen = true;
+  if (!online()) paused = true;
   const restartBtn = challenge ? `<button id="pretry">Start again</button>` : !online() && !inSeason && !training ? `<button id="prestart">Restart match</button>` : '';
   const mainMenuBtn = inSeason ? `<button id="pmenu">Main menu (save match)</button>` : '';
   const leaveLabel = challenge ? 'All set pieces' : training ? 'Leave training' : tutorial ? 'Leave tutorial' : inSeason ? 'Abandon match (Forfeit)' : 'Back to lobby';
   const leaveCls = inSeason ? ' class="danger"' : '';
   const leaveRoomBtn = online() ? `<button class="danger" id="pleaveroom">Leave room</button>` : '';
-  menu(`<h2>${challenge ? challenge.ch.name : training ? 'Training' : tutorial ? 'Tutorial' : 'Match Paused'}</h2>${challenge ? `<p>${challenge.ch.brief}</p>` : ''}
+  menu(`<h2>${challenge ? challenge.ch.name : training ? 'Training' : tutorial ? 'Tutorial' : online() ? 'Match Menu' : 'Match Paused'}</h2>${challenge ? `<p>${challenge.ch.brief}</p>` : ''}
     <div class="stack">
       <button class="main" id="presume">Resume</button>
       <button id="psettings">Settings</button>
@@ -2079,12 +2190,12 @@ function pauseMenu() {
   $('#presume').onclick = () => { snd.ui('click'); resumeMatch(); };
   $('#psettings').onclick = () => { snd.ui('click'); settingsModal(pauseMenu); };
   $('#prules').onclick = () => { snd.ui('click'); rulesModal(pauseMenu); };
-  if ($('#pretry')) $('#pretry').onclick = () => { snd.ui('click'); startChallenge(challenge.ch, true); };
-  if ($('#prestart')) $('#prestart').onclick = () => { snd.ui('click'); paused = false; if (tutorial) startTutorial(); else start(); };
+  if ($('#pretry')) $('#pretry').onclick = () => { snd.ui('click'); overlayOpen = false; paused = false; startChallenge(challenge.ch, true); };
+  if ($('#prestart')) $('#prestart').onclick = () => { snd.ui('click'); overlayOpen = false; paused = false; if (tutorial) startTutorial(); else start(); };
   if ($('#pmenu')) $('#pmenu').onclick = () => {
     snd.ui('click');
     saveLiveSeason();
-    paused = false; then = null; snd.setAmbient(false); stage.setZoom(1); $('#letterbox').hidden = true; settling = null;
+    paused = false; overlayOpen = false; snd.setAmbient(false);
     title();
   };
   $('#pleave').onclick = () => {
@@ -2097,30 +2208,34 @@ function pauseMenu() {
         </div>`, 'pause', pauseMenu);
       $('#pstay').onclick = () => { snd.ui('click'); resumeMatch(); };
       $('#pforfeit').onclick = () => {
-        snd.ui('click'); paused = false; then = null; snd.setAmbient(false); stage.setZoom(1); $('#letterbox').hidden = true; settling = null;
+        snd.ui('click'); paused = false; overlayOpen = false; snd.setAmbient(false);
         if (!banked) { banked = true; bank(1 - offSeat, true); }
         inSeason = false; activeFx = null; seasonHub();
       };
       return;
     }
-    paused = false; then = null; snd.setAmbient(false); stage.setZoom(1); $('#letterbox').hidden = true;
-    settling = null;
+    paused = false; overlayOpen = false; snd.setAmbient(false);
     if (challenge) challengesMenu();
     else if (training || tutorial) title();
     else if (online()) net.send({ type: 'lobby' });
     else lobby();
   };
-  if ($('#pleaveroom')) $('#pleaveroom').onclick = () => { snd.ui('click'); paused = false; net.leave(); title(); };
+  if ($('#pleaveroom')) $('#pleaveroom').onclick = () => { snd.ui('click'); paused = false; overlayOpen = false; net.leave(); title(); };
 }
 
 function resumeMatch() {
-  paused = false; modalBack = null;
-  if (phase === 'form') { pickForms(picking); return; }
+  paused = false; overlayOpen = false; modalBack = null;
+  if (phase === 'form') {
+    if (formChoices) renderFormPicker(formChoices.t, formChoices.list);
+    else pickForms(picking);
+    return;
+  }
+  if (phase === 'pass') { showPassScreen(); return; }
   close(); hud();
 }
 
 function onlineMenu(prefill = '') {
-  phase = 'menu'; then = null;
+  setPhase('menu', { scored: true }); paused = false; overlayOpen = false;
   const note = netNotice ? `<p class="notice">${netNotice}</p>` : '';
   menu(`<h2>Online Room</h2><p class="lead">Create a room and share the code, or join a friend's lobby.</p>${note}
     <div class="netform">
@@ -2155,7 +2270,7 @@ function onlineMenu(prefill = '') {
 }
 
 function lobby() {
-  phase = 'menu'; paused = false; then = null;
+  setPhase('menu', { scored: true }); paused = false; overlayOpen = false; syncNetBanner();
   const isNet = online(), r = net.room, clubPool = playableClubs();
   if (!isNet && set.side === set.oppSide) set.oppSide = clubPool.find(k => k !== set.side);
   const clubs = isNet ? r.clubs : (offSeat === 1 ? [set.oppSide, set.side] : [set.side, set.oppSide]);
@@ -2320,10 +2435,12 @@ function hud() {
   trainBar();
   $('#turn').textContent = training ? 'Training' : challenge ? (challenge.ch.turns > 1 ? `Turn ${challenge.turn} of ${challenge.ch.turns}` : 'One turn') : m.golden ? 'Sudden Death' : remTurns <= 10 && m.turn > 0 ? `${remTurns} turns left` : `First to ${MODES[m.mode].goals}`;
 
+  syncNetBanner();
+  const masked = paused || overlayOpen;
   // Ready + Clock only visible during planning / waiting (hidden while touch placement bar is open)
   const touchPlace = on && placing && !!spot?.touch;
   const startEl = $('#start'), go = $('#go'), total = online() ? myCars.length : challenge ? m.bobbles.filter(b => b.team === 0).length : 4, undoable = waiting && canUnready();
-  startEl.hidden = !(on || waiting) || paused || touchPlace;
+  startEl.hidden = !(on || waiting) || masked || touchPlace;
   $('#clock').hidden = !clockActive() || !(on || undoable) || touchPlace;
   go.disabled = !on && !undoable;
   go.classList.toggle('all', on && aimed === total);
@@ -2336,7 +2453,7 @@ function hud() {
   const bs = botSide();
   const mineTeam = online() ? mySide() : (friend() ? who : offSeat);
   const myK = m.hand[mineTeam], myP = POWERS[myK];
-  const canUseMine = on && !paused && !training && mineTeam === who && mineTeam !== bs && !!myP;
+  const canUseMine = on && !masked && !training && mineTeam === who && mineTeam !== bs && !!myP;
   const mp = $('#my-pow');
   mp.hidden = !myP || !canUseMine || touchPlace;
   mp.disabled = !canUseMine;
@@ -2356,7 +2473,7 @@ function hud() {
 
   const oppTeam = 1 - mineTeam, oppK = m.hand[oppTeam], oppP = POWERS[oppK];
   const op = $('#opp-pow');
-  op.hidden = !oppP || paused || phase === 'replay';
+  op.hidden = !oppP || masked || phase === 'replay';
   op.style.setProperty('--c', T(oppTeam).c);
   if (oppP) op.dataset.tip = 'Opponent power-up|Hidden until they play it.';
   else delete op.dataset.tip;
@@ -2364,7 +2481,7 @@ function hud() {
 
   const cb = carBtnMode(), bp = btnPosMode();
   const hasPreCar = canPre() && m.bobbles.some(readyCar);
-  const nc = $('#nextcar'), showNc = cb !== 'off' && (on || hasPreCar) && !placing && !paused;
+  const nc = $('#nextcar'), showNc = cb !== 'off' && (on || hasPreCar) && !placing && !masked;
   nc.hidden = !showNc;
   if (showNc) {
     nc.dataset.tip = 'Next car|Cycle to your next unaimed car.';
@@ -2375,13 +2492,11 @@ function hud() {
   $('#ui').classList.toggle('btns-side', bp === 'side');
   syncPlaceBar();
 
-  const h = $('#hint'), guide = on && !paused && !placing && !(hintFlashT > 0 && hintFlash) && tutorial?.say(m) || []; let msg = '';
+  const h = $('#hint'), guide = on && !masked && !placing && !(hintFlashT > 0 && hintFlash) && tutorial?.say(m) || []; let msg = '';
   h.classList.toggle('guide', guide.length > 0);
-  if (paused) msg = '';
-  else if (online() && net.reconnecting) msg = 'Connection lost — getting you back in…';
-  else if (away.size) msg = `${[...away.values()].map(p => p.name).join(' & ')} lost connection — holding their place for ${awayLeft = holdLeft()}s`;
+  if (masked) msg = '';
   else if (hintFlashT > 0 && hintFlash) msg = hintFlash;
-  else if (phase === 'wait_form') msg = 'Formation locked — waiting for opponent';
+  else if (phase === 'wait_form') msg = online() && isCoop() && !myFormSent ? 'Waiting for teammate to pick formation' : 'Formation locked — waiting for opponent';
   else if (phase === 'wait_net') msg = undoable ? 'Moves locked — press Unready to change them' : 'Moves locked — waiting for opponent';
   else if (online() && phase === 'form' && oppFormReady) msg = 'Opponent lined up — pick your formation';
   else if (online() && on && oppReady) msg = 'Opponent is ready';
@@ -2434,7 +2549,7 @@ function defaultSpot(k) {
 }
 function syncPlaceBar() {
   const bar = $('#placebar'), k = m?.hand[who], p = POWERS[k];
-  const show = phase === 'plan' && !paused && placing && p?.use === 'field' && spot?.touch;
+  const show = phase === 'plan' && !paused && !overlayOpen && placing && p?.use === 'field' && spot?.touch;
   bar.hidden = !show;
   if (!show) return;
   $('#rotl').hidden = $('#rotr').hidden = !p.aim;
@@ -2450,7 +2565,7 @@ function commitSpot() {
   } else snd.ui('cancel');
 }
 const usePower = () => {
-  snd.wake(); const k = m?.hand[who]; if (phase !== 'plan' || paused || !k) return;
+  snd.wake(); const k = m?.hand[who]; if (phase !== 'plan' || paused || overlayOpen || !k) return;
   if (undo) drop();
   if (POWERS[k].use === 'now') {
     if (online()) { net.send({ type: 'power', kind: k, at: {}, turn: m.turn }); return; }
@@ -2463,7 +2578,7 @@ const usePower = () => {
 };
 function cycleCar() {
   const preAim = canPre();
-  if (!m || paused || (phase !== 'plan' && !preAim) || placing) return;
+  if (!m || paused || overlayOpen || (phase !== 'plan' && !preAim) || placing) return;
   snd.wake();
   if (undo) drop();
   const list = m.bobbles.filter(b => canControl(b) && (!preAim || readyCar(b)));
@@ -2488,13 +2603,13 @@ $('#placeok').onclick = () => commitSpot();
 $('#placecancel').onclick = () => { placing = false; spot = null; if (training) m.hand[0] = null; snd.ui('cancel'); hud(); };
 $('#go').onclick = () => { snd.wake(); if (phase === 'plan') { drop(); lock(); } else unready(); };
 $('#mute').onclick = () => { snd.wake(); set.muted = !set.muted; snd.setMute(set.muted); save(); tools(); if (snd.on) snd.ui('click'); };
-$('#quit').onclick = () => { snd.wake(); snd.ui('click'); if (paused) resumeMatch(); else pauseMenu(); };
+$('#quit').onclick = () => { snd.wake(); snd.ui('click'); if (overlayOpen) resumeMatch(); else pauseMenu(); };
 
 let wasTurned = turned(), resyncTimer = 0, resyncTimer2 = 0;
 function resyncView(force = false) {
   if (force) { bars = null; stage.key = ''; window.scrollTo?.(0, 0); }
   if (phase === 'replay') stage.setZoom(1);
-  if (turned() !== wasTurned) { wasTurned = turned(); if (phase === 'form' && !paused) pickForms(picking); }
+  if (turned() !== wasTurned) { wasTurned = turned(); if (phase === 'form' && !overlayOpen) { if (formChoices) renderFormPicker(formChoices.t, formChoices.list); else pickForms(picking); } }
   hud();
 }
 function wakeView() {
@@ -2516,17 +2631,17 @@ addEventListener('keydown', e => {
   const on = e.target.tagName, go = e.key === 'Enter' || e.key === ' ';
   if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(on) || go && /BUTTON|SUMMARY/.test(on)) return;
   if (kept) { if (/^d$/i.test(e.key)) debugFlip(); else if (viewerKey(e.key)) e.preventDefault(); return; }
-  if (phase === 'replay' && !paused && !/^(Escape|Tab|Shift|CapsLock|d|D|F\d+)$/.test(e.key)) { e.preventDefault(); snd.wake(); requestSkip(); return; }
-  if (training && !paused && (e.key === 'r' || e.key === 'R')) { resetSetup(); return; }
-  if (challenge && !paused && /plan|play|rest/.test(phase) && (e.key === 'r' || e.key === 'R')) { startChallenge(challenge.ch, true); return; }
-  if (training && !paused && (e.key === 'f' || e.key === 'F')) { training.line = !training.line; snd.ui('click'); hud(); return; }
-  if (go) { e.preventDefault(); snd.wake(); if (phase === 'replay') requestSkip(); else if ($('#menu').hidden) { if (phase === 'plan') lock(); else unready(); } else $('#menu .main')?.click(); }
+  if (phase === 'replay' && !paused && !overlayOpen && !/^(Escape|Tab|Shift|CapsLock|d|D|F\d+)$/.test(e.key)) { e.preventDefault(); snd.wake(); requestSkip(); return; }
+  if (training && !paused && !overlayOpen && (e.key === 'r' || e.key === 'R')) { resetSetup(); return; }
+  if (challenge && !paused && !overlayOpen && /plan|play|rest/.test(phase) && (e.key === 'r' || e.key === 'R')) { startChallenge(challenge.ch, true); return; }
+  if (training && !paused && !overlayOpen && (e.key === 'f' || e.key === 'F')) { training.line = !training.line; snd.ui('click'); hud(); return; }
+  if (go) { e.preventDefault(); snd.wake(); if (phase === 'replay' && !overlayOpen) requestSkip(); else if ($('#menu').hidden) { if (phase === 'plan') lock(); else unready(); } else $('#menu .main')?.click(); }
   if (e.key === 'p' || e.key === 'P') usePower();
   if (e.key === 'd' || e.key === 'D') debugFlip();
   if (DBG.on && (e.key === 'r' || e.key === 'R')) again();
   if (e.key === 'Escape') {
     if (modalBack) { snd.ui('click'); const fn = modalBack; modalBack = null; fn(); return; }
-    if (paused) { resumeMatch(); return; }
+    if (overlayOpen) { resumeMatch(); return; }
     if (!$('#menu').hidden) { const b = $('#menu #back, #menu #done'); if (b) { b.click(); return; } }
     if (placing || drag || undo || sel) { placing = false; spot = null; if (training) m.hand[0] = null; drop(); snd.ui('cancel'); hud(); return; }
     if (m && phase !== 'menu') pauseMenu();
@@ -2569,9 +2684,9 @@ const setAim = (b, e, direct, ox, oy) => {
 };
 canvas.onpointerdown = e => {
   if (kept) return; // the replay viewer has its own camera drag
-  if (phase === 'replay') return requestSkip();
+  if (phase === 'replay' && !overlayOpen) return requestSkip();
   snd.wake();
-  if (paused) return;
+  if (paused || overlayOpen) return;
   const preAim = canPre();
   if ((phase !== 'plan' && !preAim) || drag || e.button > 0) return;
   const [x, y] = stage.world(e), k = m.hand[who];
@@ -2605,7 +2720,7 @@ canvas.onpointerdown = e => {
   drag = { b, x, y, bx, by, cont, switched, id: e.pointerId, moved: false, direct: !cont && (!!on || e.pointerType === 'mouse'), on: !!on, type: e.pointerType };
 };
 canvas.onpointermove = e => {
-  if (paused) return;
+  if (paused || overlayOpen) return;
   const preAim = canPre();
   if (phase !== 'plan' && !preAim) return;
   const [x, y] = stage.world(e);
@@ -2679,7 +2794,7 @@ function room() {
 
 function updateHudFade() {
   const hudEls = [$('#board'), $('#actions'), $('#opp-pow'), $('#nextcar'), $('#hint')];
-  if (!m || paused || phase === 'menu' || phase === 'form' || phase === 'replay') {
+  if (!m || paused || overlayOpen || phase === 'menu' || phase === 'form' || phase === 'replay') {
     for (const el of hudEls) el?.classList.remove('ghosted');
     return;
   }
@@ -2840,7 +2955,7 @@ function tick(dt) {
   } else if (phase === 'wait_net' && myLocked && left > 0) { // the clock runs on while locked, so unreadying never buys time
     const a = Math.ceil(left), could = canUnready(); left -= dt; if (Math.ceil(left) !== a) ticks(); if (could !== canUnready()) hud();
   }
-  if (away.size && holdLeft() !== awayLeft) hud();
+  if (away.size && holdLeft() !== awayLeft) { syncNetBanner(); hud(); }
   if (pendingSave && phase === 'play') {
     pendingSave.t -= dt;
     if (pendingSave.t <= 0) {
@@ -2877,7 +2992,7 @@ function tick(dt) {
       if (phase === 'play') watch.before(m);
       const end = m.step(), saved = phase === 'play' && watch.after(m); if (saved) noteSave(saved);
       stage.roll(m.ball.x - x, m.ball.y - y, m.ball.spin * STEP);
-      if (stepTick % 2 === 0 && (phase === 'play' || (film && reel < film.goal + 1.78))) tape.push(snapFrame());
+      if (stepTick % 2 === 0 && (phase === 'play' || (goalMark && reel < goalMark.goal + 1.78))) tape.push(snapFrame());
       if (end && phase === 'play') { tape.push(snapFrame()); over(); }
     }
     if (hadBoxes !== m.boxes.length || (canPre() && m.bobbles.some(readyCar) !== hadPre)) hud();
@@ -2949,7 +3064,7 @@ addEventListener('pointermove', e => {
   if (e.pointerType !== 'mouse' || drag) { if (!htip.hidden) showTip('', 0, 0); return; }
   const el = e.target?.closest?.('[data-tip]');
   if (el && el.dataset.tip) { showTip(el.dataset.tip, e.clientX, e.clientY); return; }
-  if (e.target === canvas && m && !paused && (phase === 'plan' || phase === 'wait_net') && !placing) {
+  if (e.target === canvas && m && !paused && !overlayOpen && (phase === 'plan' || phase === 'wait_net') && !placing) {
     const [wx, wy] = stage.world(e);
     for (const f of m.fields) {
       if (Math.hypot(f.x - wx, f.y - wy) < 28) {
@@ -2968,7 +3083,7 @@ addEventListener('pointermove', e => {
 });
 addEventListener('pointerdown', e => {
   if (!htip.hidden) showTip('', 0, 0);
-  if (phase === 'form' && !paused && !e.target?.closest?.('#menu > div, #corner, #update-bar')) $('#menu')?.classList.add('peeking');
+  if (phase === 'form' && !paused && !overlayOpen && !e.target?.closest?.('#menu > div, #corner, #update-bar')) $('#menu')?.classList.add('peeking');
 }, true);
 const stopPeek = () => $('#menu')?.classList.remove('peeking');
 addEventListener('pointerup', stopPeek, true);

@@ -3,7 +3,7 @@
 const CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 // How long a player who lost their connection keeps their seat. HOLD_MS in the environment shortens it for testing.
 export const HOLD_MS = Number(globalThis.process?.env?.HOLD_MS) || 60_000;
-export const QUIET_MS = 30_000; // a player's screen pings every 8s, so this long without a word means the line is dead
+export const QUIET_MS = 20_000; // a player's screen pings every 5s, so this long without a word means the line is dead
 const MAX_TURNS = 1000, MAX_POWERS = 8; // log limits: turns in a match, power-ups a side can play in one turn
 const VENUES = ['stadium', 'park', 'indoor', 'cage', 'winter'];
 export const rooms = new Map();
@@ -158,7 +158,7 @@ export function dropClient(client) {
 // The socket is closed too, so a screen that was only asleep notices and comes straight back.
 export function dropQuiet() {
   const late = Date.now() - QUIET_MS;
-  for (const r of [...rooms.values()]) if (r.phase === 'match') for (const c of [...r.clients]) if (isSeated(c) && !c.held && c.heard < late) { dropClient(c); try { c.ws.close?.(); } catch {} }
+  for (const r of [...rooms.values()]) if (r.phase === 'match') for (const c of [...r.clients]) if ((isSeated(c) || c.id === r.host) && !c.held && c.heard < late) { dropClient(c); try { c.ws.close?.(); } catch {} }
 }
 
 // Everything a returning player needs to rebuild the match. The other side's arrows stay secret: only who is locked in is shown.
@@ -393,6 +393,7 @@ export function handleMsg(client, msg) {
   if (type === 'form' && r.phase === 'match') {
     const s = sideFor(r, client, msg.side);
     if (s < 0 || !kickoffDue(r)) return; // a repeat of the last one must not count towards the next kickoff
+    if (msg.kick !== undefined && Number(msg.kick) !== r.kicks.length) return;
     r.forms[s] = word(msg.form, 'zone');
     broadcast(r, { type: 'opp_form', side: s }, client.id);
     if (r.forms[0] && r.forms[1]) {
@@ -402,7 +403,7 @@ export function handleMsg(client, msg) {
       r.skips = new Set();
       dropBot(r);
       r.kicks.push({ forms, turns: [] });
-      broadcast(r, { type: 'kickoff', forms });
+      broadcast(r, { type: 'kickoff', forms, kick: r.kicks.length - 1 });
     }
     return;
   }

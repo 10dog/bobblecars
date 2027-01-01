@@ -31,5 +31,5 @@ createServer(async (req, res) => {
     res.writeHead(404).end('Not found');
   }
 }).listen(PORT, () => {
-  console.log(`BobbleBot running at http://localhost:${PORT}`);
+  console.log(`carfooty running at http://localhost:${PORT}`);
 });

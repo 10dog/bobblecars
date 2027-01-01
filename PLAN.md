@@ -3,7 +3,7 @@
 ## Guardrails (strict)
 
 - Do **not** change core gameplay, physics, or AI in `src/rules.js`, `src/bot.js`, `src/bot-worker.js`, or `tests/rules.test.mjs`. All 18 tests (`npm test`) must stay green.
-- Keep zero build step and plain ES modules so both `npm run dev` and GitHub Pages (`10dog.github.io/bobblebot`) work directly.
+- Keep zero build step and plain ES modules so both `npm run dev` and GitHub Pages (`10dog.github.io/carfooty`) work directly.
 - Follow `AGENTS.md` screenshot and token rules strictly: zero screenshots during code edits; at most 1–2 small (`~600px` wide max) cropped screenshots at the very end of visual tracks.
 - Keep momentum: do not get stuck over-testing or micro-polishing small visual details; get each phase clean, working, and integrated, then move on.
 - Keep effects restrained and purposeful — no particle spam or bloated menus.
