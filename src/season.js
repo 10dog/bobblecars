@@ -1,5 +1,5 @@
 // Single-player 2-division Career (Premier Division & Sunday League, 8 clubs each, 7-round round robin,
-// 2 up / 2 down promotion & relegation, dynamic club strength) + The Car Cup (3-match knockout) + per-club Crown unlocks.
+// 2 up / 2 down promotion & relegation, dynamic club Elo) + The Car Cup (3-match knockout) + per-club Crown unlocks.
 // Pure module — zero DOM or Three.js dependencies so it runs cleanly in both browser and Node tests.
 
 export const LEAGUE_CLUBS = [
@@ -27,13 +27,33 @@ export function defaultPyramid() {
   return { premier: [...INITIAL_PYRAMID.premier], sunday: [...INITIAL_PYRAMID.sunday] };
 }
 
-export function defaultStrength() {
-  const s = {};
-  INITIAL_PYRAMID.premier.forEach((k, i) => { s[k] = Number((1.05 - i * 0.007).toFixed(3)); });
-  INITIAL_PYRAMID.sunday.forEach((k, i) => { s[k] = Number((0.99 - i * 0.006).toFixed(3)); });
-  s.gt = 1.08;
-  s.limo = 1.06;
-  return s;
+export const ELO_MEAN = 1500;
+const ELO_K_AI = 24;
+const ELO_K_PLAYER = 12; // half weight so one player-piloted season moves a club without breaking the league
+const ELO_REVERT = 0.15; // pull 15% back toward the mean each offseason so no club stays stuck at extremes
+
+export function defaultElo() {
+  const e = {};
+  INITIAL_PYRAMID.premier.forEach((k, i) => { e[k] = 1575 - i * 10; });
+  INITIAL_PYRAMID.sunday.forEach((k, i) => { e[k] = 1495 - i * 10; });
+  e.gt = 1620;
+  e.limo = 1600;
+  return e;
+}
+
+export function eloExpected(ra, rb) {
+  return 1 / (1 + 10 ** ((rb - ra) / 400));
+}
+
+export function updateElo(eloMap, home, away, hg, ag, isPlayer = false) {
+  const ra = eloMap[home] ?? ELO_MEAN, rb = eloMap[away] ?? ELO_MEAN;
+  const ea = eloExpected(ra, rb);
+  const sa = hg > ag ? 1 : hg < ag ? 0 : 0.5;
+  const mov = 1 + 0.15 * Math.max(0, Math.abs(hg - ag) - 1);
+  const k = (isPlayer ? ELO_K_PLAYER : ELO_K_AI) * mov;
+  const delta = Math.round(k * (sa - ea));
+  eloMap[home] = ra + delta;
+  eloMap[away] = rb - delta;
 }
 
 export function repairPyramid(raw) {
@@ -57,7 +77,7 @@ export function defaultCareer() {
     premierWins: {},
     cupWins: {},
     pyramid: defaultPyramid(),
-    strength: defaultStrength(),
+    elo: defaultElo(),
     seasons: 0,
     totals: { played: 0, won: 0, lost: 0, gf: 0, ga: 0, saves: 0 },
   };
@@ -91,10 +111,10 @@ export function loadCareer() {
       if (Array.isArray(raw.bosses)) base.bosses = raw.bosses.filter(k => BOSS_CLUBS.includes(k));
       if (raw.totals && typeof raw.totals === 'object') Object.assign(base.totals, raw.totals);
       base.pyramid = repairPyramid(raw.pyramid);
-      if (raw.strength && typeof raw.strength === 'object') {
+      if (raw.elo && typeof raw.elo === 'object') {
         for (const k of ALL_CLUBS) {
-          const v = Number(raw.strength[k]);
-          if (Number.isFinite(v) && v >= 0.7 && v <= 1.3) base.strength[k] = v;
+          const v = Number(raw.elo[k]);
+          if (Number.isFinite(v) && v >= 800 && v <= 2400) base.elo[k] = Math.round(v);
         }
       }
       if (Number.isFinite(raw.seasons) && raw.seasons > 0) base.seasons = Math.floor(raw.seasons);
@@ -149,7 +169,7 @@ export function makeSchedule(clubs, rng = Math.random) {
   return rounds;
 }
 
-const emptyTable = teams => Object.fromEntries(teams.map(k => [k, { p: 0, w: 0, l: 0, gf: 0, ga: 0, pts: 0 }]));
+const emptyTable = teams => Object.fromEntries(teams.map(k => [k, { p: 0, w: 0, l: 0, gf: 0, ga: 0, xg: 0, xga: 0, pts: 0 }]));
 
 export function newSeason(club, foe = 'normal', rng = Math.random, career = null) {
   const pyr = repairPyramid(career?.pyramid);
@@ -259,23 +279,35 @@ export const TENDENCY = {
 const CHANCES = 22, CHANCE = .11; // chances per side in a match, and how often a neutral one goes in
 
 // Quick computer-against-computer result: first to 3, or the leader when chances run out, or Sudden Death when level.
-// Optional `strength` map nudges a club's overall form in Career mode without changing its style ratio.
-export function simAiMatch(home, away, rng, strength = null) {
+// Optional `elo` map nudges a club's overall form in Career mode without changing its style ratio, matching Elo win odds.
+export function simAiMatchStats(home, away, rng, elo = null) {
   const h = TENDENCY[home] || TENDENCY.van, a = TENDENCY[away] || TENDENCY.van;
-  const hs = strength?.[home] ? Math.sqrt(strength[home]) : 1;
-  const as = strength?.[away] ? Math.sqrt(strength[away]) : 1;
-  const score = [0, 0], odds = [CHANCE * (h.atk * hs) / (a.def * as), CHANCE * (a.atk * as) / (h.def * hs)];
+  const dh = elo ? (elo[home] ?? ELO_MEAN) - (elo[away] ?? ELO_MEAN) : 0;
+  const hs = dh ? 10 ** (dh / 3200) : 1, as = 1 / hs;
+  const score = [0, 0], xg = [0, 0];
+  const odds = [CHANCE * (h.atk * hs) / (a.def * as), CHANCE * (a.atk * as) / (h.def * hs)];
   for (let n = 0; Math.max(...score) < 3 && (n < CHANCES || score[0] === score[1]); n++) {
     const first = rng() < .5 ? 0 : 1; // whoever attacks first in each spell is a coin toss, so home sides get no edge
-    for (const t of [first, 1 - first]) if (rng() < odds[t]) { score[t]++; if (score[t] === 3 || n >= CHANCES) break; }
+    for (const t of [first, 1 - first]) {
+      xg[t] += odds[t];
+      if (rng() < odds[t]) { score[t]++; if (score[t] === 3 || n >= CHANCES) break; }
+    }
   }
-  return score;
+  return { score, xg: [Number(xg[0].toFixed(2)), Number(xg[1].toFixed(2))] };
 }
 
-function addResult(table, home, away, hg, ag) {
+export function simAiMatch(home, away, rng, elo = null) {
+  return simAiMatchStats(home, away, rng, elo).score;
+}
+
+function addResult(table, home, away, hg, ag, hxg = hg, axg = ag) {
   const h = table[home], a = table[away];
   if (!h || !a) return;
   h.p++; a.p++; h.gf += hg; h.ga += ag; a.gf += ag; a.ga += hg;
+  h.xg = Number(((h.xg || 0) + hxg).toFixed(2));
+  h.xga = Number(((h.xga || 0) + axg).toFixed(2));
+  a.xg = Number(((a.xg || 0) + axg).toFixed(2));
+  a.xga = Number(((a.xga || 0) + hxg).toFixed(2));
   if (hg > ag) { h.w++; h.pts += 3; a.l++; }
   else { a.w++; a.pts += 3; h.l++; }
 }
@@ -287,21 +319,15 @@ function pickBoss(career, playerClub, rng) {
   return from[Math.floor(rng() * from.length)];
 }
 
-const clampStr = v => Number(Math.max(0.85, Math.min(1.18, v)).toFixed(3));
-const RANK_DELTA = [0.028, 0.018, 0.01, 0.004, -0.004, -0.01, -0.018, -0.026];
-
 function applySeasonEnd(season, career, stand, otherStand) {
   career.pyramid = repairPyramid(career.pyramid);
-  career.strength = { ...defaultStrength(), ...(career.strength || {}) };
+  career.elo = { ...defaultElo(), ...(career.elo || {}) };
   career.seasons = (career.seasons || 0) + 1;
 
-  // Nudge club strength honestly from league finish in both divisions.
-  for (const list of [stand, otherStand]) {
-    list.forEach((row, idx) => {
-      if (!LEAGUE_CLUBS.includes(row.club)) return;
-      const cur = career.strength[row.club] ?? 1;
-      career.strength[row.club] = clampStr(cur + (RANK_DELTA[idx] ?? 0));
-    });
+  // Pull every league club's Elo slightly back toward 1500 between seasons so eras cycle naturally.
+  for (const k of LEAGUE_CLUBS) {
+    const cur = career.elo[k] ?? ELO_MEAN;
+    career.elo[k] = Math.round(cur + ELO_REVERT * (ELO_MEAN - cur));
   }
 
   // Only update pyramid when both 8-team divisions exist (skip legacy 10-team saves mid-flight).
@@ -330,9 +356,10 @@ function applySeasonEnd(season, career, stand, otherStand) {
   };
 }
 
-export function recordSeasonMatch(season, career, gf, ga, carStats = [], rng = Math.random) {
+export function recordSeasonMatch(season, career, gf, ga, carStats = [], rng = Math.random, matchXg = null) {
   const fx = nextFixture(season);
   if (!fx) return { unlockedCrown: false, unlockedBoss: null };
+  career.elo = { ...defaultElo(), ...(career.elo || {}) };
   const won = gf > ga;
   let unlockedCrown = false, unlockedBoss = null;
 
@@ -363,11 +390,16 @@ export function recordSeasonMatch(season, career, gf, ga, carStats = [], rng = M
     for (const [h, a] of fixtures) {
       if (h === season.club || a === season.club) {
         const hg = h === season.club ? gf : ga, ag = a === season.club ? gf : ga;
-        addResult(season.table, h, a, hg, ag);
+        const myXg = matchXg ? matchXg[0] : gf, oppXg = matchXg ? matchXg[1] : ga;
+        const hxg = h === season.club ? myXg : oppXg, axg = a === season.club ? myXg : oppXg;
+        addResult(season.table, h, a, hg, ag, hxg, axg);
+        updateElo(career.elo, h, a, hg, ag, true);
         results.push({ home: h, away: a, hg, ag });
       } else {
-        const [hg, ag] = simAiMatch(h, a, rng, career.strength);
-        addResult(season.table, h, a, hg, ag);
+        const sim = simAiMatchStats(h, a, rng, career.elo);
+        const [hg, ag] = sim.score;
+        addResult(season.table, h, a, hg, ag, sim.xg[0], sim.xg[1]);
+        updateElo(career.elo, h, a, hg, ag, false);
         results.push({ home: h, away: a, hg, ag });
       }
     }
@@ -375,8 +407,10 @@ export function recordSeasonMatch(season, career, gf, ga, carStats = [], rng = M
     const otherFx = season.otherRounds?.[season.round];
     if (otherFx && season.otherTable) {
       for (const [h, a] of otherFx) {
-        const [hg, ag] = simAiMatch(h, a, rng, career.strength);
-        addResult(season.otherTable, h, a, hg, ag);
+        const sim = simAiMatchStats(h, a, rng, career.elo);
+        const [hg, ag] = sim.score;
+        addResult(season.otherTable, h, a, hg, ag, sim.xg[0], sim.xg[1]);
+        updateElo(career.elo, h, a, hg, ag, false);
       }
     }
 

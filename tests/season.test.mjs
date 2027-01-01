@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Match } from '../src/rules.js';
 import { think, pickFormation, STYLES } from '../src/bot.js';
-import { defaultCareer, newSeason, nextFixture, recordSeasonMatch, sortedTable, sortedOtherTable, simAiMatch, LEAGUE_CLUBS, INITIAL_PYRAMID, clubDivision, clubHasCrown, hatForClub } from '../src/season.js';
+import { defaultCareer, defaultElo, eloExpected, newSeason, nextFixture, recordSeasonMatch, sortedTable, sortedOtherTable, simAiMatch, simAiMatchStats, LEAGUE_CLUBS, INITIAL_PYRAMID, clubDivision, clubHasCrown, hatForClub } from '../src/season.js';
 
 const detRng = (seed = 42) => {
   let s = seed >>> 0;
@@ -138,4 +138,36 @@ test('Quick-sim results are fair to every club, but each club plays its own kind
   assert.ok(goals('bus') < goals('van') - .3 && goals('van') < goals('tractor') - .3, `${goals('bus')} ${goals('van')} ${goals('tractor')}`);
   for (const k of LEAGUE_CLUBS) assert.ok(goals(k) >= goals('bus') && goals(k) <= goals('tractor'), k);
   assert.deepEqual(simAiMatch('bus', 'cab', detRng(3)), simAiMatch('bus', 'cab', detRng(3)));
+});
+
+test('Club Elo updates match-by-match, weights sim odds, tracks xG, and reverts toward 1500 between seasons', () => {
+  const rng = detRng(101);
+  const career = defaultCareer();
+  const initElo = defaultElo();
+  const avg = LEAGUE_CLUBS.reduce((s, k) => s + initElo[k], 0) / LEAGUE_CLUBS.length;
+  assert.equal(avg, 1500);
+
+  // Higher Elo club wins closer to theoretical Elo expectation in simAiMatchStats
+  const eloTest = { van: 1650, pickup: 1450 };
+  let vanWins = 0, totalXg = 0;
+  for (let i = 0; i < 600; i++) {
+    const res = simAiMatchStats('van', 'pickup', rng, eloTest);
+    if (res.score[0] > res.score[1]) vanWins++;
+    totalXg += res.xg[0] + res.xg[1];
+  }
+  const expected = eloExpected(1650, 1450);
+  assert.ok(Math.abs(vanWins / 600 - expected) < 0.06, `got ${vanWins / 600} vs ${expected}`);
+  assert.ok(totalXg / 600 > 2.5, 'simAiMatchStats tracks non-zero xG');
+
+  // Full season records xG for every club and keeps league-wide Elo balanced
+  const s = newSeason('van', 'normal', detRng(5), career);
+  for (let r = 0; r < 7; r++) {
+    recordSeasonMatch(s, career, 3, 1, [], detRng(10 + r), [2.4, 0.9]);
+  }
+  assert.equal(s.table.van.xg, Number((2.4 * 7).toFixed(2)));
+  assert.equal(s.table.van.xga, Number((0.9 * 7).toFixed(2)));
+  for (const k of s.teams) assert.ok(s.table[k].xg > 0, `${k} missing xG`);
+  for (const k of s.otherTeams) assert.ok(s.otherTable[k].xg > 0, `${k} missing other-division xG`);
+  const postAvg = LEAGUE_CLUBS.reduce((sum, k) => sum + career.elo[k], 0) / LEAGUE_CLUBS.length;
+  assert.ok(Math.abs(postAvg - 1500) <= 5, `league Elo drifted: ${postAvg}`);
 });

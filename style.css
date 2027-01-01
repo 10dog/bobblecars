@@ -389,7 +389,8 @@ dd{margin:2px 0 0;color:var(--faded);font-size:13px;line-height:1.25}
 .season-setup .seasonpick{display:grid;gap:8px;margin-bottom:8px}
 .season-setup .clubgrid{grid-template-columns:repeat(4,minmax(0,1fr))}
 .ltable{background:var(--cream);border:2px solid var(--ink);border-radius:4px;overflow:hidden;font-size:12px;color:var(--ink)}
-.lrow{display:grid;grid-template-columns:20px minmax(0,1fr) 22px 22px 30px 28px;gap:4px;align-items:center;padding:3px 7px;border-top:1px solid rgba(20,24,28,.12);text-align:right}
+.lrow{display:grid;grid-template-columns:18px minmax(0,1fr) 18px 18px 26px 30px 34px 26px;gap:4px;align-items:center;padding:3px 7px;border-top:1px solid rgba(20,24,28,.12);text-align:right;font-variant-numeric:tabular-nums}
+.lrow .lelo{color:var(--faded);font-size:11px}
 .lrow.head{border-top:0;background:var(--green);font:700 10px/1 var(--ui);letter-spacing:.06em;text-transform:uppercase;color:var(--glow);padding:5px 7px}
 .lrow.head span:nth-child(2){text-align:left}
 .lrow .cname{display:flex;align-items:center;gap:5px;text-align:left;min-width:0}
@@ -529,7 +530,8 @@ dd{margin:2px 0 0;color:var(--faded);font-size:13px;line-height:1.25}
   .hub-hed{font-size:14.5px}
   .hub-grid{gap:8px}
   .hub-col{gap:6px}
-  .lrow{padding:2px 5px;font-size:10.5px}
+  .lrow{grid-template-columns:16px minmax(0,1fr) 16px 16px 24px 26px 30px 24px;gap:3px;padding:2px 5px;font-size:10.5px}
+  .lrow .lelo{font-size:9.5px}
   .lrow.head{padding:3px 5px;font-size:9.5px}
   .ticket{padding:7px 9px;gap:5px}
   .ticket-side .badge{width:26px;height:30px}

@@ -8,7 +8,7 @@ import { CREST, clubBadge } from './badges.js';
 import { Net } from './net.js';
 import { encodeGif } from './gif.js';
 import { BUILD } from './version.js';
-import { DIVISIONS, loadCareer, saveCareer, loadSeason, saveSeason, newSeason, sortedTable, sortedOtherTable, playerRank, nextFixture, recordSeasonMatch, clubDivision, clubHasCrown, hatForClub, repairPyramid } from './season.js';
+import { DIVISIONS, ELO_MEAN, defaultCareer, defaultElo, loadCareer, saveCareer, loadSeason, saveSeason, newSeason, sortedTable, sortedOtherTable, playerRank, nextFixture, recordSeasonMatch, clubDivision, clubHasCrown, hatForClub, repairPyramid } from './season.js';
 import { CHALLENGES, buildChallenge, nextChallengeTurn, rivalPlan, track, judge, loadChallenges, markChallenge } from './challenges.js';
 import { Tutorial, lineUp, LEVEL as BARRY_LEVEL } from './tutorial.js';
 import { SaveWatch } from './saves.js';
@@ -1232,8 +1232,10 @@ function bank(w, forfeit = false) {
   const fx = inSeason ? activeFx : null, level = foeLevel(); let champion = null;
   if (inSeason && season && activeFx) {
     const gf = forfeit ? 0 : m.score[activeFx.playerSide], ga = forfeit ? 3 : m.score[1 - activeFx.playerSide];
+    const myXg = forfeit ? 0 : matchStats[activeFx.playerSide].xg;
+    const oppXg = forfeit ? 3 : matchStats[1 - activeFx.playerSide].xg;
     delete season.live;
-    recordSeasonMatch(season, career, gf, ga, matchCarStats);
+    recordSeasonMatch(season, career, gf, ga, matchCarStats, Math.random, [myXg, oppXg]);
     saveSeason(season); saveCareer(career); pushProgress();
     if (fx.isCup ? season.cup?.won : (season.stage === 'cup' && playerRank(season) === 1)) champion = fx.stage;
     activeFx = null;
@@ -1431,7 +1433,14 @@ function title() {
   $('#tutorial').onclick = () => { snd.ui('click'); startTutorial(); };
   $('#training').onclick = () => { snd.ui('click'); startTraining(); };
   $('#setpieces').onclick = () => { snd.ui('click'); challengesMenu(); };
-  $('#record').onclick = () => { snd.ui('click'); profileModal({ menu, back: title, click: () => snd.ui('click'), icon }); };
+  $('#record').onclick = () => {
+    snd.ui('click');
+    profileModal({
+      menu, back: title, click: () => snd.ui('click'), icon,
+      hasSeason: !!season && season.stage !== 'done',
+      onClear: () => { Object.assign(career, defaultCareer()); season = null; saveCareer(career); saveSeason(null); },
+    });
+  };
   $('#settings').onclick = () => { snd.ui('click'); settingsModal(title); };
   $('#rules').onclick = () => { snd.ui('click'); rulesModal(title); };
   $('#soundbtn').onclick = () => {
@@ -1639,13 +1648,18 @@ function seasonHub(page = paperPage) {
     </div>`;
   }
 
-  const renderTable = (rows, divMeta, highlightMe) => `<div class="ltable"><div class="lrow head"><span>#</span><span>${divMeta.name}</span><span>P</span><span>W</span><span>GD</span><span>Pts</span></div>${
+  const eloMap = { ...defaultElo(), ...(career.elo || {}) };
+  const renderTable = (rows, divMeta, highlightMe) => `<div class="ltable"><div class="lrow head"><span>#</span><span>${divMeta.name}</span><span>P</span><span>W</span><span>GD</span><span>xG</span><span>Elo</span><span>Pts</span></div>${
     rows.map((r, i) => {
       const c = CLUBS[r.club];
       const isPromo = divMeta.promote > 0 && i < divMeta.promote;
       const isReleg = divMeta.relegate > 0 && i >= rows.length - divMeta.relegate;
       const cls = [highlightMe && r.club === season.club ? 'me' : '', i === 0 ? 'top1' : isPromo ? 'promo' : i < 3 ? 'top3' : '', isReleg ? 'releg' : ''].filter(Boolean).join(' ');
-      return `<div class="lrow ${cls}"><span>${i + 1}</span><span class="cname" data-tip="${c.club}|${c.style} · ${c.name}">${clubBadge(r.club, c.c, c.d, true)}<b>${c.club}</b></span><span>${r.p}</span><span>${r.w}</span><span>${r.gd > 0 ? '+' + r.gd : r.gd}</span><b>${r.pts}</b></div>`;
+      const xg = Number.isFinite(r.xg) ? r.xg : 0;
+      const xga = Number.isFinite(r.xga) ? r.xga : 0;
+      const elo = eloMap[r.club] ?? ELO_MEAN;
+      const tip = `${c.club}|${c.style} · ${c.name} · ${r.gf}–${r.ga} G · ${xg.toFixed(1)}–${xga.toFixed(1)} xG · Elo ${elo}`;
+      return `<div class="lrow ${cls}"><span>${i + 1}</span><span class="cname" data-tip="${tip}">${clubBadge(r.club, c.c, c.d, true)}<b>${c.club}</b></span><span>${r.p}</span><span>${r.w}</span><span>${r.gd > 0 ? '+' + r.gd : r.gd}</span><span>${r.p ? xg.toFixed(1) : '–'}</span><span class="lelo">${elo}</span><b>${r.pts}</b></div>`;
     }).join('')
   }</div>`;
 
@@ -2928,9 +2942,22 @@ initProfile().then(srv => {
   if (!srv) return;
   const hasSrvCareer = srv.career && Object.keys(srv.career).length > 0;
   const hasLocalCareer = career.crown || career.bosses.length || career.totals.played > 0 || Object.keys(career.leagueWins).length > 0;
-  if (hasSrvCareer && !hasLocalCareer) { Object.assign(career, srv.career); career.pyramid = repairPyramid(career.pyramid); saveCareer(career); }
-  if (srv.season && !season) { season = srv.season; saveSeason(season); }
-  if ((hasLocalCareer && !hasSrvCareer) || (season && !srv.season)) pushProgress();
+  if (srv.signedIn && !srv.hadPending) {
+    // Signed-in account is the source of truth across devices (overwrites stale local state).
+    const fresh = defaultCareer();
+    if (hasSrvCareer) Object.assign(fresh, srv.career);
+    fresh.pyramid = repairPyramid(fresh.pyramid);
+    fresh.elo = { ...defaultElo(), ...(fresh.elo || {}) };
+    Object.assign(career, fresh);
+    saveCareer(career);
+    season = srv.season || null;
+    saveSeason(season);
+    if (phase === 'menu' && $('#menu')?.classList.contains('title')) title();
+  } else {
+    if (hasSrvCareer && !hasLocalCareer) { Object.assign(career, srv.career); career.pyramid = repairPyramid(career.pyramid); career.elo = { ...defaultElo(), ...(career.elo || {}) }; saveCareer(career); }
+    if (srv.season && !season) { season = srv.season; saveSeason(season); }
+    if ((hasLocalCareer && !hasSrvCareer) || (season && !srv.season)) pushProgress();
+  }
 });
 if (sharedReplay) loadSharedReplay(sharedReplay);
 else if (savedRoom && (!joinCode || joinCode.toUpperCase() === savedRoom.code)) rejoinRoom(savedRoom.code);
@@ -2943,16 +2970,31 @@ async function rejoinRoom(code) {
   if (!await net.resume() && !quit) landing();
 }
 const showUpdate = () => { const b = $('#update-bar'); if (b) b.hidden = false; };
+const askSwBuild = sw => new Promise(res => {
+  if (!sw) return res(null);
+  const ch = new MessageChannel(), t = setTimeout(() => res(null), 1500);
+  ch.port1.onmessage = e => { clearTimeout(t); res(typeof e.data === 'string' ? e.data : null); };
+  try { sw.postMessage('build', [ch.port2]); } catch { clearTimeout(t); res(null); }
+});
+const maybeShowUpdate = async sw => {
+  const b = await askSwBuild(sw);
+  if (b && b !== '__BUILD__' && b !== BUILD) showUpdate();
+};
 $('#update-bar')?.addEventListener('click', () => location.reload());
 if ('serviceWorker' in navigator) {
+  const hadController = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('./sw.js').then(reg => {
-    if (reg.waiting && navigator.serviceWorker.controller) showUpdate();
+    if (reg.waiting && hadController) maybeShowUpdate(reg.waiting);
     reg.addEventListener('updatefound', () => {
       const w = reg.installing;
-      w?.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) showUpdate(); });
+      w?.addEventListener('statechange', () => { if (w.state === 'installed' && hadController) maybeShowUpdate(w); });
     });
   }).catch(() => {});
   let swReloaded = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!swReloaded) { swReloaded = true; showUpdate(); } });
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || swReloaded) return;
+    swReloaded = true;
+    maybeShowUpdate(navigator.serviceWorker.controller);
+  });
 }
 requestAnimationFrame(frame);

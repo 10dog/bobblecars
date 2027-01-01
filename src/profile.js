@@ -54,7 +54,12 @@ async function hello() {
     if (!res.ok) { link = res.status >= 500 && me.error !== 'accounts are off' ? 'down' : 'off'; return false; }
     if (!me.account || !me.stats) { link = 'off'; return false; }
     link = 'on'; account = me.account; google = !!me.google;
-    serverProgress = { career: me.career || null, season: me.season || null, cosmetics: me.cosmetics || {} };
+    serverProgress = {
+      career: me.career || null,
+      season: me.season || null,
+      cosmetics: me.cosmetics || {},
+      signedIn: !me.account.guest,
+    };
     adopt(me.stats, load().queue);
     return true;
   } catch { link = 'down'; return false; }
@@ -103,7 +108,11 @@ if (typeof addEventListener === 'function') {
   });
 }
 
-export async function initProfile() { try { if (await hello()) await flush(); } catch {} return serverProgress; }
+export async function initProfile() {
+  const hadPending = !!loadProgress();
+  try { if (await hello()) await flush(); } catch {}
+  return serverProgress ? { ...serverProgress, hadPending } : null;
+}
 export function getServerProgress() { return serverProgress; }
 export function syncProgress(body) {
   progSeq++;
@@ -148,7 +157,7 @@ function accountBar() {
     : `<span><b>${esc(account.name || 'Player')}</b><small>Signed in with Google.</small></span><div>${forget}<button id="pout">Sign out</button></div>`;
 }
 
-export async function profileModal({ menu, back, click = () => {}, icon }) {
+export async function profileModal({ menu, back, click = () => {}, icon, hasSeason = false, onClear = () => {} }) {
   const { CLUBS } = await import('./cars.js'); // already loaded by the game; kept out of the top so the rest runs without Three.js
   const s = load().stats, got = ACHIEVEMENTS.filter(a => s.unlocked[a.id]).length, list = [...ACHIEVEMENTS].sort((a, b) => !!s.unlocked[b.id] - !!s.unlocked[a.id]);
   const tile = (n, label, tip) => `<div class="ptile" data-tip="${label}|${tip}"><b>${n}</b><small>${label}</small></div>`;
@@ -185,7 +194,7 @@ export async function profileModal({ menu, back, click = () => {}, icon }) {
     </div>
     <div class="acts"><a href="./privacy.html" target="_blank" rel="noopener">Privacy</a><button id="done">Done</button></div>`, 'profile', back);
 
-  const bar = $('#menu .pacc'), again = () => { if (bar.isConnected) profileModal({ menu, back, click, icon }); };
+  const bar = $('#menu .pacc'), again = () => { if (bar.isConnected) profileModal({ menu, back, click, icon, hasSeason, onClear }); };
   const say = text => { if (bar.isConnected) bar.innerHTML = `<span role="status"><b>${text}</b></span>`; };
   const on = (id, fn) => { const b = $(id); if (b) b.onclick = () => { click(); fn(); }; };
   // Both leave this browser with a clean sheet and a new guest.
@@ -194,11 +203,16 @@ export async function profileModal({ menu, back, click = () => {}, icon }) {
     try {
       if (!await flush() && path === 'auth/logout') throw 0; // results still waiting belong to this account
       if (!(await post(path)).ok) throw 0;
-      wipe(); account = null; await hello(); again();
+      wipe(); onClear(); account = null; await hello(); again();
     } catch { say('Could not reach the server. Nothing has changed.'); setTimeout(again, 2500); }
   };
+  const goGoogle = async () => { say('Off to Google…'); await flush(); location.assign(api('auth/google')); };
   on('#done', back);
-  on('#pgoogle', async () => { say('Off to Google…'); await flush(); location.assign(api('auth/google')); });
+  on('#pgoogle', () => {
+    if (!hasSeason) return goGoogle();
+    bar.innerHTML = `<span><b>Overwrite local season?</b><small>Signing in loads your account’s saved league and overwrites the active guest season on this device.</small></span><div><button id="pcancel">Cancel</button><button id="pgo" class="main">Sign in</button></div>`;
+    on('#pcancel', again); on('#pgo', goGoogle); $('#pgo').focus();
+  });
   on('#pout', () => leave('auth/logout', 'Signing out…'));
   on('#pforget', () => {
     bar.innerHTML = `<span><b>Delete everything?</b><small>Your stats and achievements${account.guest ? '' : ' and your account'} go for good.</small></span><div><button id="pkeep">Keep it</button><button id="pwipe" class="danger">Delete</button></div>`;

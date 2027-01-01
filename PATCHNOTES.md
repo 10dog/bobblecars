@@ -1,5 +1,12 @@
 # Patch Notes
 
+## v0.2.3 (2027-01-01) — Club Elo ratings, league table xG, and account sync fixes
+- Replaced fixed end-of-season club strength adjustments with a match-by-match club Elo rating (starting at 1575–1425 across the 16 clubs, average 1500).
+- Player league matches update Elo at half weight, and every club pulls 15% back toward 1500 between seasons so form cycles naturally without clubs getting stuck at extremes.
+- Added `xG` and `Elo` columns to the Season Hub league tables, with full `GF–GA` and `xG–xGA` lines in each club's tooltip.
+- Signed-in accounts now always load their server Career and active Season across devices (overwriting stale local saves), warn before overwriting an active guest season on Google sign-in, and clear local league data on sign-out.
+- Fixed the "New version available" banner firing on fresh loads or when you are already running the latest build.
+
 ## v0.2.2 (2026-12-31) — Balanced home/away league schedule
 - Fixed a league schedule bug where one club in an 8-team division played all 7 league matches away (and two clubs played 6 at home). Every club now gets 3 or 4 home matches and 3 or 4 away matches per season.
 

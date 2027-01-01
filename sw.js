@@ -2,7 +2,8 @@
 // Network-first for app files so live updates land immediately; falls back to cache offline.
 // Never caches /api/ or WebSocket requests.
 
-const CACHE = 'pcf-pwa-__BUILD__';
+const BUILD = '__BUILD__';
+const CACHE = 'pcf-pwa-' + BUILD;
 const PRECACHE = [
   './',
   './index.html',
@@ -12,6 +13,10 @@ const PRECACHE = [
   './icons/icon-192.png',
   './icons/icon-512.png',
 ];
+
+self.addEventListener('message', e => {
+  if (e.data === 'build' && e.ports?.[0]) e.ports[0].postMessage(BUILD);
+});
 
 self.addEventListener('install', e => {
   e.waitUntil(
