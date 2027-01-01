@@ -244,7 +244,7 @@ export class Stage {
     const s = this.scene = new THREE.Scene(); s.background = new THREE.Color(); this.root = new THREE.Group(); s.add(this.root); Object.assign(this, lamps(this.root, { sky: LIGHTS.day.sky, sun: LIGHTS.day.sun }));
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); Object.assign(this.sun.shadow.camera, { left: -440, right: 440, top: 440, bottom: -440, near: 100, far: 1400 }); this.sun.shadow.normalBias = 1.2;
     this.spots = Array.from({ length: SPOTS }, () => { const l = new THREE.SpotLight('#ffe4aa', 0, 0, .32, .55, 0); this.root.add(l, l.target); return l; });
-    this.lightMode = 'day'; this.baseSky = LIGHTS.day.sky[2];
+    this.lightMode = 'night'; this.baseSky = LIGHTS.night.sky[2];
     this.ground = canvasOf(GX * 2, GY * 2); this.clean = canvasOf(GX * 2, GY * 2); this.map = texture(this.ground.canvas);
     const turf = new THREE.Mesh(new THREE.PlaneGeometry(GX * 2, GY * 2).rotateX(-Math.PI / 2), toon('#ffffff', { map: this.map })); turf.receiveShadow = true; turf.renderOrder = -2;
     this.actors = new THREE.Group(); this.decals = new THREE.Group(); this.goals = [-1, 1].map(goal); this.nets = [-1, 1].map(s => new Net(s)); this.towers = []; this.root.add(turf, ...this.goals, ...this.nets.map(n => n.mesh), this.actors, this.decals);
@@ -290,7 +290,7 @@ export class Stage {
     this.key = '';
   }
   setLight(mode) {
-    const L = VENUES[this.venue].light || LIGHTS[mode] || LIGHTS.day; this.lightMode = LIGHTS[mode] ? mode : 'day';
+    const L = VENUES[this.venue].light || LIGHTS[mode] || LIGHTS.night; this.lightMode = LIGHTS[mode] ? mode : 'night';
     this.scene.background.copy(VENUES[this.venue].bg[this.lightMode === 'night' ? 2 : 0]);
     this.sky.color.set(L.sky[0]); this.sky.groundColor.set(L.sky[1]); this.baseSky = L.sky[2]; this.sky.intensity = this.baseSky;
     this.sun.color.set(L.sun[0]); this.sun.intensity = L.sun[1];

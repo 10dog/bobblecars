@@ -1,5 +1,8 @@
 # Patch Notes
 
+## v0.2.8 (2027-01-01) — Floodlit default lighting
+- Default lighting: Afternoon -> Floodlit.
+
 ## v0.2.7 (2027-01-01) — Move live URL to 10dog.com/games/carfooty
 - Moved the live game URL to `10dog.com/games/carfooty` and redirected old `games.10dog.com/proper-car-footy` links to the new address.
 

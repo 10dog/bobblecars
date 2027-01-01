@@ -24,7 +24,7 @@ const botBtn = (attr, k, active) => k === 'boss'
   : `<button data-${attr}="${k}" aria-pressed="${active}">${BOTS[k].name}</button>`;
 const set = {
   mode: 'qualifier', foe: 'normal', side: 'van', oppSide: 'bus', seat: 0, name: 'Player',
-  turned: null, aim: 'drag', ball: 'classic', light: 'day', venue: 'stadium', soloClock: 'off', carBtn: null, btnPos: null,
+  turned: null, aim: 'drag', ball: 'classic', light: 'night', venue: 'stadium', soloClock: 'off', carBtn: null, btnPos: null,
   slowmo: 'on', muted: false, vol: .75, ch: { sfx: 1, engine: 1, crowd: 1, ui: 1 }, offItems: [],
   lastForms: [{ Attack: 'forward', Defence: 'zone' }, { Attack: 'forward', Defence: 'zone' }],
 };
