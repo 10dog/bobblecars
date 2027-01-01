@@ -1,5 +1,8 @@
 # Patch Notes
 
+## v0.2.5 (2027-01-01) — Title screen Google sign-in
+- Added a Sign in with Google button (or your signed-in account pill) to the bottom of the title screen so accounts are easy to find without opening Your Record.
+
 ## v0.2.4 (2027-01-01) — iPad scaling, crowd polish, and Graphics setting
 - Fixed tablet/iPad HUD scaling: iPads no longer fall into the phone-shrunk layout and now get larger touch targets for Ready, Next Car, power-ups, and menu buttons.
 - Extended Stadium side stands so the crowd no longer cuts off at the bottom on 4:3 iPad screens.

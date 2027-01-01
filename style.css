@@ -183,7 +183,17 @@ legend{padding:0;margin-bottom:6px;font:700 11px/1 var(--ui);letter-spacing:.8px
 .subcta{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:9px}
 .subcta button{background:var(--shade);padding:6px 8px;font-size:13px;white-space:nowrap}
 .subcta button:hover{background:#fffaf0}
-.tfoot{display:flex;justify-content:center;align-items:center;gap:8px;margin-top:12px;font-size:12px;color:var(--faded)}
+.tfoot{display:flex;justify-content:center;align-items:center;gap:10px;margin-top:12px;font-size:12px;color:var(--faded)}
+.tfoot:has(#tacc:not(:empty)){justify-content:space-between;padding-top:10px;border-top:2px solid rgba(20,24,28,.12)}
+.tmeta{display:flex;align-items:center;gap:8px;white-space:nowrap}
+#tacc:empty{display:none}
+#tacc button{display:inline-flex;align-items:center;gap:7px;min-height:32px;height:32px;padding:0 11px;font-size:12.5px;white-space:nowrap;max-width:260px}
+#tacc .gbtn{background:#fff}
+#tacc .gbtn:hover:not(:disabled){background:#fffaf0}
+#tacc .tacc-user{background:var(--green);color:var(--cream);box-shadow:inset 0 2px 0 rgba(255,255,255,.16),0 2px 0 var(--ink)}
+#tacc .tacc-user:hover:not(:disabled){background:var(--felt)}
+#tacc .tacc-user span{overflow:hidden;text-overflow:ellipsis}
+#tacc svg{width:15px;height:15px;flex:none}
 .ver{font-weight:700;letter-spacing:.4px}
 .plink{font-size:12px;color:var(--faded)}
 
@@ -517,6 +527,9 @@ dd{margin:2px 0 0;color:var(--faded);font-size:13px;line-height:1.25}
   .cta button,.subcta button{min-height:31px;font-size:12px;padding:3px 7px}
   .subcta{gap:6px;margin-top:6px}
   .tfoot{margin-top:6px;font-size:11px}
+  .tfoot:has(#tacc:not(:empty)){padding-top:6px}
+  #tacc button{min-height:26px;height:26px;padding:0 8px;font-size:11px;gap:5px;max-width:210px}
+  #tacc svg{width:13px;height:13px}
   .plink{font-size:11px}
   #menu.lobby>div{width:min(820px,100%);padding:6px 10px}
   .lhead{margin-bottom:5px;gap:6px}

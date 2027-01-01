@@ -13,7 +13,7 @@ import { CHALLENGES, buildChallenge, nextChallengeTurn, rivalPlan, track, judge,
 import { Tutorial, lineUp, LEVEL as BARRY_LEVEL } from './tutorial.js';
 import { SaveWatch } from './saves.js';
 import { tidyPlan, turnPlans, openTurn, readLog, listMatches, keepMatch } from './replays.js';
-import { initProfile, recordEvent, recordMatch, syncProgress, profileModal, takeSigninResult } from './profile.js';
+import { initProfile, recordEvent, recordMatch, syncProgress, profileModal, takeSigninResult, titleAccountHtml, startGoogleSignIn } from './profile.js';
 import { DBG, debugReset, debugHit, debugTrail, debugDraw, forecastDraw, tunePanel, tuned, viewerTick, viewerKey, viewerShut, $tip } from './debug.js';
 
 const $ = q => document.querySelector(q), canvas = $('#view'), calm = matchMedia('(prefers-reduced-motion:reduce)').matches, stage = new Stage(canvas), snd = new Noise();
@@ -1411,6 +1411,33 @@ function choices(after) {
   });
 }
 
+function openProfile() {
+  profileModal({
+    menu, back: title, click: () => snd.ui('click'), icon,
+    hasSeason: !!season && season.stage !== 'done',
+    onClear: () => { Object.assign(career, defaultCareer()); season = null; saveCareer(career); saveSeason(null); },
+  });
+}
+
+function wireTitleAccount() {
+  const slot = $('#tacc');
+  if (!slot) return;
+  slot.innerHTML = titleAccountHtml();
+  const gbtn = $('#tgoogle'), pbtn = $('#tprofile');
+  if (gbtn) gbtn.onclick = () => {
+    snd.ui('click');
+    const go = () => { gbtn.disabled = true; gbtn.textContent = 'Off to Google…'; startGoogleSignIn(); };
+    if (!season || season.stage === 'done') return go();
+    menu(`<h2>Overwrite local season?</h2>
+      <p>Signing in loads your account’s saved league and overwrites the active guest season on this device.</p>
+      <div class="acts"><button id="scancel">Cancel</button><button id="sgo" class="main">Sign in</button></div>`, '', title);
+    $('#scancel').onclick = () => { snd.ui('click'); title(); };
+    $('#sgo').onclick = () => { snd.ui('click'); $('#sgo').disabled = true; $('#sgo').textContent = 'Off to Google…'; startGoogleSignIn(); };
+    $('#sgo').focus();
+  };
+  if (pbtn) pbtn.onclick = () => { snd.ui('click'); openProfile(); };
+}
+
 function title() {
   if (online()) net.leave();
   inSeason = false; activeFx = null; training = challenge = tutorial = null; settling = null; fires = []; blasts = []; trainBar();
@@ -1427,22 +1454,16 @@ function title() {
     ${note}
     <div class="cta"><button class="main" id="season">${seasonLabel}</button><button id="play">Quick Match</button><button id="online">Online Room</button><div class="trio"><button id="tutorial">Tutorial</button><button id="training">Training</button><button id="setpieces">Set Pieces</button></div></div>
     <div class="subcta"><button id="record">Your Record</button><button id="rules">How to Play</button><button id="settings">Settings</button><button id="soundbtn">${snd.on ? 'Sound: On' : 'Sound: Muted'}</button></div>
-    <div class="tfoot"><span class="ver">v${BUILD}</span><span aria-hidden="true">·</span><a class="plink" href="./privacy.html" target="_blank" rel="noopener">Privacy</a></div>`, 'title');
+    <div class="tfoot"><div id="tacc"></div><div class="tmeta"><span class="ver">v${BUILD}</span><span aria-hidden="true">·</span><a class="plink" href="./privacy.html" target="_blank" rel="noopener">Privacy</a></div></div>`, 'title');
   netNotice = '';
+  wireTitleAccount();
   $('#season').onclick = () => { snd.ui('click'); if (hasRun) seasonHub(); else seasonSetup(); };
   $('#play').onclick = () => { snd.ui('click'); offSeat = set.seat; kitPrefs = [0, 0]; lobby(); };
   $('#online').onclick = () => { snd.ui('click'); onlineMenu(); };
   $('#tutorial').onclick = () => { snd.ui('click'); startTutorial(); };
   $('#training').onclick = () => { snd.ui('click'); startTraining(); };
   $('#setpieces').onclick = () => { snd.ui('click'); challengesMenu(); };
-  $('#record').onclick = () => {
-    snd.ui('click');
-    profileModal({
-      menu, back: title, click: () => snd.ui('click'), icon,
-      hasSeason: !!season && season.stage !== 'done',
-      onClear: () => { Object.assign(career, defaultCareer()); season = null; saveCareer(career); saveSeason(null); },
-    });
-  };
+  $('#record').onclick = () => { snd.ui('click'); openProfile(); };
   $('#settings').onclick = () => { snd.ui('click'); settingsModal(title); };
   $('#rules').onclick = () => { snd.ui('click'); rulesModal(title); };
   $('#soundbtn').onclick = () => {
@@ -2961,6 +2982,7 @@ initProfile().then(srv => {
     if (hasSrvCareer && !hasLocalCareer) { Object.assign(career, srv.career); career.pyramid = repairPyramid(career.pyramid); career.elo = { ...defaultElo(), ...(career.elo || {}) }; saveCareer(career); }
     if (srv.season && !season) { season = srv.season; saveSeason(season); }
     if ((hasLocalCareer && !hasSrvCareer) || (season && !srv.season)) pushProgress();
+    if (phase === 'menu' && $('#menu')?.classList.contains('title')) wireTitleAccount();
   }
 });
 if (sharedReplay) loadSharedReplay(sharedReplay);
