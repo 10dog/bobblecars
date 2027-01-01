@@ -1,5 +1,8 @@
 # Patch Notes
 
+## v0.2.7 (2027-01-01) — Move live URL to 10dog.com/games/carfooty
+- Moved the live game URL to `10dog.com/games/carfooty` and redirected old `games.10dog.com/proper-car-footy` links to the new address.
+
 ## v0.2.6 (2027-01-01) — Fix saved Career match soft-lock and Main Menu pause option
 - Fixed a bug where resuming a saved Career League or Car Cup match after a power-up had been played could corrupt the pitch into an empty stadium with no cars.
 - Resuming a corrupted saved match now recovers cleanly to the Season Hub instead of soft-locking.

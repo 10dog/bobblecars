@@ -33,8 +33,12 @@ export class Rooms extends DurableObject {
 export default {
   fetch(req, env) {
     const url = new URL(req.url), { pathname } = url;
+    if (url.hostname === 'games.10dog.com' || pathname.startsWith('/proper-car-footy')) {
+      const tail = pathname.replace(/^\/proper-car-footy\/?/, '');
+      return Response.redirect(`https://10dog.com/games/carfooty/${tail}${url.search}`, 301);
+    }
     if (isAccountPath(pathname)) return handleAccounts(req, env);
-    if (pathname !== '/proper-car-footy/ws') return env.ASSETS.fetch(req);
+    if (pathname !== '/games/carfooty/ws') return env.ASSETS.fetch(req);
     if (req.headers.get('Upgrade') !== 'websocket') return new Response('Not found', { status: 404 });
     // One Durable Object per room code, scoped to the published version so updates never land on old room code.
     const room = (url.searchParams.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);

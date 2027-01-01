@@ -5,8 +5,11 @@
   "workers_dev": false,
   "preview_urls": false,
   "build": { "command": "node scripts/site.mjs" },
-  "assets": { "directory": "dist", "binding": "ASSETS", "run_worker_first": ["/proper-car-footy/ws", "/proper-car-footy/api/*", "/proper-car-footy/auth/*"] },
-  "routes": [{ "pattern": "games.10dog.com/proper-car-footy*", "zone_name": "10dog.com" }],
+  "assets": { "directory": "dist", "binding": "ASSETS", "run_worker_first": ["/games/carfooty/ws", "/games/carfooty/api/*", "/games/carfooty/auth/*", "/proper-car-footy", "/proper-car-footy/*"] },
+  "routes": [
+    { "pattern": "10dog.com/games/carfooty*", "zone_name": "10dog.com" },
+    { "pattern": "games.10dog.com/proper-car-footy*", "zone_name": "10dog.com" }
+  ],
   "version_metadata": { "binding": "VERSION" },
   "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Rooms" }] },
   "d1_databases": [{ "binding": "DB", "database_name": "carfooty-db", "database_id": "c276f7e8-6025-468d-9f76-6da8586fd943" }],

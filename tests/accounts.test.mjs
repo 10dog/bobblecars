@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { handleAccounts, isAccountPath } from '../accounts.mjs';
 
-const ORIGIN = 'https://games.10dog.com', BASE = '/proper-car-footy', DAY = 86400e3, T0 = Date.UTC(2026, 11, 30);
+const ORIGIN = 'https://10dog.com', BASE = '/games/carfooty', DAY = 86400e3, T0 = Date.UTC(2026, 11, 30);
 const MIGRATION = readFileSync(new URL('../migrations/0001_accounts.sql', import.meta.url), 'utf8') + '\n' + readFileSync(new URL('../migrations/0002_carfooty_v2.sql', import.meta.url), 'utf8');
 
 // Just enough of D1 on top of node:sqlite. before() runs once ahead of the next write, to play the part of another tab.

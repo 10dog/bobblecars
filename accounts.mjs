@@ -2,7 +2,7 @@
 // Only plain Web APIs in here, so the Node tests run the same code against a stand-in database.
 import { applyEvent, cleanEvent, emptyStats, mergeStats, tidyStats } from './src/stats.js';
 
-const BASE = '/proper-car-footy', HOME = `${BASE}/`, CALLBACK = `${BASE}/auth/google/callback`;
+const BASE = '/games/carfooty', HOME = `${BASE}/`, CALLBACK = `${BASE}/auth/google/callback`;
 const SESSION = 'pcf_session', OAUTH = 'pcf_oauth';
 const DAY = 86400, SESSION_AGE = 400 * DAY, RENEW_AFTER = 7 * DAY, OAUTH_AGE = 600; // seconds; 400 days is the most browsers allow
 const MAX_BODY = 4096, MAX_BIG_BODY = 196608, TRIES = 8;
