@@ -1,5 +1,10 @@
 # Patch Notes
 
+## v0.2.9 (2027-01-01) — Cleaner title screen layout
+- Kept `Proper Car Football` on a single line across desktop and mobile landscape.
+- Grouped the title screen into primary play modes (`Career League`, `Quick Match`, `Online Room`), a separated `Practice` row (`Tutorial`, `Training`, `Set Pieces`), and a lighter utility strip (`Your Record`, `How to Play`, `Settings`).
+- Removed the duplicate sound toggle from the title card (sound remains in Settings and the in-match mute button).
+
 ## v0.2.8 (2027-01-01) — Floodlit default lighting
 - Default lighting: Afternoon -> Floodlit.
 

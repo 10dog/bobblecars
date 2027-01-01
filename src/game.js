@@ -1468,8 +1468,9 @@ function title() {
       : 'Career League';
   menu(`<div class="hero">${CREST}<div class="brand"><small class="sub">Sunday League</small><h1>Proper Car Football</h1></div></div>
     ${note}
-    <div class="cta"><button class="main" id="season">${seasonLabel}</button><button id="play">Quick Match</button><button id="online">Online Room</button><div class="trio"><button id="tutorial">Tutorial</button><button id="training">Training</button><button id="setpieces">Set Pieces</button></div></div>
-    <div class="subcta"><button id="record">Your Record</button><button id="rules">How to Play</button><button id="settings">Settings</button><button id="soundbtn">${snd.on ? 'Sound: On' : 'Sound: Muted'}</button></div>
+    <div class="cta"><button class="main" id="season">${seasonLabel}</button><button id="play">Quick Match</button><button id="online">Online Room</button></div>
+    <div class="tgroup"><span class="tlbl">Practice</span><div class="trio"><button id="tutorial">Tutorial</button><button id="training">Training</button><button id="setpieces">Set Pieces</button></div></div>
+    <div class="subcta"><button id="record">Your Record</button><button id="rules">How to Play</button><button id="settings">Settings</button></div>
     <div class="tfoot"><div id="tacc"></div><div class="tmeta"><span class="ver">v${BUILD}</span><span aria-hidden="true">·</span><a class="plink" href="./privacy.html" target="_blank" rel="noopener">Privacy</a></div></div>`, 'title');
   netNotice = '';
   wireTitleAccount();
@@ -1482,11 +1483,6 @@ function title() {
   $('#record').onclick = () => { snd.ui('click'); openProfile(); };
   $('#settings').onclick = () => { snd.ui('click'); settingsModal(title); };
   $('#rules').onclick = () => { snd.ui('click'); rulesModal(title); };
-  $('#soundbtn').onclick = () => {
-    snd.wake(); set.muted = !set.muted; snd.setMute(set.muted); save(); tools();
-    $('#soundbtn').textContent = snd.on ? 'Sound: On' : 'Sound: Muted';
-    if (snd.on) snd.ui('click');
-  };
 }
 
 function crownBtnHtml(club = null) {
