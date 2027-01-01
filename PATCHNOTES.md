@@ -1,5 +1,10 @@
 # Patch Notes
 
+## v0.2.6 (2027-01-01) — Fix saved Career match soft-lock and Main Menu pause option
+- Fixed a bug where resuming a saved Career League or Car Cup match after a power-up had been played could corrupt the pitch into an empty stadium with no cars.
+- Resuming a corrupted saved match now recovers cleanly to the Season Hub instead of soft-locking.
+- Added `Main menu (save match)` to the Pause menu in Career matches, and updated the title screen to show `Continue Match` instead of forcing you straight back into a match on load.
+
 ## v0.2.5 (2027-01-01) — Title screen Google sign-in
 - Added a Sign in with Google button (or your signed-in account pill) to the bottom of the title screen so accounts are easy to find without opening Your Record.
 

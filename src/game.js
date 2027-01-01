@@ -539,23 +539,36 @@ function resumeSeasonMatch() {
   matchCarStats = Array.isArray(live.carStats) && live.carStats.length === 4 ? live.carStats.map(c => ({ goals: c.goals || 0, saves: c.saves || 0 })) : Array.from({ length: 4 }, () => ({ goals: 0, saves: 0 }));
   itemUses = { ...(live.itemUses || {}) };
   let end = 'goal';
-  for (const k of live.log.kicks || []) {
-    end = 'turn'; m.kickoff(...k.forms); forms = [...k.forms]; matchLog.kicks.push({ forms: [...k.forms], turns: [] });
-    for (const t of k.turns || []) {
-      m.startTurn(); turnUses = [];
-      for (const u of t.u || []) if (m.use(u.t, u.a)) noteUse(u.t, u.k, u.a);
-      const p = turnPlans(t);
-      logTurn(p); m.launch(p); while (!m.step());
-      if (m.scored !== null) atk = 1 - m.scored;
-      end = m.settle();
+  try {
+    for (const k of live.log.kicks || []) {
+      if (!Array.isArray(k?.forms) || k.forms.length !== 2 || !k.forms.every(f => FORMATIONS[f])) throw new Error('bad kick');
+      end = 'turn'; m.kickoff(...k.forms); forms = [...k.forms]; matchLog.kicks.push({ forms: [...k.forms], turns: [] });
+      for (const t of k.turns || []) {
+        const pool = m.pool; if (t.o) m.pool = [...t.o];
+        m.startTurn(); m.pool = pool; turnUses = [];
+        for (const u of t.u || []) {
+          const at = u.at ?? u.a ?? {};
+          if (m.use(u.t, at)) turnUses.push({ t: u.t, k: u.k, at });
+        }
+        const p = turnPlans(t);
+        logTurn(p); m.launch(p); while (!m.step());
+        if (m.scored !== null) atk = 1 - m.scored;
+        end = m.settle();
+      }
     }
+    const setUp = end === 'goal' || end === 'end' || !(live.log.kicks || []).length;
+    if (setUp) m.kickoff('zone', 'zone');
+    if (m.bobbles.length !== 8 || !m.all.every(b => Number.isFinite(b.x) && Number.isFinite(b.y))) throw new Error('bad state');
+    listen(); repair(); fresh(); setupBoard(); close(); snd.setAmbient(true);
+    if (end === 'end') return ended();
+    formSecond = null;
+    if (setUp) pickForms(offSeat); else newTurn();
+  } catch {
+    clearLiveSeason();
+    inSeason = false; activeFx = null; m = null;
+    netNotice = 'Could not restore that saved match — kick off again from Career League.';
+    return title();
   }
-  const setUp = end === 'goal' || end === 'end' || !(live.log.kicks || []).length;
-  if (setUp) m.kickoff('zone', 'zone');
-  listen(); repair(); fresh(); setupBoard(); close(); snd.setAmbient(true);
-  if (end === 'end') return ended();
-  formSecond = null;
-  if (setUp) pickForms(offSeat); else newTurn();
 }
 
 // Everything about an online match that comes from the room's match_start, whether it is just starting or being picked up again.
@@ -1447,9 +1460,12 @@ function title() {
   snd.setAmbient(false);
   const note = (netNotice ? `<p class="notice">${netNotice}</p>` : '') + (signedIn ? `<p class="notice good">${signedIn}</p>` : ''); signedIn = null;
   const hasRun = season && season.stage !== 'done';
-  const seasonLabel = hasRun
-    ? (season.stage === 'cup' ? `Continue Cup (${CLUBS[season.club].code})` : `Continue ${DIVISIONS[season.division]?.short || 'Season'} · Rd ${season.round + 1}`)
-    : 'Career League';
+  const hasLive = hasRun && !!season.live;
+  const seasonLabel = hasLive
+    ? `Continue Match (${CLUBS[season.club]?.code || 'Live'})`
+    : hasRun
+      ? (season.stage === 'cup' ? `Continue Cup (${CLUBS[season.club].code})` : `Continue ${DIVISIONS[season.division]?.short || 'Season'} · Rd ${season.round + 1}`)
+      : 'Career League';
   menu(`<div class="hero">${CREST}<div class="brand"><small class="sub">Sunday League</small><h1>Proper Car Football</h1></div></div>
     ${note}
     <div class="cta"><button class="main" id="season">${seasonLabel}</button><button id="play">Quick Match</button><button id="online">Online Room</button><div class="trio"><button id="tutorial">Tutorial</button><button id="training">Training</button><button id="setpieces">Set Pieces</button></div></div>
@@ -1457,7 +1473,7 @@ function title() {
     <div class="tfoot"><div id="tacc"></div><div class="tmeta"><span class="ver">v${BUILD}</span><span aria-hidden="true">·</span><a class="plink" href="./privacy.html" target="_blank" rel="noopener">Privacy</a></div></div>`, 'title');
   netNotice = '';
   wireTitleAccount();
-  $('#season').onclick = () => { snd.ui('click'); if (hasRun) seasonHub(); else seasonSetup(); };
+  $('#season').onclick = () => { snd.ui('click'); if (hasLive) resumeSeasonMatch(); else if (hasRun) seasonHub(); else seasonSetup(); };
   $('#play').onclick = () => { snd.ui('click'); offSeat = set.seat; kitPrefs = [0, 0]; lobby(); };
   $('#online').onclick = () => { snd.ui('click'); onlineMenu(); };
   $('#tutorial').onclick = () => { snd.ui('click'); startTutorial(); };
@@ -1657,7 +1673,7 @@ function seasonHub(page = paperPage) {
         <span class="ticket-vs">vs</span>
         <div class="ticket-side">${clubBadge(fx.away, ac.c, ac.d)}<b>${ac.club}</b><small class="style-tag">${ac.style}</small></div>
       </div>
-      <button class="main" id="kickoff">Kick off</button>
+      <button class="main" id="kickoff">${season.live ? 'Continue match' : 'Kick off'}</button>
     </div>`;
   } else {
     const titleTxt = season.cup?.won ? 'Car Cup Champions' : season.cup?.out ? `Out in Cup Round ${season.cup.round + 1}` : `Finished ${ord(rank)}`;
@@ -2050,6 +2066,7 @@ function pauseMenu() {
   if (!m || phase === 'menu') return;
   paused = true;
   const restartBtn = challenge ? `<button id="pretry">Start again</button>` : !online() && !inSeason && !training ? `<button id="prestart">Restart match</button>` : '';
+  const mainMenuBtn = inSeason ? `<button id="pmenu">Main menu (save match)</button>` : '';
   const leaveLabel = challenge ? 'All set pieces' : training ? 'Leave training' : tutorial ? 'Leave tutorial' : inSeason ? 'Abandon match (Forfeit)' : 'Back to lobby';
   const leaveCls = inSeason ? ' class="danger"' : '';
   const leaveRoomBtn = online() ? `<button class="danger" id="pleaveroom">Leave room</button>` : '';
@@ -2059,6 +2076,7 @@ function pauseMenu() {
       <button id="psettings">Settings</button>
       <button id="prules">How to Play</button>
       ${restartBtn}
+      ${mainMenuBtn}
       <button id="pleave"${leaveCls}>${leaveLabel}</button>
       ${leaveRoomBtn}
     </div>`, 'pause', resumeMatch);
@@ -2067,6 +2085,12 @@ function pauseMenu() {
   $('#prules').onclick = () => { snd.ui('click'); rulesModal(pauseMenu); };
   if ($('#pretry')) $('#pretry').onclick = () => { snd.ui('click'); startChallenge(challenge.ch, true); };
   if ($('#prestart')) $('#prestart').onclick = () => { snd.ui('click'); paused = false; if (tutorial) startTutorial(); else start(); };
+  if ($('#pmenu')) $('#pmenu').onclick = () => {
+    snd.ui('click');
+    saveLiveSeason();
+    paused = false; then = null; snd.setAmbient(false); stage.setZoom(1); $('#letterbox').hidden = true; settling = null;
+    title();
+  };
   $('#pleave').onclick = () => {
     snd.ui('click');
     if (inSeason) {
@@ -2962,7 +2986,7 @@ tools();
 const params = new URLSearchParams(location.search);
 const sharedReplay = params.get('replay') ? decodeReplayLink(params.get('replay')) : null;
 const joinCode = params.get('room');
-const savedRoom = net.saved(), landing = () => joinCode ? onlineMenu(joinCode) : season?.live ? resumeSeasonMatch() : title();
+const savedRoom = net.saved(), landing = () => joinCode ? onlineMenu(joinCode) : title();
 initProfile().then(srv => {
   if (!srv) return;
   const hasSrvCareer = srv.career && Object.keys(srv.career).length > 0;

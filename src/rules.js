@@ -176,6 +176,7 @@ export class Match {
     }
   }
   canPlace(kind, x, y, a = 0) {
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(a)) return false;
     const p = PIECE[kind], c = Math.cos(a), s = Math.sin(a);
     const ex = p.hx ? Math.abs(c) * p.hx + Math.abs(s) * p.hy : p.r;
     const ey = p.hx ? Math.abs(s) * p.hx + Math.abs(c) * p.hy : p.r;
