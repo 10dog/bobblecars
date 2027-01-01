@@ -240,7 +240,7 @@ const painted = {}; // ground pictures, kept because they are slow to paint
 
 export class Stage {
   constructor(canvas) {
-    this.canvas = canvas; const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); r.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
+    this.canvas = canvas; const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); this.prCap = 2; this.crowdStep = 2; this.quality = 'high'; r.setPixelRatio(Math.min(devicePixelRatio || 1, this.prCap)); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
     const s = this.scene = new THREE.Scene(); s.background = new THREE.Color(); this.root = new THREE.Group(); s.add(this.root); Object.assign(this, lamps(this.root, { sky: LIGHTS.day.sky, sun: LIGHTS.day.sun }));
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); Object.assign(this.sun.shadow.camera, { left: -440, right: 440, top: 440, bottom: -440, near: 100, far: 1400 }); this.sun.shadow.normalBias = 1.2;
     this.spots = Array.from({ length: SPOTS }, () => { const l = new THREE.SpotLight('#ffe4aa', 0, 0, .32, .55, 0); this.root.add(l, l.target); return l; });
@@ -272,6 +272,23 @@ export class Stage {
     if (this.crowdRot === undefined) return; this.crowd?.dispose(); if (this.scenery) free(this.scenery.group); const v = VENUES[this.venue];
     this.crowd = new Crowd(v.crowd, this.crowdRot, this.fans); this.scenery = v.scenery?.(this.crowdRot); this.root.add(this.crowd.group); if (this.scenery) this.root.add(this.scenery.group);
   }
+  setQuality(mode = 'high') {
+    const q = mode === 'low' || mode === 'med' ? mode : 'high';
+    if (q === this.quality) return;
+    this.quality = q;
+    this.prCap = q === 'low' ? 1 : q === 'med' ? 1.25 : 2;
+    this.crowdStep = q === 'low' ? 6 : q === 'med' ? 3 : 2;
+    const shadows = q !== 'low', size = q === 'med' ? 1024 : 2048;
+    this.r.shadowMap.enabled = shadows;
+    this.sun.castShadow = shadows;
+    if (shadows && this.sun.shadow.mapSize.x !== size) {
+      this.sun.shadow.mapSize.set(size, size);
+      this.sun.shadow.map?.dispose();
+      this.sun.shadow.map = null;
+    }
+    this.r.shadowMap.needsUpdate = true;
+    this.key = '';
+  }
   setLight(mode) {
     const L = VENUES[this.venue].light || LIGHTS[mode] || LIGHTS.day; this.lightMode = LIGHTS[mode] ? mode : 'day';
     this.scene.background.copy(VENUES[this.venue].bg[this.lightMode === 'night' ? 2 : 0]);
@@ -298,7 +315,7 @@ export class Stage {
   }
   // Sizes the picture and backs the camera off until the pitch fits between the HUD bars.
   fit(turned, top, bottom, mobile = false, side = 0) {
-    const cw = this.canvas.clientWidth, ch = this.canvas.clientHeight; if (!cw || !ch) return; const dpr = devicePixelRatio || 1, pr = Math.min(dpr, 2), key = [cw, ch, pr, turned, top, bottom, mobile, side].join(); if (key === this.key) return; this.key = key; rot = turned ? 1 : 0; this.mobile = mobile;
+    const cw = this.canvas.clientWidth, ch = this.canvas.clientHeight; if (!cw || !ch) return; const dpr = devicePixelRatio || 1, pr = Math.min(dpr, this.prCap), key = [cw, ch, pr, turned, top, bottom, mobile, side].join(); if (key === this.key) return; this.key = key; rot = turned ? 1 : 0; this.mobile = mobile;
     const chunk = 1; W = Math.ceil(cw / chunk); H = Math.ceil(ch / chunk); this.r.setPixelRatio(pr); this.r.setSize(W, H, false); this.over.width = W; this.over.height = H; this.over.style.width = cw + 'px'; this.over.style.height = ch + 'px';
     const free = Math.max(80, ch - top - bottom), pad = mobile ? 4 : 14, padX = mobile ? Math.max(4, side) * 2 : 16, zCap = mobile ? 14 : 36, rise = mobile ? 56 * Math.PI / 180 : RISE;
     const pts = []; for (const s of [-1, 1]) for (const t of [-1, 1]) pts.push([s * (AX + DEEP + 10), t * GOAL_W, 0], [s * (AX + DEEP), t * GOAL_W, GOAL_H * .8], [s * (AX + 14), t * (AY + 14), 0], [s * (AX + 14), t * (AY + 14), zCap], [s * AX, t * GOAL_W, GOAL_H + 8]);
@@ -469,7 +486,7 @@ export class Stage {
     this.spots.forEach((l, i) => { const [x, y] = spots[i]; l.position.set(x * 1.45, 390, y * 1.65); l.target.position.set(x, 0, y); });
     for (const n of this.nets) n.step(dt, this.bodies);
     NET_LINE.opacity = .55 + .45 * (this.netFlash || 0); NET_LINE.color.set(this.netFlash > .3 ? '#ffffff' : '#f4eedd'); this.netFlash = 0;
-    if (this.crowd && (this.beat ^= 1)) this.crowd.update(clock, hype, fans, cam); this.scenery?.update?.(dt, clock);
+    if (this.crowd && (++this.beat % this.crowdStep === 0)) this.crowd.update(clock, hype, fans, cam); this.scenery?.update?.(dt, clock);
     this.r.render(this.scene, cam);
   }
   // Captures a crisp 16:9 still frame of the current 3D pitch for the Sunday League newspaper.

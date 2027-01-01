@@ -422,6 +422,26 @@ dd{margin:2px 0 0;color:var(--faded);font-size:13px;line-height:1.25}
 }
 
 /* Narrow desktop / tablet */
+#ui.tablet{
+  #tools button{width:42px;height:42px}
+  #actions{right:14px;bottom:max(12px,var(--sab));gap:10px}
+  #start{height:60px}
+  #clock{width:58px;font-size:36px}
+  #go{min-width:168px;font-size:30px;padding:6px 22px}
+  #nextcar{bottom:max(12px,var(--sab));height:54px;min-height:54px;padding:0 18px;font-size:15px}
+  #nextcar svg{width:18px;height:18px}
+  &.cb-left #nextcar{left:14px;right:auto}
+  &.cb-right #nextcar{left:auto;right:14px;bottom:calc(max(12px,var(--sab)) + 68px)}
+  &.btns-side #actions{top:68%;bottom:auto;right:14px;flex-direction:column-reverse;align-items:flex-end}
+  &.btns-side #nextcar{top:68%;bottom:auto}
+  &.btns-side.cb-left #nextcar{left:14px;right:auto}
+  &.btns-side.cb-right #nextcar{left:auto;right:14px;top:calc(68% + 68px);bottom:auto}
+  .power.mine{height:58px;min-height:58px;max-width:240px}
+  #placebar{bottom:max(12px,var(--sab));gap:8px}
+  #placebar button{min-height:48px;height:48px;padding:0 16px;font-size:15px}
+  #placebar #rotl,#placebar #rotr{min-width:48px;font-size:20px}
+  #placebar #placeok{min-width:112px;font-size:22px;padding:0 18px}
+}
 #ui.w860{
   #menu{padding:12px}
   .split2{gap:10px}

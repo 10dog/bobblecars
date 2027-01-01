@@ -37,6 +37,7 @@ if (set.seat !== 0 && set.seat !== 1) set.seat = 0;
 if (set.aim !== 'click') set.aim = 'drag';
 set.ball = 'classic';
 if (!LIGHTS[set.light]) set.light = 'day';
+if (!['low', 'med', 'high'].includes(set.gfx)) set.gfx = 'high';
 if (!VENUES[set.venue]) set.venue = 'stadium';
 if (set.soloClock !== 'on') set.soloClock = 'off';
 if (set.slowmo !== 'off') set.slowmo = 'on';
@@ -50,6 +51,7 @@ else set.offItems = set.offItems.filter(k => POWERS[k]);
 if (!Array.isArray(set.lastForms) || set.lastForms.length !== 2) set.lastForms = [{ Attack: 'forward', Defence: 'zone' }, { Attack: 'forward', Defence: 'zone' }];
 stage.setBall(set.ball);
 stage.setLight(set.light);
+stage.setQuality(set.gfx);
 function setVenue(k) { stage.setVenue(k); snd.setVenue(stage.venue); }
 setVenue(set.venue);
 snd.volume = set.vol;
@@ -117,7 +119,7 @@ const clockActive = () => tutorial ? tutorial.clock : !training && !challenge &&
 const T = t => ({ ...SIDES[kinds[t]], ...kits[t] }), later = (s, f) => { wait = s; then = f; };
 const isTouch = () => matchMedia('(pointer: coarse)').matches;
 const carBtnMode = () => set.carBtn ?? (isTouch() ? 'left' : 'off');
-const btnPosMode = () => set.btnPos ?? (isTouch() ? 'side' : 'bottom');
+const btnPosMode = () => set.btnPos ?? (isPhoneSize() ? 'side' : 'bottom');
 const isPhoneSize = () => Math.min(document.documentElement.clientWidth, document.documentElement.clientHeight) <= 560;
 const portraitLock = () => isTouch() && document.documentElement.clientHeight > document.documentElement.clientWidth * 1.05;
 const turned = () => false;
@@ -1788,6 +1790,7 @@ function settingsModal(back) {
         <h3>Match &amp; Controls</h3>
         ${sRow('Aiming', 'Aiming style|Drag: pull arrow from car (double-tap to clear). Click: pick car, then click target.', opts('aim', [['drag', 'Drag'], ['click', 'Click']]))}
         ${sRow('Lighting', 'Stadium lighting|Switch between Afternoon sun and Floodlit night.', opts('light', Object.entries(LIGHTS).map(([k, l]) => [k, l.name])))}
+        ${sRow('Graphics', 'Graphics quality|Lower resolution and shadows to reduce heat and save battery on mobile or tablets.', opts('gfx', [['low', 'Low'], ['med', 'Med'], ['high', 'High']]))}
         ${sRow('Pitch', 'Default pitch|Where Quick Match and Training are played. Every pitch plays the same.', opts('venue', Object.entries(VENUES).map(([k, v]) => [k, v.name])))}
         ${sRow('Slow-mo', 'Dramatic slow-mo|Brief slow motion on near-goals, posts, and big hits.', opts('slowmo', [['on', 'On'], ['off', 'Off']]))}
         ${sRow('CPU clock', 'Solo turn clock|Optional 15-second turn timer when playing against CPU.', opts('soloClock', [['off', 'Off'], ['on', '15s']]))}
@@ -1806,6 +1809,7 @@ function settingsModal(back) {
     <div class="acts end"><button id="done">Done</button></div>`, 'settings', back);
   choices((s, k) => {
     if (s === 'light') stage.setLight(k);
+    if (s === 'gfx') stage.setQuality(k);
     if (s === 'venue') setVenue(k);
     if (s === 'carBtn' || s === 'btnPos' || s === 'soloClock') { bars = null; hud(); }
   });
@@ -2618,11 +2622,11 @@ let bars = null; document.fonts?.ready.then(() => { bars = null; });
 function room() {
   const cw = canvas.clientWidth, ch = canvas.clientHeight, form = phase === 'form', lock = portraitLock();
   $('#rotate').hidden = !lock;
-  const mob = cw > ch && (isTouch() || ch <= 500), k = [cw, ch, turned(), form && picking + 1, mob, lock, !!training && $('#trainbar').offsetHeight].join(); if (bars?.k === k) return bars;
+  const mob = cw > ch && ch <= 560, tablet = isTouch() && !mob, k = [cw, ch, turned(), form && picking + 1, mob, tablet, lock, !!training && $('#trainbar').offsetHeight].join(); if (bars?.k === k) return bars;
   const wide = cw > ch, fit = wide ? Math.min(cw / 1280, ch / 800) : Math.min(cw / 600, ch / 900);
-  const z = mob ? Math.min(1, ch / 350) : isTouch() ? Math.max(1, fit) : Math.max(.45, fit), w = cw / z, h = ch / z, ui = $('#ui');
+  const z = mob ? Math.min(1, ch / 350) : tablet ? Math.max(.9, Math.min(1.15, fit)) : Math.max(.45, fit), w = cw / z, h = ch / z, ui = $('#ui');
   ui.style.cssText = `width:${w}px;height:${h}px;transform:scale(${z});--vw:${w / 100}px;--vh:${h / 100}px`;
-  for (const [c, on] of [['w860', w <= 860], ['mob', mob]]) ui.classList.toggle(c, on);
+  for (const [c, on] of [['w860', w <= 860], ['mob', mob], ['tablet', tablet]]) ui.classList.toggle(c, on);
   const board = $('#board'), hid = board.hidden; board.hidden = false;
   // Never reserve a bottom strip (Ready floats bottom-right over lower stands); on phones, split top bar frees top height too.
   const top = mob ? 6 * z : (board.offsetTop + board.offsetHeight + 6) * z;

@@ -1,5 +1,11 @@
 # Patch Notes
 
+## v0.2.4 (2027-01-01) — iPad scaling, crowd polish, and Graphics setting
+- Fixed tablet/iPad HUD scaling: iPads no longer fall into the phone-shrunk layout and now get larger touch targets for Ready, Next Car, power-ups, and menu buttons.
+- Extended Stadium side stands so the crowd no longer cuts off at the bottom on 4:3 iPad screens.
+- Crowd polish: softened the home/away split into a gradual 60/40 blend with no hard cut-off, cut back handheld sign counts and spread them out, and stopped scarves from lifting off fans' heads.
+- Added a Graphics quality setting (`Low`, `Med`, `High`) in Settings to lower resolution and shadows on warmer devices.
+
 ## v0.2.3 (2027-01-01) — Club Elo ratings, league table xG, and account sync fixes
 - Replaced fixed end-of-season club strength adjustments with a match-by-match club Elo rating (starting at 1575–1425 across the 16 clubs, average 1500).
 - Player league matches update Elo at half weight, and every club pulls 15% back toward 1500 between seasons so form cycles naturally without clubs getting stuck at extremes.
