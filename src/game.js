@@ -150,10 +150,10 @@ const isTouch = () => matchMedia('(pointer: coarse)').matches;
 const carBtnMode = () => set.carBtn ?? (isTouch() ? 'left' : 'off');
 const btnPosMode = () => set.btnPos ?? (isPhoneSize() ? 'side' : 'bottom');
 const isPhoneSize = () => Math.min(document.documentElement.clientWidth, document.documentElement.clientHeight) <= 560;
-const isPwa = () => matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || !!navigator.standalone;
-const turned = () => document.documentElement.clientHeight > document.documentElement.clientWidth * 1.05;
+const portraitLock = () => isTouch() && document.documentElement.clientHeight > document.documentElement.clientWidth * 1.05;
+const turned = () => false;
 function tryLockLandscape() {
-  if (!isTouch() || !isPwa()) return;
+  if (!isTouch()) return;
   try { screen.orientation?.lock?.('landscape')?.catch?.(() => {}); } catch {}
 }
 tryLockLandscape();
@@ -2866,8 +2866,9 @@ $('#fps').onclick = debugFlip;
 
 let bars = null; document.fonts?.ready.then(() => { bars = null; });
 function room() {
-  const cw = canvas.clientWidth, ch = canvas.clientHeight, form = phase === 'form';
-  const mob = cw > ch && ch <= 560, tablet = isTouch() && !mob, k = [cw, ch, turned(), form && picking + 1, mob, tablet, !!training && $('#trainbar').offsetHeight].join(); if (bars?.k === k) return bars;
+  const cw = canvas.clientWidth, ch = canvas.clientHeight, form = phase === 'form', lock = portraitLock();
+  $('#rotate').hidden = !lock;
+  const mob = cw > ch && ch <= 560, tablet = isTouch() && !mob, k = [cw, ch, turned(), form && picking + 1, mob, tablet, lock, !!training && $('#trainbar').offsetHeight].join(); if (bars?.k === k) return bars;
   const wide = cw > ch, fit = wide ? Math.min(cw / 1280, ch / 800) : Math.min(cw / 600, ch / 900);
   const z = mob ? Math.min(1, ch / 350) : tablet ? Math.max(.9, Math.min(1.15, fit)) : Math.max(.45, fit), w = cw / z, h = ch / z, ui = $('#ui');
   ui.style.cssText = `width:${w}px;height:${h}px;transform:scale(${z});--vw:${w / 100}px;--vh:${h / 100}px`;
@@ -3046,7 +3047,7 @@ function tick(dt) {
   sendAim(); if (/plan|show/.test(phase)) tutorial?.tick(dt);
   if (phase === 'plan' && clockActive()) {
     const a = Math.ceil(left);
-    if (!DBG.freeze) left -= dt;
+    if (!DBG.freeze && !portraitLock()) left -= dt;
     if (Math.ceil(left) !== a) { ticks(); if (left < 5 && left > 0) snd.ui('tick'); }
     if (left <= 0) lock();
   } else if (phase === 'wait_net' && myLocked && left > 0) { // the clock runs on while locked, so unreadying never buys time
