@@ -2711,12 +2711,12 @@ const dragVec = b => {
 };
 const setAim = (b, e, direct, ox, oy) => {
   const [x, y] = stage.world(e);
-  let dx = x - ox, dy = y - oy;
-  if (direct) {
-    const k = m.ball, lift = k.r, [ux, uy] = stage.world(e, lift), over = clamp(2.5 - Math.hypot(ux - k.x, uy - k.y) / k.r * 1.5, 0, 1), [ax, ay] = stage.world(e, lift * over);
-    dx = ax - b.x; dy = ay - b.y;
-  }
-  setAimVec(b, dx, dy);
+  setAimVec(b, direct ? x - b.x : x - ox, direct ? y - b.y : y - oy);
+};
+const wallDist = (x, y, ux, uy, r = 4) => {
+  const tx = ux > 1e-4 ? (AX - r - x) / ux : ux < -1e-4 ? (-AX + r - x) / ux : 1e9;
+  const ty = uy > 1e-4 ? (AY - r - y) / uy : uy < -1e-4 ? (-AY + r - y) / uy : 1e9;
+  return Math.max(0, Math.min(tx, ty));
 };
 canvas.onpointerdown = e => {
   if (kept) return; // the replay viewer has its own camera drag
@@ -2881,13 +2881,26 @@ function draw() {
         }
         if (coop && phase === 'plan' && isMine(b)) stage.ring(b.x, b.y, b.r + 10.5, '#efe8d5', 1.6, 10, .65);
       }
-      if (phase === 'plan') stage.ring(m.ball.x, m.ball.y, m.ball.r + 4, '#ebede9', 1.5, 0, .75);
+      const aiming = (drag && !drag.shift ? drag.b : null) || ((phase === 'plan' || canPre()) ? sel : null);
+      if (phase === 'plan' || canPre()) {
+        const hot = !!(aiming && !placing);
+        stage.ring(m.ball.x, m.ball.y, m.ball.r + 2.4, '#14181c', hot ? 2.8 : 2.2, 0, hot ? .72 : .55);
+        stage.ring(m.ball.x, m.ball.y, m.ball.r + 1, hot ? '#f6e8a8' : '#f4f1e6', hot ? 2.2 : 1.8, 0, hot ? .95 : .82);
+      }
       // While aiming: how far a Honk will reach, and which car has the Handbrake on.
       if (/plan|show|wait_net/.test(phase)) for (const b of men) { if (b.honk) stage.ring(b.x, b.y, b.r + TUNE.honk.reach, '#e8c170', 2, 24, .5); if (b.handbrake) stage.ring(b.x, b.y, b.r + 9, '#ff3a2a', 2.4, 8, .85); }
       if (phase === 'plan') for (const b of m.bobbles) { const k = placing && m.hand[who], hot = k && (b.team === who && POWERS[k].use === 'bobble' || POWERS[k].any); if (hot) stage.ring(b.x, b.y, b.r + 11 + beat, '#efe8d5', 3); }
       if ((phase === 'plan' || canPre()) && sel && !placing) stage.ring(sel.x, sel.y, sel.r + 10 + beat * .45, '#f2da78', 2.8, 0, .95);
-      const aiming = (drag && !drag.shift ? drag.b : null) || ((phase === 'plan' || canPre()) ? sel : null);
-      if (aiming && !placing) { stage.ring(aiming.x, aiming.y, HALFWAY, '#efe8d5', 1.5, 16, .35); stage.ring(aiming.x, aiming.y, FULL, '#efe8d5', 1.5, 0, .24); }
+      if (aiming && !placing) {
+        stage.ring(aiming.x, aiming.y, HALFWAY, '#efe8d5', 1.5, 16, .35);
+        stage.ring(aiming.x, aiming.y, FULL, '#efe8d5', 1.5, 0, .24);
+        const ap = activePlans()[aiming.i], al = ap && Math.hypot(...ap);
+        if (al > .04) {
+          const ux = ap[0] / al, uy = ap[1] / al, tip = aiming.r + 12 + dragOf(aiming, al);
+          const reach = Math.min(rollOf(launchOf(aiming) * al), wallDist(aiming.x, aiming.y, ux, uy));
+          stage.sight(aiming.x, aiming.y, Math.atan2(uy, ux), tip, reach, T(aiming.team).c, .62);
+        }
+      }
       if (phase === 'plan' || phase === 'wait_net' || phase === 'show') for (const b of m.bobbles) { const p = arrowOf(b), l = p && Math.hypot(...p); if (l > .04 && (phase === 'show' || b.team === who || challenge || tutorial?.sketch)) { const mate = coop && phase !== 'show' && b.team === who && !myCars.includes(b.i); stage.arrow(b.x, b.y, Math.atan2(p[1], p[0]), b.r + 4, b.r + 12 + dragOf(b, l), T(b.team).c, clock, mate ? .52 : 1); } }
       if (canPre()) for (const b of m.bobbles) { if (b.team !== mySide()) continue; const p = pre[b.i], l = p && Math.hypot(...p); if (l > .04) stage.arrow(b.x, b.y, Math.atan2(p[1], p[0]), b.r + 4, b.r + 12 + dragOf(b, l), T(mySide()).c, clock); }
       if (!calm) for (const [x, y, t, w] of waves) stage.ring(x, y, 12 + 190 * t, '#efe8d5', 5 * w + 1, 0, Math.exp(-t * 4) * w * .8);

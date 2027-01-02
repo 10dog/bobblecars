@@ -1,5 +1,10 @@
 # Patch Notes
 
+## v0.2.12 (2027-01-02) — Aiming accuracy and readability
+- Fixed aiming near the ball warping vertically (which caused dragging just below the ball to pull the aim backwards and dragging through the ball to jump); aiming now stays on one flat ground plane across the whole pitch.
+- Slimmed down the aim arrow so the head no longer covers the ball up close, and added a subtle dashed ground sightline for the active car showing its straight-line path and roll distance.
+- Replaced the faint oversized ball planning ring with a crisp true-size ground footprint ring under the ball so its real turf position is clear against the 3D camera angle.
+
 ## v0.2.11 (2027-01-02) — Stability, host controls, crate spacing, and two-pass GIFs
 - The 3 offered formations are now derived deterministically from the match seed, kickoff number, and side, so refreshing, reconnecting online, or resuming a saved Career match always offers the exact same 3 choices.
 - Fixed live resync failures leaving online clients stuck in a reconnecting state, and unified remaining phase/replay teardowns.

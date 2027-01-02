@@ -256,10 +256,12 @@ export class Stage {
     this.beam = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 260, 20, 1, true).translate(0, 130, 0), new THREE.MeshBasicMaterial({ color: '#fff0b0', transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })); this.beam.visible = false; this.root.add(this.beam);
     this.fire = new THREE.InstancedMesh(new THREE.ConeGeometry(.5, 1, 5).translate(0, .5, 0), new THREE.MeshBasicMaterial(), MAX_FIRE); this.fire.frustumCulled = false; this.fire.count = 0; this.root.add(this.fire);
     this.dust = new THREE.InstancedMesh(box(1, 1, 1), toon(), MAX_BITS); this.dust.frustumCulled = false; this.dust.count = 0; this.root.add(this.dust);
-    this.pool = { ring: [], arrow: [] }; this.used = { ring: 0, arrow: 0 }; this.pieces = []; this.pads = []; this.previews = {}; this.cars = []; this.castKey = ''; this.beat = 0; this.bodies = [];
+    this.pool = { ring: [], arrow: [], sight: [] }; this.used = { ring: 0, arrow: 0, sight: 0 }; this.pieces = []; this.pads = []; this.previews = {}; this.cars = []; this.castKey = ''; this.beat = 0; this.bodies = [];
     this.zoom = { k: 1, x: 0, z: 0, prog: 0, on: false }; this.baseCam = null; this.camAt = new THREE.Vector3(); this.camLook = new THREE.Vector3(); this.camInit = false;
     this.over = Object.assign(document.createElement('canvas'), { className: 'over' }); this.over.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;image-rendering:pixelated'; canvas.after(this.over); this.g = this.over.getContext('2d');
-    const tick = canvasOf(8, 1); tick.fillStyle = '#d2d2d2'; tick.fillRect(0, 0, 8, 1); tick.fillStyle = '#fff'; tick.fillRect(0, 0, 2, 1); this.tick = tick.canvas; this.setVenue();
+    const tick = canvasOf(8, 1); tick.fillStyle = '#d2d2d2'; tick.fillRect(0, 0, 8, 1); tick.fillStyle = '#fff'; tick.fillRect(0, 0, 2, 1); this.tick = tick.canvas;
+    const dash = canvasOf(16, 1); dash.fillStyle = '#fff'; dash.fillRect(0, 0, 9, 1); this.dash = dash.canvas;
+    this.setVenue();
   }
   // Swaps the ground picture, the wall, and everything beyond it. Safe before the first fit() and in the middle of a match (it mows the pitch).
   setVenue(kind = 'stadium') {
@@ -424,8 +426,24 @@ export class Stage {
   // From `from` to `to` units out from (x, y) along the angle.
   arrow(x, y, ang, from, to, c, clock = 0, a = 1) {
     const d = this.take('arrow', () => { const g = new THREE.Group(), t = texture(this.tick); t.wrapS = THREE.RepeatWrapping; g.add(decal(FLAT, { color: INK }), decal(HEAD, { color: INK }), decal(FLAT, { map: t }), decal(HEAD)); g.children.forEach((q, i) => { q.renderOrder = i < 2 ? -.6 : -.5; q.position.y = i < 2 ? .8 : 1; }); return g; });
-    const k = this.mobile ? 1.25 : 1, [bs, bh, s, h] = d.children, neck = Math.max(from + 2, to - 15 * k), len = neck - from; d.position.set(x, 0, y); d.rotation.y = -ang; s.position.x = from; s.scale.set(len + 1, 1, 9 * k); bs.position.x = from - 2; bs.scale.set(len + 3, 1, 13 * k); h.position.x = neck; h.scale.set(16 * k, 1, 25 * k); bh.position.x = neck - 2; bh.scale.set(22 * k, 1, 34 * k);
+    const k = this.mobile ? 1.25 : 1, [bs, bh, s, h] = d.children, neck = Math.max(from + 2, to - 13 * k), len = neck - from; d.position.set(x, 0, y); d.rotation.y = -ang; s.position.x = from; s.scale.set(len + 1, 1, 6.5 * k); bs.position.x = from - 2; bs.scale.set(len + 3, 1, 9.5 * k); h.position.x = neck; h.scale.set(14 * k, 1, 18 * k); bh.position.x = neck - 2; bh.scale.set(19 * k, 1, 24 * k);
     s.material.color.set(c); h.material.color.set(c); s.material.opacity = h.material.opacity = a; bs.material.opacity = bh.material.opacity = a * .9; s.material.map.repeat.x = len / 16; s.material.map.offset.x = -clock * 2.2 % 1;
+  }
+  // Thin dashed ground sightline extending from `from` to `to` along `ang`.
+  sight(x, y, ang, from, to, c, a = .55) {
+    const len = to - from; if (len <= 2) return;
+    const d = this.take('sight', () => {
+      const g = new THREE.Group(), t = texture(this.dash); t.wrapS = THREE.RepeatWrapping;
+      const bg = decal(FLAT, { color: INK, map: t }), fg = decal(FLAT, { map: t });
+      bg.renderOrder = -.72; bg.position.y = .7; fg.renderOrder = -.7; fg.position.y = .85;
+      g.add(bg, fg); return g;
+    });
+    const k = this.mobile ? 1.2 : 1, [bg, fg] = d.children;
+    d.position.set(x, 0, y); d.rotation.y = -ang;
+    bg.position.x = fg.position.x = from;
+    bg.scale.set(len, 1, 3.6 * k); fg.scale.set(len, 1, 1.8 * k);
+    fg.material.color.set(c); fg.material.opacity = a; bg.material.opacity = a * .75;
+    fg.material.map.repeat.x = len / 18;
   }
   bits(list) { const d = this.dust, c = this.tmp ??= new THREE.Color(); d.count = Math.min(MAX_BITS, list.length); for (let i = 0; i < d.count; i++) { const b = list[i], s = (b.s || 3) * Math.min(1, b.t * 4); Z.makeRotationY(b.t * 6).scale(V.set(s, s, s)).setPosition(b.x, Math.max(0, b.z) + s / 2, b.y); d.setMatrixAt(i, Z); d.setColorAt(i, c.set(b.c)); } d.instanceMatrix.needsUpdate = true; if (d.instanceColor) d.instanceColor.needsUpdate = true; }
 
