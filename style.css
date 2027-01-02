@@ -83,12 +83,17 @@ body:not(.tuning) #fps{display:none}
 #ui.btns-side #trainbar{right:12px}
 #trainbar>div{display:flex;flex-wrap:wrap;gap:5px;align-items:center;max-width:100%}
 #trainbar i{width:6px}
-#trainbar button{min-height:32px;height:32px;padding:0 11px;font-size:12.5px}
-#trainbar .tpowers button{width:36px;height:36px;padding:0;display:grid;place-items:center;background:var(--green);color:var(--glow)}
-#trainbar .tpowers button:hover:not(:disabled){background:var(--felt)}
+#trainbar button,#trainbar select{min-height:32px;height:32px;padding:0 11px;font:600 12.5px/1 var(--ui);background:rgba(20,24,28,.9);color:var(--cream);border:2px solid rgba(242,236,220,.28);border-radius:5px;box-shadow:0 2px 0 var(--ink);cursor:pointer}
+#trainbar button:hover:not(:disabled),#trainbar select:hover:not(:disabled){background:#263038;border-color:var(--brass)}
+#trainbar button[aria-pressed=true],#trainbar button[aria-pressed=true]:hover:not(:disabled){background:var(--glow);color:var(--ink);border-color:var(--ink);box-shadow:inset 0 2px 0 rgba(255,250,225,.8),0 2px 0 var(--ink)}
+#trainbar select{padding:0 8px;background:rgba(20,24,28,.92);color:var(--glow);border-color:var(--brass)}
+#trainbar select option{background:var(--ink);color:var(--cream)}
+#trainbar .tpowers button{width:36px;height:36px;padding:0;display:grid;place-items:center;background:var(--green);color:var(--glow);border-color:var(--ink)}
+#trainbar .tpowers button:hover:not(:disabled){background:var(--felt);border-color:var(--brass)}
 #trainbar .tpowers button[aria-pressed=true]{background:var(--glow);color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink),0 2px 0 var(--ink)}
 #trainbar .tpowers svg{width:21px;height:21px}
-#trainbar [data-t=reset]{background:var(--brass)}
+#trainbar [data-t=reset]{background:var(--cream);color:var(--ink);border-color:var(--ink)}
+#trainbar [data-t=reset]:hover:not(:disabled){background:#fffaf0}
 #ui.training #placebar{bottom:calc(var(--bar) + 16px)}
 #placebar{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);display:flex;align-items:stretch;gap:6px;z-index:3}
 #placebar button{min-height:42px;height:42px;padding:0 14px;font:600 13.5px/1 var(--ui);background:var(--cream);color:var(--ink)}
@@ -623,38 +628,50 @@ dd{margin:2px 0 0;color:var(--faded);font-size:13px;line-height:1.25}
 }
 
 /* Debug panel */
-#tune{position:absolute;top:0;right:0;bottom:0;width:270px;overflow:auto;overscroll-behavior:contain;background:var(--green);border-left:3px solid var(--brass);padding:10px;font-size:13px;z-index:10}
-body.tuning #view{width:calc(100% - 270px)}
-#tip{position:fixed;z-index:20;width:210px;padding:8px 10px;background:var(--ink);border:2px solid var(--brass);border-radius:4px;font-size:13px;line-height:1.25;pointer-events:none}
-#tune .tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0}
-#tune button,#tune select{min-height:30px;padding:2px 8px;font:600 12px/1 var(--ui);background:var(--ink);color:var(--cream);border:2px solid var(--felt);box-shadow:none}
-#tune .tabs button{padding:2px}
-#tune button:hover{background:var(--felt)}
-#tune button[aria-pressed=true]{border-color:var(--brass);color:var(--glow)}
-#tune section{min-height:300px}
-#tune select{width:100%;margin:8px 0}
-#tune pre{margin:0;font:11px/1.35 monospace;white-space:pre-wrap;min-height:120px;background:var(--ink);padding:6px}
-#tune label{display:grid;grid-template-columns:108px 1fr 38px;gap:6px;align-items:center;min-height:30px;cursor:help}
-#tune label.check{grid-template-columns:auto 1fr;justify-content:start}
+#tune{position:absolute;top:0;right:0;bottom:0;width:310px;display:flex;flex-direction:column;background:#151d1a;border-left:2px solid var(--brass);font-size:12.5px;color:var(--cream);z-index:10;box-shadow:-6px 0 20px rgba(0,0,0,.45)}
+body.tuning #view{width:calc(100% - 310px)}
+#tip{position:fixed;z-index:20;width:220px;padding:8px 10px;background:var(--ink);border:2px solid var(--brass);border-radius:5px;font-size:12.5px;line-height:1.3;pointer-events:none;box-shadow:0 4px 12px rgba(0,0,0,.5)}
+#tune .dhead{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;background:#0f1513;border-bottom:1px solid rgba(207,163,74,.35);flex:none}
+#tune .dhead b{font:800 20px/1 var(--disp);letter-spacing:.8px;text-transform:uppercase;color:var(--glow)}
+#tune .dacts{display:flex;gap:6px}
+#tune button,#tune select{min-height:28px;height:28px;padding:0 9px;font:600 12px/1 var(--ui);background:#202b27;color:var(--cream);border:1.5px solid rgba(242,236,220,.2);border-radius:4px;box-shadow:none}
+#tune button:hover:not(:disabled),#tune select:hover:not(:disabled){background:#2c3a34;border-color:var(--brass)}
+#tune button[aria-pressed=true],#tune button[aria-pressed=true]:hover:not(:disabled){background:var(--brass);color:var(--ink);border-color:var(--glow);box-shadow:none}
+#tune .tabs{display:flex;flex-wrap:wrap;gap:4px;padding:8px 10px;background:#111815;border-bottom:1px solid rgba(242,236,220,.12);flex:none}
+#tune .tabs button{flex:1 1 auto;min-height:26px;height:26px;padding:0 7px;font-size:11.5px}
+#tune .dbody{flex:1 1 auto;overflow:auto;overscroll-behavior:contain;padding:10px 12px;scrollbar-width:thin;scrollbar-color:var(--brass) #0f1513}
+#tune .dgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:10px}
+#tune .dpill{height:32px;min-height:32px;font-size:12px}
+#tune .dblock{margin-bottom:10px}
+#tune .dlbl{display:block;margin-bottom:5px;font:700 10.5px/1 var(--ui);letter-spacing:.8px;text-transform:uppercase;color:var(--soft)}
+#tune .dchips{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+#tune select{width:100%;height:32px;min-height:32px;padding:0 8px}
+#tune select option{background:var(--ink);color:var(--cream)}
+#tune pre{margin:0;font:11.5px/1.45 ui-monospace,Consolas,monospace;white-space:pre-wrap;min-height:84px;background:#0c110f;border:1px solid rgba(242,236,220,.12);border-radius:5px;padding:8px 10px;color:#dfe7dc}
+#tune .dsliders{display:grid;gap:7px}
+#tune .dsrow{padding:7px 9px;background:#1b2521;border:1px solid rgba(242,236,220,.1);border-radius:5px;cursor:help}
+#tune .dsrow.off{border-color:rgba(207,163,74,.65);background:#222c24}
+#tune .dsmeta{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;font-size:12px}
+#tune .dsval{min-height:20px;height:20px;padding:0 6px;font:700 11.5px/1 ui-monospace,Consolas,monospace;background:#0f1513;color:var(--soft);border-color:transparent}
+#tune .dsrow.off .dsval{background:var(--brass);color:var(--ink)}
 #tune input{accent-color:var(--brass)}
-#tune input[type=range]{width:100%;margin:0}
-#tune output{text-align:right}
-#tune .off output{color:var(--glow)}
-#tune .btns{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
-#tune textarea{width:100%;height:70px;font:11px monospace;background:var(--ink);color:var(--cream);border:0}
-/* Replays tab, and the page while a saved match is on the pitch */
-#tune .tabs [data-tab=Replays]{grid-column:1/-1}
+#tune input[type=range]{width:100%;margin:0;height:18px;cursor:pointer}
+#tune .dfoot{display:grid;grid-template-columns:1fr 1.3fr;gap:6px;padding:8px 10px;background:#0f1513;border-top:1px solid rgba(207,163,74,.35);flex:none}
+#tune .dfoot button{height:32px;min-height:32px}
+#tune #dcopy:not(:disabled){background:var(--brass);color:var(--ink);border-color:var(--glow)}
+#tune .btns{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
 #tune .note{margin:8px 0;line-height:1.35;color:var(--soft)}
-#tune h4{margin:10px 0 0;font:600 12px/1 var(--ui)}
-#tune .match{display:grid;gap:4px;width:100%;margin:6px 0;padding:8px;text-align:left}
-#tune .match span{font-weight:400;color:var(--soft)}
-#tune .time{display:block;text-align:right}
+#tune h4{margin:10px 0 4px;font:700 11px/1 var(--ui);letter-spacing:.6px;text-transform:uppercase;color:var(--soft)}
+#tune .match{display:grid;gap:3px;width:100%;height:auto;margin:6px 0;padding:8px 10px;text-align:left}
+#tune .match span{font-weight:400;color:var(--soft);font-size:11.5px}
+#tune .time{display:block;text-align:right;font:600 11.5px/1 ui-monospace,Consolas,monospace;color:var(--soft);margin-top:2px}
+#tune label.check{display:flex;align-items:center;gap:8px;margin-top:8px;cursor:pointer}
 body.viewing #ui{visibility:hidden}
 body.viewing.clean #tune{display:none}
 body.viewing.clean #view{width:100%;height:100%}
 @media(max-width:700px){
-  #tune{top:55%;width:auto;left:0;border-left:0;border-top:3px solid var(--brass)}
-  body.tuning #view{width:100%;height:55%}
+  #tune{top:52%;width:auto;left:0;border-left:0;border-top:2px solid var(--brass)}
+  body.tuning #view{width:100%;height:52%}
 }
 
 @media(prefers-reduced-motion:reduce){

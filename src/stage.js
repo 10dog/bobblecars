@@ -257,10 +257,10 @@ export class Stage {
     this.fire = new THREE.InstancedMesh(new THREE.ConeGeometry(.5, 1, 5).translate(0, .5, 0), new THREE.MeshBasicMaterial(), MAX_FIRE); this.fire.frustumCulled = false; this.fire.count = 0; this.root.add(this.fire);
     this.dust = new THREE.InstancedMesh(box(1, 1, 1), toon(), MAX_BITS); this.dust.frustumCulled = false; this.dust.count = 0; this.root.add(this.dust);
     this.pool = { ring: [], arrow: [], sight: [] }; this.used = { ring: 0, arrow: 0, sight: 0 }; this.pieces = []; this.pads = []; this.previews = {}; this.cars = []; this.castKey = ''; this.beat = 0; this.bodies = [];
-    this.zoom = { k: 1, x: 0, z: 0, prog: 0, on: false }; this.baseCam = null; this.camAt = new THREE.Vector3(); this.camLook = new THREE.Vector3(); this.camInit = false;
+    this.zoom = { k: 1, x: 0, z: 0, prog: 0, on: false }; this.baseCam = null; this.camAt = new THREE.Vector3(); this.camLook = new THREE.Vector3(); this.camInit = false; this.topDown = false;
     this.over = Object.assign(document.createElement('canvas'), { className: 'over' }); this.over.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;image-rendering:pixelated'; canvas.after(this.over); this.g = this.over.getContext('2d');
     const tick = canvasOf(8, 1); tick.fillStyle = '#d2d2d2'; tick.fillRect(0, 0, 8, 1); tick.fillStyle = '#fff'; tick.fillRect(0, 0, 2, 1); this.tick = tick.canvas;
-    const dash = canvasOf(16, 1); dash.fillStyle = '#fff'; dash.fillRect(0, 0, 9, 1); this.dash = dash.canvas;
+    const dash = canvasOf(22, 1); dash.fillStyle = '#fff'; dash.fillRect(0, 0, 12, 1); this.dash = dash.canvas;
     this.setVenue();
   }
   // Swaps the ground picture, the wall, and everything beyond it. Safe before the first fit() and in the middle of a match (it mows the pitch).
@@ -315,11 +315,12 @@ export class Stage {
     this.cars.forEach(g => { g.userData.own?.dispose(); this.actors.remove(g); }); this.cars = kept.cars; this.cars.forEach(g => this.actors.add(g));
     this.setVenue(kept.venue); this.fans = kept.fans; if (this.fans) this.crowd?.dress(this.fans); this.turn.copy(kept.turn); this.ground.putImageData(kept.turf, 0, 0); this.map.needsUpdate = true;
   }
+  setTopDown(on) { const v = !!on; if (v === this.topDown) return; this.topDown = v; this.key = ''; }
   // Sizes the picture and backs the camera off until the pitch fits between the HUD bars.
   fit(turned, top, bottom, mobile = false, side = 0) {
-    const cw = this.canvas.clientWidth, ch = this.canvas.clientHeight; if (!cw || !ch) return; const dpr = devicePixelRatio || 1, pr = Math.min(dpr, this.prCap), key = [cw, ch, pr, turned, top, bottom, mobile, side].join(); if (key === this.key) return; this.key = key; rot = turned ? 1 : 0; this.mobile = mobile;
+    const cw = this.canvas.clientWidth, ch = this.canvas.clientHeight; if (!cw || !ch) return; const dpr = devicePixelRatio || 1, pr = Math.min(dpr, this.prCap), key = [cw, ch, pr, turned, top, bottom, mobile, side, this.topDown].join(); if (key === this.key) return; this.key = key; rot = turned ? 1 : 0; this.mobile = mobile;
     const chunk = 1; W = Math.ceil(cw / chunk); H = Math.ceil(ch / chunk); this.r.setPixelRatio(pr); this.r.setSize(W, H, false); this.over.width = W; this.over.height = H; this.over.style.width = cw + 'px'; this.over.style.height = ch + 'px';
-    const free = Math.max(80, ch - top - bottom), pad = mobile ? 4 : 14, padX = mobile ? Math.max(4, side) * 2 : 16, zCap = mobile ? 14 : 36, rise = mobile ? 56 * Math.PI / 180 : RISE;
+    const free = Math.max(80, ch - top - bottom), pad = mobile ? 4 : 14, padX = mobile ? Math.max(4, side) * 2 : 16, zCap = mobile ? 14 : 36, rise = this.topDown ? 89.2 * Math.PI / 180 : mobile ? 56 * Math.PI / 180 : RISE;
     const pts = []; for (const s of [-1, 1]) for (const t of [-1, 1]) pts.push([s * (AX + DEEP + 10), t * GOAL_W, 0], [s * (AX + DEEP), t * GOAL_W, GOAL_H * .8], [s * (AX + 14), t * (AY + 14), 0], [s * (AX + 14), t * (AY + 14), zCap], [s * AX, t * GOAL_W, GOAL_H + 8]);
     cam.aspect = cw / ch; cam.fov = 26; cam.clearViewOffset(); const span = d => { const u = Math.cos(rise) * d; cam.position.set(rot ? -u : 0, Math.sin(rise) * d, rot ? 0 : u); cam.lookAt(0, 0, 0); cam.updateMatrixWorld(); cam.updateProjectionMatrix(); let x = 0, lo = 9, hi = -9; for (const [a, b, z] of pts) { V.set(a, z, b).project(cam); x = Math.max(x, Math.abs(V.x)); lo = Math.min(lo, V.y); hi = Math.max(hi, V.y); } return { x, lo, hi }; };
     let a = 300, b = 6000; for (let i = 0; i < 30; i++) { const d = (a + b) / 2, s = span(d); if (s.x * cw > cw - padX || (s.hi - s.lo) / 2 * ch > free - pad) a = d; else b = d; }
@@ -430,7 +431,7 @@ export class Stage {
     s.material.color.set(c); h.material.color.set(c); s.material.opacity = h.material.opacity = a; bs.material.opacity = bh.material.opacity = a * .9; s.material.map.repeat.x = len / 16; s.material.map.offset.x = -clock * 2.2 % 1;
   }
   // Thin dashed ground sightline extending from `from` to `to` along `ang`.
-  sight(x, y, ang, from, to, c, a = .55) {
+  sight(x, y, ang, from, to, c, a = .86) {
     const len = to - from; if (len <= 2) return;
     const d = this.take('sight', () => {
       const g = new THREE.Group(), t = texture(this.dash); t.wrapS = THREE.RepeatWrapping;
@@ -441,9 +442,10 @@ export class Stage {
     const k = this.mobile ? 1.2 : 1, [bg, fg] = d.children;
     d.position.set(x, 0, y); d.rotation.y = -ang;
     bg.position.x = fg.position.x = from;
-    bg.scale.set(len, 1, 3.6 * k); fg.scale.set(len, 1, 1.8 * k);
-    fg.material.color.set(c); fg.material.opacity = a; bg.material.opacity = a * .75;
-    fg.material.map.repeat.x = len / 18;
+    bg.scale.set(len, 1, 5.4 * k); fg.scale.set(len, 1, 3.0 * k);
+    fg.material.color.set(c).lerp(this.white ??= new THREE.Color('#ffffff'), .42);
+    fg.material.opacity = a; bg.material.opacity = a * .9;
+    fg.material.map.repeat.x = len / 26;
   }
   bits(list) { const d = this.dust, c = this.tmp ??= new THREE.Color(); d.count = Math.min(MAX_BITS, list.length); for (let i = 0; i < d.count; i++) { const b = list[i], s = (b.s || 3) * Math.min(1, b.t * 4); Z.makeRotationY(b.t * 6).scale(V.set(s, s, s)).setPosition(b.x, Math.max(0, b.z) + s / 2, b.y); d.setMatrixAt(i, Z); d.setColorAt(i, c.set(b.c)); } d.instanceMatrix.needsUpdate = true; if (d.instanceColor) d.instanceColor.needsUpdate = true; }
 

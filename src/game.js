@@ -15,7 +15,7 @@ import { Tutorial, lineUp, LEVEL as BARRY_LEVEL } from './tutorial.js';
 import { SaveWatch } from './saves.js';
 import { tidyPlan, turnPlans, openTurn, readLog, listMatches, keepMatch } from './replays.js';
 import { initProfile, recordEvent, recordMatch, syncProgress, profileModal, takeSigninResult, titleAccountHtml, startGoogleSignIn, isAdminAccount } from './profile.js';
-import { DBG, debugReset, debugHit, debugTrail, debugDraw, forecastDraw, tunePanel, tuned, viewerTick, viewerKey, viewerShut, $tip } from './debug.js';
+import { DBG, debugReset, debugHit, debugTrail, debugDraw, drawHitboxes, forecastDraw, tunePanel, tuned, viewerTick, viewerKey, viewerShut, $tip } from './debug.js';
 
 const $ = q => document.querySelector(q), canvas = $('#view'), calm = matchMedia('(prefers-reduced-motion:reduce)').matches, stage = new Stage(canvas), snd = new Noise();
 const SIDES = CLUBS, CLUB_KEYS = Object.keys(SIDES), REVEAL = .8, PUBLIC_BOTS = ['easy', 'normal', 'hard', 'boss'];
@@ -1586,7 +1586,7 @@ function wireTitleAccount() {
 
 function title() {
   if (online()) net.leave();
-  inSeason = false; activeFx = null; training = challenge = tutorial = null; fires = []; blasts = []; trainBar();
+  inSeason = false; activeFx = null; training = challenge = tutorial = null; fires = []; blasts = []; stage.setTopDown(false); trainBar();
   setPhase('menu', { scored: true }); paused = false; overlayOpen = false; m = null;
   setVenue(set.venue);
   $('#shout').replaceChildren();
@@ -2085,12 +2085,40 @@ function itemsModal(back, netRoom = false) {
 }
 
 // --- Training: one screen to set things up, try a shot, and put it all back for another go. Offline, no score, no clock.
+const TRAIN_PRESETS = {
+  kickoff: { name: 'Kick-off', opp: true },
+  straight: { name: 'Straight Shot', opp: false, ball: [40, 0], cars: [[-90, 0], [-255, -130], [-255, 0], [-255, 130]] },
+  cut: { name: 'Cut / Slice Shot', opp: false, ball: [105, -20], cars: [[-15, 70], [-255, -130], [-255, 0], [-255, 130]] },
+  long: { name: 'Long Shot', opp: false, ball: [0, 0], cars: [[-245, 30], [-280, -135], [-280, 0], [-280, 135]] },
+  bank: { name: 'Wall / Corner Bank', opp: false, ball: [185, -135], cars: [[55, -75], [-255, -130], [-255, 0], [-255, 130]] },
+  pack: { name: 'Tight Pack', opp: true, ball: [120, 0], cars: [[25, -45], [25, 45], [-220, -90], [-220, 90]], foes: [[210, -38], [210, 38], [285, -125], [285, 125]] },
+};
+function applyTrainPreset(id) {
+  const p = TRAIN_PRESETS[id] || TRAIN_PRESETS.kickoff;
+  if (!training) return;
+  training.preset = id in TRAIN_PRESETS ? id : 'kickoff';
+  then = null; wait = 0; asked++; placing = false; spot = null; m.hand[0] = null;
+  if (training.bench) { m.bobbles.push(...training.bench); training.bench = null; }
+  m.clearTurn();
+  m.kickoff('forward', 'zone');
+  if (p.ball) { [m.ball.x, m.ball.y] = p.ball; m.ball.vx = m.ball.vy = m.ball.vz = m.ball.z = m.ball.spin = 0; }
+  if (p.cars) p.cars.forEach(([x, y], i) => { const b = m.bobbles[i]; if (b) { b.x = x; b.y = y; b.vx = b.vy = b.vz = b.z = 0; } });
+  if (p.foes) p.foes.forEach(([x, y], i) => { const b = m.bobbles[4 + i]; if (b) { b.x = x; b.y = y; b.vx = b.vy = b.vz = b.z = 0; } });
+  if (!p.opp) training.bench = m.bobbles.splice(4);
+  m.resize(); m.separate(); fresh();
+  training.base = { m: m.clone(), plans: [[], []], bench: training.bench?.map(b => ({ ...b })) || null };
+  $('#shout').replaceChildren();
+  trainPlan();
+  if (p.cars) { sel = m.bobbles[0]; hud(); }
+}
 function startTraining() {
   setVenue(set.venue); challenge = null;
-  offSeat = 0; training = { tool: 'aim', line: true, bench: null, base: null }; inSeason = false; activeFx = null;
+  offSeat = 0; training = { tool: 'aim', line: true, boxes: false, preset: 'kickoff', bench: null, base: null }; inSeason = false; activeFx = null;
   kitPrefs = [0, 0]; myCars = [0, 1, 2, 3]; kinds = [set.side, set.oppSide]; names = ['You', 'Opponents']; atk = 0;
   m = new Match('qualifier', 1); matchCarStats = Array.from({ length: 4 }, () => ({ goals: 0, saves: 0 })); setPhase('menu', { scored: true }); paused = false; overlayOpen = false; formChoices = null; boxAges = {}; snap = null; foePlan = foePromise = null;
-  initLog(); listen(); repair(); m.kickoff('forward', 'zone'); fresh(); setupBoard(); snd.setAmbient(true); close(); trainPlan();
+  initLog(); listen(); repair(); m.kickoff('forward', 'zone'); fresh(); setupBoard(); snd.setAmbient(true); close();
+  training.base = { m: m.clone(), plans: [[], []], bench: null };
+  trainPlan();
 }
 function trainPlan() { m.scored = null; plans = [[], []]; pre = []; aim(0); }
 function trainOver() {
@@ -2117,22 +2145,46 @@ function trainBar() {
   const el = $('#trainbar'); el.hidden = !training || paused; if (!training) return;
   if (!el.childElementCount) {
     const btn = (id, text, tip) => `<button data-t="${id}" data-tip="${text}|${tip}">${text}</button>`;
-    el.innerHTML = `<div class="ttools">${btn('aim', 'Aim', 'Drag from your cars to aim. The ball can still be dragged around.')}${btn('move', 'Move', 'Drag the ball, any car or any placed piece wherever you like.')}<i></i>${btn('opp', 'Opponents', 'Opponent cars on or off the pitch.')}${btn('line', 'Forecast', 'Dotted lines showing where the ball and your cars will go (F).')}<i></i>${btn('clear', 'Clear Power-ups', 'Takes every power-up off the pitch and the cars.')}${btn('reset', 'Reset Setup', 'Puts everything back to how it was before your last launch (R).')}</div>
+    const presets = Object.entries(TRAIN_PRESETS).map(([k, p]) => `<option value="${k}">${p.name}</option>`).join('');
+    el.innerHTML = `<div class="ttools">${btn('aim', 'Aim', 'Drag from your cars to aim. Right-click + drag moves any car, ball, or piece.')}${btn('move', 'Move', 'Left-click drag any car, ball, or piece (or right-click drag anytime in Aim mode).')}<i></i>${btn('cam', 'Top-Down', 'Switch between normal angled camera and flat top-down 2D view (C).')}${btn('boxes', 'Hitboxes', 'Show true collision circles, walls, and posts (H).')}${btn('line', 'Forecast', 'Dotted lines showing where the ball and your cars will go (F).')}${btn('opp', 'Opponents', 'Opponent cars on or off the pitch.')}<i></i><select id="tpreset" aria-label="Setup template" data-tip="Setup template|Load a ready-made drill to test aiming, slices, banks, or tight packs.">${presets}</select>${btn('clear', 'Clear Items', 'Takes every power-up off the pitch and the cars.')}${btn('reset', 'Reset (R)', 'Puts everything back to how it was before your last launch (R).')}</div>
       <div class="tpowers">${Object.entries(POWERS).map(([k, p]) => `<button data-p="${k}" aria-label="${p.name}" data-tip="${p.name}|${p.text}">${icon(k)}</button>`).join('')}</div>`;
     el.onclick = e => {
       const b = e.target.closest('button'); if (!b || !training) return; snd.wake(); const { t, p } = b.dataset; if (p) return trainPick(p);
-      if (t === 'reset') { snd.ui('click'); return resetSetup(); } if (t === 'line') training.line = !training.line; else if (phase !== 'plan') return;
-      snd.ui('click'); if (undo) drop(); if (t === 'aim' || t === 'move') { training.tool = t; placing = false; spot = null; m.hand[0] = null; if (t === 'move') sel = null; } if (t === 'opp') trainOpponents(); if (t === 'clear') trainClear(); hud();
+      if (t === 'reset') { snd.ui('click'); return resetSetup(); }
+      if (t === 'line') { training.line = !training.line; snd.ui('click'); return hud(); }
+      if (t === 'boxes') { training.boxes = !training.boxes; snd.ui('click'); return hud(); }
+      if (t === 'cam') { stage.setTopDown(!stage.topDown); $('#tune [data-c=topdown]')?.setAttribute('aria-pressed', stage.topDown); snd.ui('click'); return hud(); }
+      if (phase !== 'plan') return;
+      snd.ui('click'); if (undo) drop();
+      if (t === 'aim' || t === 'move') { training.tool = t; placing = false; spot = null; m.hand[0] = null; if (t === 'move') sel = null; }
+      if (t === 'opp') trainOpponents();
+      if (t === 'clear') trainClear();
+      hud();
+    };
+    el.onchange = e => {
+      if (e.target.id === 'tpreset' && training) {
+        snd.wake(); snd.ui('click');
+        applyTrainPreset(e.target.value);
+        e.target.blur();
+      }
     };
   }
-  const on = phase === 'plan', lit = { aim: training.tool === 'aim', move: training.tool === 'move', opp: !training.bench, line: training.line };
-  for (const b of el.querySelectorAll('button')) { const { t, p } = b.dataset; b.disabled = t === 'reset' ? !training.base : t !== 'line' && !on; if (p) b.setAttribute('aria-pressed', !!(placing && m.hand[0] === p)); else if (t in lit) b.setAttribute('aria-pressed', lit[t]); }
+  const on = phase === 'plan', lit = { aim: training.tool === 'aim', move: training.tool === 'move', cam: stage.topDown, boxes: training.boxes, line: training.line, opp: !training.bench };
+  const ps = el.querySelector('#tpreset');
+  if (ps) { ps.value = training.preset || 'kickoff'; ps.disabled = !on; }
+  for (const b of el.querySelectorAll('button')) {
+    const { t, p } = b.dataset;
+    b.disabled = t === 'reset' ? !training.base : (t !== 'line' && t !== 'boxes' && t !== 'cam') && !on;
+    if (p) b.setAttribute('aria-pressed', !!(placing && m.hand[0] === p));
+    else if (t in lit) b.setAttribute('aria-pressed', lit[t]);
+  }
 }
-// What a press in Training picks up: anything under the Move tool, only the ball under Aim. Returns a drag, or null to aim as usual.
-function trainGrab(e) {
-  const [x, y] = stage.world(e, 8), far = b => Math.hypot(b.x - x, b.y - y), b = m.all.reduce((p, q) => far(q) < far(p) ? q : p), reach = e.pointerType === 'mouse' ? 24 : 40;
-  if (far(b) < reach && (training.tool === 'move' || b.ball)) return { b, id: e.pointerId, shift: true, ox: b.x - x, oy: b.y - y };
-  if (training.tool !== 'move') return null;
+// What a press in Training picks up: anything under Move or right-click drag, only the ball under left-click Aim. Returns a drag, or null to aim as usual.
+function trainGrab(e, forceMove = false) {
+  const move = forceMove || training.tool === 'move';
+  const [x, y] = stage.world(e, 8), far = b => Math.hypot(b.x - x, b.y - y), b = m.all.reduce((p, q) => far(q) < far(p) ? q : p), reach = e.pointerType === 'mouse' ? 28 : 40;
+  if (far(b) < reach && (move || b.ball)) return { b, id: e.pointerId, shift: true, ox: b.x - x, oy: b.y - y };
+  if (!move) return null;
   const f = m.fields.find(f => far(f) < PIECE[f.kind].r); return f ? { b: f, id: e.pointerId, shift: true, piece: true, ox: f.x - x, oy: f.y - y, from: [f.x, f.y] } : null;
 }
 function trainDrop(d) {
@@ -2671,6 +2723,8 @@ addEventListener('keydown', e => {
   if (training && !paused && !overlayOpen && (e.key === 'r' || e.key === 'R')) { resetSetup(); return; }
   if (challenge && !paused && !overlayOpen && /plan|play|rest/.test(phase) && (e.key === 'r' || e.key === 'R')) { startChallenge(challenge.ch, true); return; }
   if (training && !paused && !overlayOpen && (e.key === 'f' || e.key === 'F')) { training.line = !training.line; snd.ui('click'); hud(); return; }
+  if (training && !paused && !overlayOpen && (e.key === 'h' || e.key === 'H')) { training.boxes = !training.boxes; snd.ui('click'); hud(); return; }
+  if (training && !paused && !overlayOpen && (e.key === 'c' || e.key === 'C')) { stage.setTopDown(!stage.topDown); snd.ui('click'); hud(); return; }
   if (go) { e.preventDefault(); snd.wake(); if (phase === 'replay' && !overlayOpen) requestSkip(); else if ($('#menu').hidden) { if (phase === 'plan') lock(); else unready(); } else $('#menu .main')?.click(); }
   if (e.key === 'p' || e.key === 'P') usePower();
   if (e.key === 'd' || e.key === 'D') debugFlip();
@@ -2718,17 +2772,19 @@ const wallDist = (x, y, ux, uy, r = 4) => {
   const ty = uy > 1e-4 ? (AY - r - y) / uy : uy < -1e-4 ? (-AY + r - y) / uy : 1e9;
   return Math.max(0, Math.min(tx, ty));
 };
+canvas.addEventListener('contextmenu', e => { if (training) e.preventDefault(); });
 canvas.onpointerdown = e => {
   if (kept) return; // the replay viewer has its own camera drag
   if (phase === 'replay' && !overlayOpen) return requestSkip();
   snd.wake();
   if (paused || overlayOpen) return;
   const preAim = canPre();
-  if ((phase !== 'plan' && !preAim) || drag || e.button > 0) return;
+  const rightMove = e.button === 2 && training && phase === 'plan' && !placing;
+  if ((phase !== 'plan' && !preAim) || drag || (e.button > 0 && !rightMove)) return;
   const [x, y] = stage.world(e), k = m.hand[who];
   canvas.setPointerCapture(e.pointerId);
   if (!preAim && DBG.move && !online()) { const [px, py] = stage.world(e, 5), b = m.all.reduce((a, b) => Math.hypot(b.x - px, b.y - py) < Math.hypot(a.x - px, a.y - py) ? b : a); if (Math.hypot(b.x - px, b.y - py) < 40) drag = { b, id: e.pointerId, shift: true }; return; }
-  if (training && !placing) { drag = trainGrab(e); if (drag || training.tool === 'move') return; }
+  if (training && !placing) { drag = trainGrab(e, rightMove); if (drag || rightMove || training.tool === 'move') return; }
   if (!preAim && placing) {
     if (POWERS[k].use === 'bobble') {
       const b = near(e, !!POWERS[k].any);
@@ -2809,7 +2865,7 @@ canvas.onpointercancel = e => { spot = null; if (drag && e.pointerId === drag.id
 
 const isLocalHost = () => /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
 const canDebug = () => isLocalHost() || isAdminAccount();
-function debugFlip() { if (!DBG.on && !canDebug()) return; DBG.on = !DBG.on; $tip(); if (!DBG.on) { viewerShut(); DBG.freeze = DBG.move = false; DBG.speed = 1; $('#tune').innerHTML = ''; } else tunePanel($('#tune'), { theatre, again, shut: debugFlip, changed: () => m?.resize(), give: k => { if (!m || phase !== 'plan' || online()) return; m.hand[who] = k; if (snap) snap.hand[who] = k; if (matchLog) matchLog.edited = 1; placing = false; spot = null; hud(); } }); $('#tune').hidden = !DBG.on; document.body.classList.toggle('tuning', DBG.on); }
+function debugFlip() { if (!DBG.on && !canDebug()) return; DBG.on = !DBG.on; $tip(); if (!DBG.on) { viewerShut(); DBG.freeze = DBG.move = false; DBG.speed = 1; $('#tune').innerHTML = ''; } else tunePanel($('#tune'), { theatre, again, shut: debugFlip, topDown: () => stage.topDown, setTopDown: v => { stage.setTopDown(v); hud(); }, changed: () => m?.resize(), give: k => { if (!m || phase !== 'plan' || online()) return; m.hand[who] = k; if (snap) snap.hand[who] = k; if (matchLog) matchLog.edited = 1; placing = false; spot = null; hud(); } }); $('#tune').hidden = !DBG.on; document.body.classList.toggle('tuning', DBG.on); }
 $('#fps').onclick = debugFlip;
 
 let bars = null; document.fonts?.ready.then(() => { bars = null; });
@@ -2898,7 +2954,7 @@ function draw() {
         if (al > .04) {
           const ux = ap[0] / al, uy = ap[1] / al, tip = aiming.r + 12 + dragOf(aiming, al);
           const reach = Math.min(rollOf(launchOf(aiming) * al), wallDist(aiming.x, aiming.y, ux, uy));
-          stage.sight(aiming.x, aiming.y, Math.atan2(uy, ux), tip, reach, T(aiming.team).c, .62);
+          stage.sight(aiming.x, aiming.y, Math.atan2(uy, ux), tip, reach, T(aiming.team).c, .86);
         }
       }
       if (phase === 'plan' || phase === 'wait_net' || phase === 'show') for (const b of m.bobbles) { const p = arrowOf(b), l = p && Math.hypot(...p); if (l > .04 && (phase === 'show' || b.team === who || challenge || tutorial?.sketch)) { const mate = coop && phase !== 'show' && b.team === who && !myCars.includes(b.i); stage.arrow(b.x, b.y, Math.atan2(p[1], p[0]), b.r + 4, b.r + 12 + dragOf(b, l), T(b.team).c, clock, mate ? .52 : 1); } }
@@ -2908,6 +2964,7 @@ function draw() {
     const k = m && placing && spot && m.hand[who];
     stage.preview(k, spot?.x, spot?.y, spot?.a, k && m.canPlace(k, spot.x, spot.y, spot.a));
     stage.bits(bits);
+    if (training?.boxes && !DBG.on && /plan|show|play|rest/.test(phase) && !paused) drawHitboxes(stage.g, m, t => T(t).c);
     if (training?.line && !DBG.on && /plan|show/.test(phase) && !paused) forecastDraw(stage.g, m, [plans[0], []], t => T(t).c);
     if (DBG.on && $('#dbg') && m && /plan|show|play|rest/.test(phase)) { debugDraw(stage.g, m, plans, phase, who, sel, t => T(t).c); if ($('#dbg').textContent !== DBG.text) $('#dbg').textContent = DBG.text; }
     const sunProg = m ? clamp((m.turn / Math.max(12, MODES[m.mode].goals * 6)) + (m.golden ? .35 : 0), 0, 1) : 0;

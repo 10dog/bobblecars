@@ -1,5 +1,12 @@
 # Patch Notes
 
+## v0.2.13 (2027-01-02) — Training tools, top-down view, clearer sightline, and debug panel overhaul
+- Fixed Training toolbar button highlighting so active toggles (`Aim`, `Move`, `Top-Down`, `Hitboxes`, `Forecast`, `Opponents`) stand out in bright gold instead of blending into the pitch.
+- Added right-click + drag in Training to reposition any car, the ball, or placed items without leaving `Aim` mode.
+- Added `Top-Down` (`C`), `Hitboxes` (`H`), and 6 quick setup templates (`Kick-off`, `Straight Shot`, `Cut / Slice Shot`, `Long Shot`, `Wall / Corner Bank`, `Tight Pack`) to Training.
+- Brightened and thickened the dashed ground sightline and added dark outlines to Training forecast dots so both read clearly on every pitch.
+- Redesigned the `D` debug panel with toggle pills, speed presets, a `Top-Down` toggle, per-slider reset badges, `Cars` tab naming, and a cleaner live readout.
+
 ## v0.2.12 (2027-01-02) — Aiming accuracy and readability
 - Fixed aiming near the ball warping vertically (which caused dragging just below the ball to pull the aim backwards and dragging through the ball to jump); aiming now stays on one flat ground plane across the whole pitch.
 - Slimmed down the aim arrow so the head no longer covers the ball up close, and added a subtle dashed ground sightline for the active car showing its straight-line path and roll distance.
