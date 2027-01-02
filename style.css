@@ -224,8 +224,9 @@ legend{padding:0;margin-bottom:6px;font:700 11px/1 var(--ui);letter-spacing:.8px
 #menu.settings>div{width:min(780px,100%);padding:20px 22px}
 #menu.items>div{width:min(820px,100%);padding:18px 22px}
 #menu.rules>div{width:min(660px,100%)}
-.setgrid{display:grid;grid-template-columns:1.15fr 1fr;gap:18px;margin-top:12px;align-items:start}
-.setcol h3{margin:0 0 8px;font:700 11px/1 var(--ui);letter-spacing:.8px;text-transform:uppercase;color:var(--red)}
+.setgrid{display:grid;grid-template-columns:1.18fr 1fr;gap:18px;margin-top:12px;align-items:start}
+.setcol h3{margin:0 0 8px;padding-bottom:4px;border-bottom:2px solid rgba(20,24,28,.12);font:700 11px/1 var(--ui);letter-spacing:.8px;text-transform:uppercase;color:var(--red)}
+.setcol h3.setgap{margin-top:14px}
 .setrow{display:grid;grid-template-columns:92px minmax(0,1fr);gap:8px;align-items:center;margin-bottom:7px}
 .setrow:last-child{margin-bottom:0}
 .setlbl{font:700 13px/1.1 var(--ui);color:var(--green)}
@@ -747,4 +748,4 @@ body.viewing.clean #view{width:100%;height:100%}
 #my-pow.point{box-shadow:0 0 0 3px var(--glow);animation:point 1s ease-in-out infinite alternate}
 @keyframes point{to{box-shadow:0 0 0 5px var(--glow)}}
 /* Phones: in the gap between the score and the corner buttons */
-#ui.mob #hint.guide{top:max(3px,var(--sat));left:calc(var(--sal) + 256px);right:calc(var(--sar) + 88px);transform:none;margin:0 auto;max-width:calc(100% - var(--sal) - var(--sar) - 344px);padding:3px 10px;font-size:11.5px;line-height:1.25}
+#ui.mob #hint.guide{top:max(3px,var(--sat));left:calc(var(--sal) + 256px);right:calc(var(--sar) + 124px);transform:none;margin:0 auto;max-width:calc(100% - var(--sal) - var(--sar) - 380px);padding:3px 10px;font-size:11.5px;line-height:1.25}

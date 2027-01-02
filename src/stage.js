@@ -256,11 +256,10 @@ export class Stage {
     this.beam = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 260, 20, 1, true).translate(0, 130, 0), new THREE.MeshBasicMaterial({ color: '#fff0b0', transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })); this.beam.visible = false; this.root.add(this.beam);
     this.fire = new THREE.InstancedMesh(new THREE.ConeGeometry(.5, 1, 5).translate(0, .5, 0), new THREE.MeshBasicMaterial(), MAX_FIRE); this.fire.frustumCulled = false; this.fire.count = 0; this.root.add(this.fire);
     this.dust = new THREE.InstancedMesh(box(1, 1, 1), toon(), MAX_BITS); this.dust.frustumCulled = false; this.dust.count = 0; this.root.add(this.dust);
-    this.pool = { ring: [], arrow: [], sight: [] }; this.used = { ring: 0, arrow: 0, sight: 0 }; this.pieces = []; this.pads = []; this.previews = {}; this.cars = []; this.castKey = ''; this.beat = 0; this.bodies = [];
+    this.pool = { ring: [], arrow: [] }; this.used = { ring: 0, arrow: 0 }; this.pieces = []; this.pads = []; this.previews = {}; this.cars = []; this.castKey = ''; this.beat = 0; this.bodies = [];
     this.zoom = { k: 1, x: 0, z: 0, prog: 0, on: false }; this.baseCam = null; this.camAt = new THREE.Vector3(); this.camLook = new THREE.Vector3(); this.camInit = false; this.topDown = false;
     this.over = Object.assign(document.createElement('canvas'), { className: 'over' }); this.over.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;image-rendering:pixelated'; canvas.after(this.over); this.g = this.over.getContext('2d');
     const tick = canvasOf(8, 1); tick.fillStyle = '#d2d2d2'; tick.fillRect(0, 0, 8, 1); tick.fillStyle = '#fff'; tick.fillRect(0, 0, 2, 1); this.tick = tick.canvas;
-    const dash = canvasOf(22, 1); dash.fillStyle = '#fff'; dash.fillRect(0, 0, 12, 1); this.dash = dash.canvas;
     this.setVenue();
   }
   // Swaps the ground picture, the wall, and everything beyond it. Safe before the first fit() and in the middle of a match (it mows the pitch).
@@ -424,28 +423,35 @@ export class Stage {
   begin() { for (const k in this.pool) { this.used[k] = 0; for (const d of this.pool[k]) d.visible = false; } this.g.clearRect(0, 0, W, H); }
   take(k, make) { const d = this.pool[k][this.used[k]++] ?? (() => { const d = make(); this.pool[k].push(d); this.decals.add(d); return d; })(); d.visible = true; return d; }
   ring(x, y, r, c, w = 2, dash = 0, a = 1) { const d = this.take('ring', () => decal(FLAT)); d.geometry = ringGeo(Math.min(1, Math.round(w / r * 40) / 40 || .025), dash); d.position.set(x, .6, y); d.scale.set(r, 1, r); d.material.color.set(c); d.material.opacity = a; }
-  // From `from` to `to` units out from (x, y) along the angle.
-  arrow(x, y, ang, from, to, c, clock = 0, a = 1) {
-    const d = this.take('arrow', () => { const g = new THREE.Group(), t = texture(this.tick); t.wrapS = THREE.RepeatWrapping; g.add(decal(FLAT, { color: INK }), decal(HEAD, { color: INK }), decal(FLAT, { map: t }), decal(HEAD)); g.children.forEach((q, i) => { q.renderOrder = i < 2 ? -.6 : -.5; q.position.y = i < 2 ? .8 : 1; }); return g; });
-    const k = this.mobile ? 1.25 : 1, [bs, bh, s, h] = d.children, neck = Math.max(from + 2, to - 13 * k), len = neck - from; d.position.set(x, 0, y); d.rotation.y = -ang; s.position.x = from; s.scale.set(len + 1, 1, 6.5 * k); bs.position.x = from - 2; bs.scale.set(len + 3, 1, 9.5 * k); h.position.x = neck; h.scale.set(14 * k, 1, 18 * k); bh.position.x = neck - 2; bh.scale.set(19 * k, 1, 24 * k);
-    s.material.color.set(c); h.material.color.set(c); s.material.opacity = h.material.opacity = a; bs.material.opacity = bh.material.opacity = a * .9; s.material.map.repeat.x = len / 16; s.material.map.offset.x = -clock * 2.2 % 1;
-  }
-  // Thin dashed ground sightline extending from `from` to `to` along `ang`.
-  sight(x, y, ang, from, to, c, a = .86) {
-    const len = to - from; if (len <= 2) return;
-    const d = this.take('sight', () => {
-      const g = new THREE.Group(), t = texture(this.dash); t.wrapS = THREE.RepeatWrapping;
-      const bg = decal(FLAT, { color: INK, map: t }), fg = decal(FLAT, { map: t });
-      bg.renderOrder = -.72; bg.position.y = .7; fg.renderOrder = -.7; fg.position.y = .85;
-      g.add(bg, fg); return g;
+  // From `from` to `to` units out from (x, y) along the angle. style: 'arrow' | 'slim' | 'line'.
+  arrow(x, y, ang, from, to, c, clock = 0, a = 1, style = 'arrow') {
+    const d = this.take('arrow', () => {
+      const g = new THREE.Group(), t = texture(this.tick); t.wrapS = THREE.RepeatWrapping;
+      g.add(decal(FLAT, { color: INK }), decal(HEAD, { color: INK }), decal(FLAT, { map: t }), decal(HEAD), decal(FLAT, { color: '#ffffff' }));
+      g.children.forEach((q, i) => { q.renderOrder = i < 2 ? -.6 : i < 4 ? -.5 : -.45; q.position.y = i < 2 ? .8 : i < 4 ? 1 : 1.12; });
+      return g;
     });
-    const k = this.mobile ? 1.2 : 1, [bg, fg] = d.children;
+    const k = this.mobile ? 1.25 : 1, [bs, bh, s, h, core] = d.children;
+    const slim = style === 'slim', lineOnly = style === 'line';
+    const headLen = lineOnly ? 6 : slim ? 11 : 14;
+    const headW = lineOnly ? 7 : slim ? 12 : 18;
+    const shaftW = lineOnly ? 2.6 : slim ? 3.8 : 6.5;
+    const pad = lineOnly ? 2.0 : slim ? 2.4 : 3.0;
+    const neck = Math.max(from + 2, to - (headLen - 1) * k), len = neck - from;
     d.position.set(x, 0, y); d.rotation.y = -ang;
-    bg.position.x = fg.position.x = from;
-    bg.scale.set(len, 1, 5.4 * k); fg.scale.set(len, 1, 3.0 * k);
-    fg.material.color.set(c).lerp(this.white ??= new THREE.Color('#ffffff'), .42);
-    fg.material.opacity = a; bg.material.opacity = a * .9;
-    fg.material.map.repeat.x = len / 26;
+    s.position.x = from; s.scale.set(len + 1, 1, shaftW * k);
+    bs.position.x = from - 1.5; bs.scale.set(len + 2.5, 1, (shaftW + pad) * k);
+    h.position.x = neck; h.scale.set(headLen * k, 1, headW * k);
+    bh.position.x = neck - 1.5; bh.scale.set((headLen + 3.5) * k, 1, (headW + pad * 1.6) * k);
+    s.material.color.set(c); h.material.color.set(c);
+    s.material.opacity = h.material.opacity = a; bs.material.opacity = bh.material.opacity = a * .9;
+    s.material.map.repeat.x = len / 16; s.material.map.offset.x = -clock * 2.2 % 1;
+    core.visible = slim || lineOnly;
+    if (core.visible) {
+      core.position.x = from;
+      core.scale.set(Math.max(2, to - from - 1), 1, (lineOnly ? 1.1 : 1.2) * k);
+      core.material.opacity = a * (lineOnly ? .75 : .88);
+    }
   }
   bits(list) { const d = this.dust, c = this.tmp ??= new THREE.Color(); d.count = Math.min(MAX_BITS, list.length); for (let i = 0; i < d.count; i++) { const b = list[i], s = (b.s || 3) * Math.min(1, b.t * 4); Z.makeRotationY(b.t * 6).scale(V.set(s, s, s)).setPosition(b.x, Math.max(0, b.z) + s / 2, b.y); d.setMatrixAt(i, Z); d.setColorAt(i, c.set(b.c)); } d.instanceMatrix.needsUpdate = true; if (d.instanceColor) d.instanceColor.needsUpdate = true; }
 

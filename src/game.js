@@ -25,7 +25,7 @@ const botBtn = (attr, k, active) => k === 'boss'
   : `<button data-${attr}="${k}" aria-pressed="${active}">${BOTS[k].name}</button>`;
 const set = {
   mode: 'qualifier', foe: 'normal', side: 'van', oppSide: 'bus', seat: 0, name: 'Player',
-  turned: null, aim: 'drag', ball: 'classic', light: 'night', venue: 'stadium', soloClock: 'off', carBtn: null, btnPos: null,
+  turned: null, aim: 'drag', arrow: 'arrow', ball: 'classic', light: 'night', venue: 'stadium', soloClock: 'off', carBtn: null, btnPos: null,
   slowmo: 'on', muted: false, vol: .75, ch: { sfx: 1, engine: 1, crowd: 1, ui: 1 }, offItems: [],
   lastForms: [{ Attack: 'forward', Defence: 'zone' }, { Attack: 'forward', Defence: 'zone' }],
 };
@@ -168,6 +168,7 @@ const aimedCount = () => { const list = phase === 'plan' ? plans[who] : pre, car
 const ICON = {
   sound: '....#..../...##..#./####.#..#/####..#.#/####..#.#/####..#.#/####.#..#/...##..#./....#....',
   mute: '....#..../...##..../####.#.#./####..#../####.#.#./####...../####...../...##..../....#....',
+  gear: '...###.../.#.###.#./.#######./###...###/###...###/###...###/.#######./.#.###.#./...###...',
   menu: '#########/#########/........./#########/#########/........./#########/#########/.........',
   next: '..##...../..###..../..####.../.######../#########/..####.../..###..../..##...../.........',
   mystery: '..#####../.##...##./......##./....###../....##.../........./....##.../....##.../.........',
@@ -1954,15 +1955,17 @@ function settingsModal(back) {
   menu(`<h2>Settings</h2>
     <div class="setgrid">
       <div class="setcol">
-        <h3>Match &amp; Controls</h3>
+        <h3>Controls</h3>
         ${sRow('Aiming', 'Aiming style|Drag: pull arrow from car (double-tap to clear). Click: pick car, then click target.', opts('aim', [['drag', 'Drag'], ['click', 'Click']]))}
+        ${sRow('Aim guide', 'Aim arrow style|Arrow: classic bold arrow. Slim + Line: skinnier arrow with a centre line. Line: clean line showing exact length and angle.', opts('arrow', [['arrow', 'Arrow'], ['slim', 'Slim + Line'], ['line', 'Line']]))}
+        ${platformRows}
+        <h3 class="setgap">Match &amp; Display</h3>
         ${sRow('Lighting', 'Stadium lighting|Switch between Afternoon sun and Floodlit night.', opts('light', Object.entries(LIGHTS).map(([k, l]) => [k, l.name])))}
-        ${sRow('Graphics', 'Graphics quality|Lower resolution and shadows to reduce heat and save battery on mobile or tablets.', opts('gfx', [['low', 'Low'], ['med', 'Med'], ['high', 'High']]))}
         ${sRow('Pitch', 'Default pitch|Where Quick Match and Training are played. Every pitch plays the same.', opts('venue', Object.entries(VENUES).map(([k, v]) => [k, v.name])))}
+        ${sRow('Graphics', 'Graphics quality|Lower resolution and shadows to reduce heat and save battery on mobile or tablets.', opts('gfx', [['low', 'Low'], ['med', 'Med'], ['high', 'High']]))}
         ${sRow('Slow-mo', 'Dramatic slow-mo|Brief slow motion on near-goals, posts, and big hits.', opts('slowmo', [['on', 'On'], ['off', 'Off']]))}
         ${sRow('CPU clock', 'Solo turn clock|Optional 15-second turn timer when playing against CPU.', opts('soloClock', [['off', 'Off'], ['on', '15s']]))}
         ${sRow('Items', 'Match items|Choose which power-ups can drop from supply crates.', `<button id="sitems" class="rowbtn">${itemsLabel()}</button>`)}
-        ${platformRows}
       </div>
       <div class="setcol">
         <h3>Audio</h3>
@@ -2614,7 +2617,8 @@ function ticks() {
 function tools() {
   for (const [id, i, t, tip] of [
     ['mute', snd.on ? 'sound' : 'mute', snd.on ? 'Sound' : 'Muted', 'Sound|Mute or unmute all game audio.'],
-    ['quit', 'menu', 'Menu', 'Menu|Pause, settings, rules, or leave match (Esc).'],
+    ['qset', 'gear', 'Settings', 'Settings|Quickly change controls, aim guide, display, and audio.'],
+    ['quit', 'menu', 'Menu', 'Menu|Pause, rules, or leave match (Esc).'],
   ]) {
     const b = $('#' + id);
     b.innerHTML = `${icon(i)}<span>${t}</span>`;
@@ -2691,6 +2695,14 @@ $('#placeok').onclick = () => commitSpot();
 $('#placecancel').onclick = () => { placing = false; spot = null; if (training) m.hand[0] = null; snd.ui('cancel'); hud(); };
 $('#go').onclick = () => { snd.wake(); if (phase === 'plan') { drop(); lock(); } else unready(); };
 $('#mute').onclick = () => { snd.wake(); set.muted = !set.muted; snd.setMute(set.muted); save(); tools(); if (snd.on) snd.ui('click'); };
+$('#qset').onclick = () => {
+  snd.wake(); snd.ui('click');
+  if (overlayOpen && $('#menu').classList.contains('settings')) { resumeMatch(); return; }
+  if (!m || phase === 'menu') return;
+  overlayOpen = true;
+  if (!online()) paused = true;
+  settingsModal(resumeMatch);
+};
 $('#quit').onclick = () => { snd.wake(); snd.ui('click'); if (overlayOpen) resumeMatch(); else pauseMenu(); };
 
 let wasTurned = turned(), resyncTimer = 0, resyncTimer2 = 0;
@@ -2766,11 +2778,6 @@ const dragVec = b => {
 const setAim = (b, e, direct, ox, oy) => {
   const [x, y] = stage.world(e);
   setAimVec(b, direct ? x - b.x : x - ox, direct ? y - b.y : y - oy);
-};
-const wallDist = (x, y, ux, uy, r = 4) => {
-  const tx = ux > 1e-4 ? (AX - r - x) / ux : ux < -1e-4 ? (-AX + r - x) / ux : 1e9;
-  const ty = uy > 1e-4 ? (AY - r - y) / uy : uy < -1e-4 ? (-AY + r - y) / uy : 1e9;
-  return Math.max(0, Math.min(tx, ty));
 };
 canvas.addEventListener('contextmenu', e => { if (training) e.preventDefault(); });
 canvas.onpointerdown = e => {
@@ -2950,15 +2957,9 @@ function draw() {
       if (aiming && !placing) {
         stage.ring(aiming.x, aiming.y, HALFWAY, '#efe8d5', 1.5, 16, .35);
         stage.ring(aiming.x, aiming.y, FULL, '#efe8d5', 1.5, 0, .24);
-        const ap = activePlans()[aiming.i], al = ap && Math.hypot(...ap);
-        if (al > .04) {
-          const ux = ap[0] / al, uy = ap[1] / al, tip = aiming.r + 12 + dragOf(aiming, al);
-          const reach = Math.min(rollOf(launchOf(aiming) * al), wallDist(aiming.x, aiming.y, ux, uy));
-          stage.sight(aiming.x, aiming.y, Math.atan2(uy, ux), tip, reach, T(aiming.team).c, .86);
-        }
       }
-      if (phase === 'plan' || phase === 'wait_net' || phase === 'show') for (const b of m.bobbles) { const p = arrowOf(b), l = p && Math.hypot(...p); if (l > .04 && (phase === 'show' || b.team === who || challenge || tutorial?.sketch)) { const mate = coop && phase !== 'show' && b.team === who && !myCars.includes(b.i); stage.arrow(b.x, b.y, Math.atan2(p[1], p[0]), b.r + 4, b.r + 12 + dragOf(b, l), T(b.team).c, clock, mate ? .52 : 1); } }
-      if (canPre()) for (const b of m.bobbles) { if (b.team !== mySide()) continue; const p = pre[b.i], l = p && Math.hypot(...p); if (l > .04) stage.arrow(b.x, b.y, Math.atan2(p[1], p[0]), b.r + 4, b.r + 12 + dragOf(b, l), T(mySide()).c, clock); }
+      if (phase === 'plan' || phase === 'wait_net' || phase === 'show') for (const b of m.bobbles) { const p = arrowOf(b), l = p && Math.hypot(...p); if (l > .04 && (phase === 'show' || b.team === who || challenge || tutorial?.sketch)) { const mate = coop && phase !== 'show' && b.team === who && !myCars.includes(b.i); stage.arrow(b.x, b.y, Math.atan2(p[1], p[0]), b.r + 4, b.r + 12 + dragOf(b, l), T(b.team).c, clock, mate ? .52 : 1, set.arrow); } }
+      if (canPre()) for (const b of m.bobbles) { if (b.team !== mySide()) continue; const p = pre[b.i], l = p && Math.hypot(...p); if (l > .04) stage.arrow(b.x, b.y, Math.atan2(p[1], p[0]), b.r + 4, b.r + 12 + dragOf(b, l), T(mySide()).c, clock, 1, set.arrow); }
       if (!calm) for (const [x, y, t, w] of waves) stage.ring(x, y, 12 + 190 * t, '#efe8d5', 5 * w + 1, 0, Math.exp(-t * 4) * w * .8);
     }
     const k = m && placing && spot && m.hand[who];

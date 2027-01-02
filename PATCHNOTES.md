@@ -1,5 +1,10 @@
 # Patch Notes
 
+## v0.2.14 (2027-01-02) — Aim guide styles and quick Settings button
+- Removed the long full-roll dotted sightline during matches.
+- Added an `Aim guide` setting in Settings with three styles: `Arrow` (classic), `Slim + Line` (skinnier arrow with a crisp centre line), and `Line` (a clean line matching the arrow's exact length and angle).
+- Added a quick `Settings` button to the top-right corner bar during matches and Training, and grouped Settings into `Controls`, `Match & Display`, and `Audio`.
+
 ## v0.2.13 (2027-01-02) — Training tools, top-down view, clearer sightline, and debug panel overhaul
 - Fixed Training toolbar button highlighting so active toggles (`Aim`, `Move`, `Top-Down`, `Hitboxes`, `Forecast`, `Opponents`) stand out in bright gold instead of blending into the pitch.
 - Added right-click + drag in Training to reposition any car, the ball, or placed items without leaving `Aim` mode.
