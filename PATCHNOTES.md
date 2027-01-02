@@ -1,5 +1,9 @@
 # Patch Notes
 
+## v0.2.16 (2027-01-02) — Remove mobile rotate gate and fullscreen loop
+- Removed the blocking "Play in landscape / Go sideways" prompt, Web Fullscreen requests, and orientation-unlock-on-minimize behaviour that caused fullscreen warnings and repeat prompts when switching away from the PWA.
+- Switched the PWA manifest to `standalone` landscape mode and enabled automatic portrait/landscape pitch layout so the game plays cleanly in either orientation without nagging.
+
 ## v0.2.15 (2027-01-02) — Cleaner Slim and Line aim guides
 - Removed the white centre stripe from `Slim` so it is simply a clean skinnier arrow.
 - Removed the arrowhead from `Line` so it is a pure pulsing line matching the arrow's length and angle.

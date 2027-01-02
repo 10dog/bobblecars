@@ -150,19 +150,13 @@ const isTouch = () => matchMedia('(pointer: coarse)').matches;
 const carBtnMode = () => set.carBtn ?? (isTouch() ? 'left' : 'off');
 const btnPosMode = () => set.btnPos ?? (isPhoneSize() ? 'side' : 'bottom');
 const isPhoneSize = () => Math.min(document.documentElement.clientWidth, document.documentElement.clientHeight) <= 560;
-const portraitLock = () => isTouch() && document.documentElement.clientHeight > document.documentElement.clientWidth * 1.05;
-const turned = () => false;
-async function lockLandscape() {
-  if (!isTouch()) return;
-  try {
-    const el = document.documentElement;
-    if (!document.fullscreenElement && el.requestFullscreen) {
-      await el.requestFullscreen({ navigationUI: 'hide' }).catch(() => el.requestFullscreen());
-    }
-    await screen.orientation?.lock?.('landscape');
-  } catch {}
-  bars = null;
+const isPwa = () => matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || !!navigator.standalone;
+const turned = () => document.documentElement.clientHeight > document.documentElement.clientWidth * 1.05;
+function tryLockLandscape() {
+  if (!isTouch() || !isPwa()) return;
+  try { screen.orientation?.lock?.('landscape')?.catch?.(() => {}); } catch {}
 }
+tryLockLandscape();
 const aimedCount = () => { const list = phase === 'plan' ? plans[who] : pre, cars = online() ? myCars : [0, 1, 2, 3]; let n = 0; for (const i of cars) if (list[i] && Math.hypot(...list[i]) > .04) n++; return n; };
 
 const ICON = {
@@ -2683,11 +2677,6 @@ function cycleCar() {
 }
 
 $('#nextcar').onclick = e => { e.stopPropagation(); cycleCar(); };
-$('#goland').onclick = () => { snd.wake(); snd.ui('click'); lockLandscape(); };
-document.addEventListener('fullscreenchange', () => {
-  if (!document.fullscreenElement) { try { screen.orientation?.unlock?.(); } catch {} }
-  bars = null;
-});
 $('#my-pow').onclick = () => usePower();
 $('#rotl').onclick = () => { if (!spot) return; snd.ui('click'); spot.a -= Math.PI / 8; syncPlaceBar(); };
 $('#rotr').onclick = () => { if (!spot) return; snd.ui('click'); spot.a += Math.PI / 8; syncPlaceBar(); };
@@ -2724,7 +2713,7 @@ document.addEventListener('fullscreenchange', wakeView);
 window.visualViewport?.addEventListener('resize', () => resyncView(true));
 addEventListener('pageshow', wakeView);
 addEventListener('focus', wakeView);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) wakeView(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { tryLockLandscape(); wakeView(); } });
 canvas.addEventListener('webglcontextrestored', wakeView);
 $('#ui').addEventListener('click', e => { if (e.detail && !e.target.closest('input,textarea,select,label')) document.activeElement?.blur?.(); });
 addEventListener('keydown', e => {
@@ -2877,9 +2866,8 @@ $('#fps').onclick = debugFlip;
 
 let bars = null; document.fonts?.ready.then(() => { bars = null; });
 function room() {
-  const cw = canvas.clientWidth, ch = canvas.clientHeight, form = phase === 'form', lock = portraitLock();
-  $('#rotate').hidden = !lock;
-  const mob = cw > ch && ch <= 560, tablet = isTouch() && !mob, k = [cw, ch, turned(), form && picking + 1, mob, tablet, lock, !!training && $('#trainbar').offsetHeight].join(); if (bars?.k === k) return bars;
+  const cw = canvas.clientWidth, ch = canvas.clientHeight, form = phase === 'form';
+  const mob = cw > ch && ch <= 560, tablet = isTouch() && !mob, k = [cw, ch, turned(), form && picking + 1, mob, tablet, !!training && $('#trainbar').offsetHeight].join(); if (bars?.k === k) return bars;
   const wide = cw > ch, fit = wide ? Math.min(cw / 1280, ch / 800) : Math.min(cw / 600, ch / 900);
   const z = mob ? Math.min(1, ch / 350) : tablet ? Math.max(.9, Math.min(1.15, fit)) : Math.max(.45, fit), w = cw / z, h = ch / z, ui = $('#ui');
   ui.style.cssText = `width:${w}px;height:${h}px;transform:scale(${z});--vw:${w / 100}px;--vh:${h / 100}px`;
@@ -3058,7 +3046,7 @@ function tick(dt) {
   sendAim(); if (/plan|show/.test(phase)) tutorial?.tick(dt);
   if (phase === 'plan' && clockActive()) {
     const a = Math.ceil(left);
-    if (!DBG.freeze && !portraitLock()) left -= dt;
+    if (!DBG.freeze) left -= dt;
     if (Math.ceil(left) !== a) { ticks(); if (left < 5 && left > 0) snd.ui('tick'); }
     if (left <= 0) lock();
   } else if (phase === 'wait_net' && myLocked && left > 0) { // the clock runs on while locked, so unreadying never buys time
