@@ -427,31 +427,27 @@ export class Stage {
   arrow(x, y, ang, from, to, c, clock = 0, a = 1, style = 'arrow') {
     const d = this.take('arrow', () => {
       const g = new THREE.Group(), t = texture(this.tick); t.wrapS = THREE.RepeatWrapping;
-      g.add(decal(FLAT, { color: INK }), decal(HEAD, { color: INK }), decal(FLAT, { map: t }), decal(HEAD), decal(FLAT, { color: '#ffffff' }));
-      g.children.forEach((q, i) => { q.renderOrder = i < 2 ? -.6 : i < 4 ? -.5 : -.45; q.position.y = i < 2 ? .8 : i < 4 ? 1 : 1.12; });
+      g.add(decal(FLAT, { color: INK }), decal(HEAD, { color: INK }), decal(FLAT, { map: t }), decal(HEAD));
+      g.children.forEach((q, i) => { q.renderOrder = i < 2 ? -.6 : -.5; q.position.y = i < 2 ? .8 : 1; });
       return g;
     });
-    const k = this.mobile ? 1.25 : 1, [bs, bh, s, h, core] = d.children;
+    const k = this.mobile ? 1.25 : 1, [bs, bh, s, h] = d.children;
     const slim = style === 'slim', lineOnly = style === 'line';
-    const headLen = lineOnly ? 6 : slim ? 11 : 14;
-    const headW = lineOnly ? 7 : slim ? 12 : 18;
-    const shaftW = lineOnly ? 2.6 : slim ? 3.8 : 6.5;
-    const pad = lineOnly ? 2.0 : slim ? 2.4 : 3.0;
-    const neck = Math.max(from + 2, to - (headLen - 1) * k), len = neck - from;
+    const headLen = slim ? 10 : 14, headW = slim ? 12 : 18;
+    const shaftW = lineOnly ? 3.2 : slim ? 3.6 : 6.5;
+    const pad = lineOnly ? 2.4 : slim ? 2.4 : 3.0;
+    const neck = lineOnly ? Math.max(from + 2, to) : Math.max(from + 2, to - (headLen - 1) * k), len = neck - from;
     d.position.set(x, 0, y); d.rotation.y = -ang;
-    s.position.x = from; s.scale.set(len + 1, 1, shaftW * k);
-    bs.position.x = from - 1.5; bs.scale.set(len + 2.5, 1, (shaftW + pad) * k);
-    h.position.x = neck; h.scale.set(headLen * k, 1, headW * k);
-    bh.position.x = neck - 1.5; bh.scale.set((headLen + 3.5) * k, 1, (headW + pad * 1.6) * k);
+    s.position.x = from; s.scale.set(len + (lineOnly ? 0 : 1), 1, shaftW * k);
+    bs.position.x = from - 1.5; bs.scale.set(len + 3, 1, (shaftW + pad) * k);
+    h.visible = bh.visible = !lineOnly;
+    if (!lineOnly) {
+      h.position.x = neck; h.scale.set(headLen * k, 1, headW * k);
+      bh.position.x = neck - 1.5; bh.scale.set((headLen + 3.5) * k, 1, (headW + pad * 1.6) * k);
+    }
     s.material.color.set(c); h.material.color.set(c);
     s.material.opacity = h.material.opacity = a; bs.material.opacity = bh.material.opacity = a * .9;
     s.material.map.repeat.x = len / 16; s.material.map.offset.x = -clock * 2.2 % 1;
-    core.visible = slim || lineOnly;
-    if (core.visible) {
-      core.position.x = from;
-      core.scale.set(Math.max(2, to - from - 1), 1, (lineOnly ? 1.1 : 1.2) * k);
-      core.material.opacity = a * (lineOnly ? .75 : .88);
-    }
   }
   bits(list) { const d = this.dust, c = this.tmp ??= new THREE.Color(); d.count = Math.min(MAX_BITS, list.length); for (let i = 0; i < d.count; i++) { const b = list[i], s = (b.s || 3) * Math.min(1, b.t * 4); Z.makeRotationY(b.t * 6).scale(V.set(s, s, s)).setPosition(b.x, Math.max(0, b.z) + s / 2, b.y); d.setMatrixAt(i, Z); d.setColorAt(i, c.set(b.c)); } d.instanceMatrix.needsUpdate = true; if (d.instanceColor) d.instanceColor.needsUpdate = true; }
 

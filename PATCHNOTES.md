@@ -1,5 +1,9 @@
 # Patch Notes
 
+## v0.2.15 (2027-01-02) — Cleaner Slim and Line aim guides
+- Removed the white centre stripe from `Slim` so it is simply a clean skinnier arrow.
+- Removed the arrowhead from `Line` so it is a pure pulsing line matching the arrow's length and angle.
+
 ## v0.2.14 (2027-01-02) — Aim guide styles and quick Settings button
 - Removed the long full-roll dotted sightline during matches.
 - Added an `Aim guide` setting in Settings with three styles: `Arrow` (classic), `Slim + Line` (skinnier arrow with a crisp centre line), and `Line` (a clean line matching the arrow's exact length and angle).

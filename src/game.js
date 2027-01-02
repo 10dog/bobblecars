@@ -1957,7 +1957,7 @@ function settingsModal(back) {
       <div class="setcol">
         <h3>Controls</h3>
         ${sRow('Aiming', 'Aiming style|Drag: pull arrow from car (double-tap to clear). Click: pick car, then click target.', opts('aim', [['drag', 'Drag'], ['click', 'Click']]))}
-        ${sRow('Aim guide', 'Aim arrow style|Arrow: classic bold arrow. Slim + Line: skinnier arrow with a centre line. Line: clean line showing exact length and angle.', opts('arrow', [['arrow', 'Arrow'], ['slim', 'Slim + Line'], ['line', 'Line']]))}
+        ${sRow('Aim guide', 'Aim arrow style|Arrow: classic bold arrow. Slim: skinnier arrow. Line: plain pulsing line with no arrowhead.', opts('arrow', [['arrow', 'Arrow'], ['slim', 'Slim'], ['line', 'Line']]))}
         ${platformRows}
         <h3 class="setgap">Match &amp; Display</h3>
         ${sRow('Lighting', 'Stadium lighting|Switch between Afternoon sun and Floodlit night.', opts('light', Object.entries(LIGHTS).map(([k, l]) => [k, l.name])))}
