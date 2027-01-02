@@ -288,9 +288,11 @@ test('power-up boxes start on turn 2 and stack up to two on opposite halfway pad
   m.startTurn(); // turn 2 -> 1st box
   assert.equal(m.boxes.length, 1);
   const first = { ...m.boxes[0] };
-  m.startTurn(); // turn 3 -> countdown
+  m.startTurn(); // turn 3 -> countdown (1st gap turn)
   assert.equal(m.boxes.length, 1);
-  m.startTurn(); // turn 4 -> 2nd box on opposite pad
+  m.startTurn(); // turn 4 -> countdown (2nd gap turn)
+  assert.equal(m.boxes.length, 1);
+  m.startTurn(); // turn 5 -> 2nd box on opposite pad
   assert.equal(m.boxes.length, 2);
   assert.equal(m.boxes[0].id, first.id);
   assert.equal(m.boxes[0].y, -m.boxes[1].y);

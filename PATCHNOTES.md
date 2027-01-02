@@ -1,5 +1,13 @@
 # Patch Notes
 
+## v0.2.11 (2027-01-02) — Stability, host controls, crate spacing, and two-pass GIFs
+- The 3 offered formations are now derived deterministically from the match seed, kickoff number, and side, so refreshing, reconnecting online, or resuming a saved Career match always offers the exact same 3 choices.
+- Fixed live resync failures leaving online clients stuck in a reconnecting state, and unified remaining phase/replay teardowns.
+- Only the room host can return an online match to the lobby; non-hosts see Leave room in the match menu and can open Match Items in the lobby in read-only mode to see which items are enabled.
+- Supply crate spacing: 2 -> 3 turns (2 full turns between drops, keeping the 2-crate pitch cap).
+- Debug panel (`D`) is now restricted to local development and admin accounts.
+- Goal `Save GIF` now exports both replay angles (full-speed normal camera followed by close-up slow-mo) in one GIF at the existing quality.
+
 ## v0.2.10 (2027-01-01) — Online sync, reconnect speed, and menu stability
 - Opening the menu or Settings during an online match no longer pauses replays or blocks automatic turn lock-in when the clock runs out.
 - Closing Settings while picking a formation returns to the same 3 choices without reshuffling, or drops straight into aiming if kickoff already happened.

@@ -142,6 +142,19 @@ test('multiplayer room supports 1v1 and 2vCPU co-op with bench seats', async () 
     assert.equal((await p3.next()).phase, 'match');
     await p1.next(m => m.type === 'player_back');
 
+    // Only the room host can abort an active match back to the lobby
+    p3.send({ type: 'lobby' });
+    p1.send({ type: 'aim', turn: 2, plan: [[.1, 0], null, null, null] });
+    const stillPlaying = await p3.next(m => m.type === 'mate_plan');
+    assert.equal(stillPlaying.turn, 2);
+    p1.send({ type: 'lobby' });
+    const [lob1, lob3] = await Promise.all([
+      p1.next(m => m.type === 'room' && m.phase === 'lobby'),
+      p3.next(m => m.type === 'room' && m.phase === 'lobby'),
+    ]);
+    assert.equal(lob1.phase, 'lobby');
+    assert.equal(lob3.phase, 'lobby');
+
     p1.close();
     p3.close();
   } finally {

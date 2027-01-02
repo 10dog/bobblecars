@@ -6,7 +6,7 @@ import { Stage, BALLS, LIGHTS, VENUES } from './stage.js';
 import { CLUBS, LEAGUE_CLUBS, resolveKits, kitsClash, carThumb, makeIdlePreview, damageCar } from './cars.js';
 import { CREST, clubBadge } from './badges.js';
 import { Net } from './net.js';
-import { teardownFor, decideNetEvent } from './phase.js';
+import { teardownFor, decideNetEvent, dealFormations } from './phase.js';
 import { encodeGif } from './gif.js';
 import { BUILD } from './version.js';
 import { DIVISIONS, ELO_MEAN, defaultCareer, defaultElo, loadCareer, saveCareer, loadSeason, saveSeason, newSeason, sortedTable, sortedOtherTable, playerRank, nextFixture, recordSeasonMatch, clubDivision, clubHasCrown, hatForClub, repairPyramid } from './season.js';
@@ -14,7 +14,7 @@ import { CHALLENGES, buildChallenge, nextChallengeTurn, rivalPlan, track, judge,
 import { Tutorial, lineUp, LEVEL as BARRY_LEVEL } from './tutorial.js';
 import { SaveWatch } from './saves.js';
 import { tidyPlan, turnPlans, openTurn, readLog, listMatches, keepMatch } from './replays.js';
-import { initProfile, recordEvent, recordMatch, syncProgress, profileModal, takeSigninResult, titleAccountHtml, startGoogleSignIn } from './profile.js';
+import { initProfile, recordEvent, recordMatch, syncProgress, profileModal, takeSigninResult, titleAccountHtml, startGoogleSignIn, isAdminAccount } from './profile.js';
 import { DBG, debugReset, debugHit, debugTrail, debugDraw, forecastDraw, tunePanel, tuned, viewerTick, viewerKey, viewerShut, $tip } from './debug.js';
 
 const $ = q => document.querySelector(q), canvas = $('#view'), calm = matchMedia('(prefers-reduced-motion:reduce)').matches, stage = new Stage(canvas), snd = new Noise();
@@ -497,7 +497,7 @@ function start() {
   atk = Math.random() < .5 ? 0 : 1;
   m = new Match(set.mode, Math.random() * 2 ** 32, activePool());
   matchCarStats = Array.from({ length: 4 }, () => ({ goals: 0, saves: 0 }));
-  paused = false; boxAges = {};
+  setPhase('menu', { scored: true }); paused = false; overlayOpen = false; formChoices = null; boxAges = {};
   initLog();
   listen(); repair(); m.kickoff('zone', 'zone'); fresh(); setupBoard();
   snd.setAmbient(true);
@@ -539,7 +539,7 @@ function startSeasonMatch() {
   atk = Math.random() < .5 ? 0 : 1;
   m = new Match('qualifier', Math.random() * 2 ** 32, activePool());
   matchCarStats = Array.from({ length: 4 }, () => ({ goals: 0, saves: 0 }));
-  paused = false; boxAges = {};
+  setPhase('menu', { scored: true }); paused = false; overlayOpen = false; formChoices = null; boxAges = {};
   initLog();
   saveLiveSeason();
   listen(); repair(); m.kickoff('zone', 'zone'); fresh(); setupBoard();
@@ -561,7 +561,7 @@ function resumeSeasonMatch() {
   names = [fx.playerSide === 0 ? 'You' : `${BOTS[fx.difficulty].name} CPU`, fx.playerSide === 1 ? 'You' : `${BOTS[fx.difficulty].name} CPU`];
   atk = live.atk ?? 0;
   m = new Match(live.log.mode || 'qualifier', live.log.seed, live.log.pool || null);
-  paused = false; boxAges = {};
+  setPhase('menu', { scored: true }); paused = false; overlayOpen = false; formChoices = null; boxAges = {};
   initLog();
   matchId = live.id || matchId;
   matchStats = cloneStats(live.stats);
@@ -714,9 +714,10 @@ function renderFormPicker(t, list) {
 
 function pickForms(t) {
   setPhase('form', { scored: true }); picking = t; myLocked = false;
-  const all = formsFor(t).slice(), role = t === atk ? 'Attack' : 'Defence';
-  for (let i = all.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [all[i], all[j]] = [all[j], all[i]]; }
-  const list = all.slice(0, 3);
+  const role = t === atk ? 'Attack' : 'Defence';
+  const seed = matchLog?.seed ?? m?.seed0 ?? m?.seed ?? 1;
+  const kick = matchLog ? matchLog.kicks.length : 0;
+  const list = dealFormations(formsFor(t), seed, kick, t, 3);
   formChoices = { t, list };
   const saved = set.lastForms[t]?.[role];
   forms[t] = list.some(([k]) => k === saved) ? saved : list[0][0];
@@ -732,9 +733,9 @@ function pickForms(t) {
   else { m.kickoff(...forms); fresh(); }
 }
 
-function kickoffPlay() {
+function kickoffPlay(keepOverlay = overlayOpen) {
   oppFormReady = false; myFormSent = false; formChoices = null;
-  m.kickoff(...forms); fresh(); if (!overlayOpen) close();
+  m.kickoff(...forms); fresh(); if (!keepOverlay) close();
   if (matchLog) matchLog.kicks.push({ forms: [...forms], turns: [] });
   saveLiveSeason();
   snd.whistle('kickoff');
@@ -1091,11 +1092,9 @@ function requestSkip() {
 }
 function cutFilm() {
   if (!film) return;
-  const f = film.next;
-  if (film.clip.save) stage.turn.copy(film.ballTurn); // play carries on from here, so the ball sits just as it was
-  $('#shout').replaceChildren(); $('#letterbox').hidden = true;
-  stage.setZoom(1);
-  film = null; f();
+  const f = film.next, isSave = !!film.clip?.save;
+  setPhase('rest', { scored: !isSave });
+  f();
 }
 function applyTapeFrame(f, t) {
   const src = f.tape;
@@ -1165,24 +1164,55 @@ async function exportGoalGif(clip, btn) {
     const off = document.createElement('canvas'); off.width = W; off.height = H;
     const ctx = off.getContext('2d', { willReadFrequently: true });
     const dur = Math.max(.8, clip.end - clip.start);
-    const fps = 20, count = Math.min(84, Math.max(20, Math.round(dur * fps)));
+    const fps = 20, dt = 1 / fps, delayCs = Math.round(100 / fps);
     const simM = new Match('qualifier', 1); simM.kickoff('zone', 'zone'); simM.say = null;
     const simLooks = clip.tape[0].looks.map(l => ({ ...l }));
     const tmp = { m: simM, looks: simLooks, tape: clip.tape, i: 0 };
+    const moments = clip.moments || [];
+    const sunProg = m0 ? clamp(m0.turn / Math.max(12, MODES[m0.mode].goals * 6), 0, 1) : 0;
     const frames = [];
-    for (let i = 0; i < count; i++) {
-      const t = clip.start + (i / (count - 1)) * dur;
-      const px = tmp.m.ball.x, py = tmp.m.ball.y;
-      applyTapeFrame(tmp, t);
-      if (i > 0 && !tmp.tape[tmp.i]?.ballQ) stage.roll(tmp.m.ball.x - px, tmp.m.ball.y - py);
-      const prog = clamp((t - clip.start) / Math.max(.2, clip.goal - clip.start), 0, 1);
-      stage.setZoom(1.06 + .44 * (prog * prog * (3 - 2 * prog)), tmp.m.ball.x, tmp.m.ball.y, prog);
-      stage.begin();
-      stage.sync(tmp.m, tmp.looks, tmp.m.bobbles.length, T, { dt: 1 / fps, clock: t, calm: false, pops: {}, boxAges: {}, snap: true });
-      stage.flames([]);
-      stage.draw({ shake: 0, flash: 0, spots, clock: t, hype: t >= clip.goal ? 1 : .4, fans: t >= clip.goal && !clip.save ? clip.scorer : null, dt: 1 / fps, sunProg: m0 ? clamp(m0.turn / Math.max(12, MODES[m0.mode].goals * 6), 0, 1) : 0 });
-      ctx.drawImage(canvas, 0, 0, W, H);
-      frames.push({ rgba: ctx.getImageData(0, 0, W, H).data, delayCs: Math.round(100 / fps) });
+    const passes = clip.save ? [2] : [1, 2];
+    const passRate = (pass, t) => {
+      if (pass === 1) return 1;
+      if (t > clip.goal - .38 && t < clip.goal + .22) return .42;
+      let rate = 1;
+      for (const ev of moments) {
+        if (ev.kind === 'save' && Math.abs(t - ev.t) < .28) rate = Math.min(rate, .48);
+        else if (ev.kind === 'post' && Math.abs(t - ev.t) < .24) rate = Math.min(rate, .52);
+        else if (ev.kind === 'strike' && Math.abs(t - ev.t) < .2 && ev.weight > .45) rate = Math.min(rate, .62);
+      }
+      return rate;
+    };
+    for (const pass of passes) {
+      tmp.i = 0;
+      stage.turn.copy(q0);
+      const times = [];
+      if (pass === 1) {
+        const count = Math.min(84, Math.max(20, Math.round(dur * fps)));
+        for (let i = 0; i < count; i++) times.push(clip.start + (i / (count - 1)) * dur);
+      } else {
+        for (let t = clip.start; t < clip.end && times.length < 120; t += dt * passRate(2, t)) times.push(t);
+        if (!times.length || times.at(-1) < clip.end) times.push(clip.end);
+      }
+      for (let i = 0; i < times.length; i++) {
+        const t = times[i];
+        const px = tmp.m.ball.x, py = tmp.m.ball.y;
+        applyTapeFrame(tmp, t);
+        if (i > 0 && !tmp.tape[tmp.i]?.ballQ) stage.roll(tmp.m.ball.x - px, tmp.m.ball.y - py);
+        if (pass === 1) {
+          stage.setZoom(1, 0, 0, 0);
+        } else {
+          const prog = clamp((t - clip.start) / Math.max(.2, clip.goal - clip.start), 0, 1);
+          stage.setZoom(1.06 + .48 * (prog * prog * (3 - 2 * prog)), tmp.m.ball.x, tmp.m.ball.y, prog);
+        }
+        stage.begin();
+        stage.sync(tmp.m, tmp.looks, tmp.m.bobbles.length, T, { dt, clock: t, calm: false, pops: {}, boxAges: {}, snap: true });
+        stage.flames([]);
+        const cutFlash = pass === 2 && !clip.save && i < 2 ? .22 : 0;
+        stage.draw({ shake: 0, flash: cutFlash, spots, clock: t, hype: t >= clip.goal ? 1 : .4, fans: t >= clip.goal && !clip.save ? clip.scorer : null, dt, sunProg });
+        ctx.drawImage(canvas, 0, 0, W, H);
+        frames.push({ rgba: ctx.getImageData(0, 0, W, H).data, delayCs });
+      }
     }
     const bytes = encodeGif(W, H, frames);
     const blob = new Blob([bytes], { type: 'image/gif' });
@@ -1276,7 +1306,7 @@ const theatre = {
       if (phase === 'plan') drop(); placing = false; spot = null;
       kept = { stage: stage.stash(), m, looks, kinds, names, kits, phase, film, paused, training, challenge, tutorial, trails, fires, blasts, bits, cheer, cheerer };
     }
-    training = challenge = tutorial = null; paused = false; phase = 'replay'; bits = []; $('#letterbox').hidden = true; stage.setZoom(1);
+    training = challenge = tutorial = null; paused = false; overlayOpen = false; setPhase('replay', { scored: false }); bits = [];
     kinds = log.clubs.map((k, i) => SIDES[k] ? k : CLUB_KEYS[i]); kits = resolveKits(kinds[0], kinds[1]); names = [T(0).club, T(1).club];
     setVenue(log.venue || 'stadium'); stage.cast(kinds, kits); document.body.classList.add('viewing');
     return read;
@@ -1363,7 +1393,9 @@ function ended() {
   const acts = inSeason
     ? `<button id="home">Main menu</button><button class="main" id="again">Continue season</button>`
     : online()
-      ? `<button id="home">Leave room</button><button class="main" id="again">Back to lobby</button>`
+      ? (net.isHost
+          ? `<button id="home">Leave room</button><button class="main" id="again">Back to lobby</button>`
+          : `<button id="home">Leave room</button><button class="main" id="again" disabled>Waiting for host</button>`)
       : `<button id="home">${tutorial ? 'Main menu' : 'Match lobby'}</button><button class="main" id="again">Play again</button>`;
   const shareUrl = matchGoals.length && matchLog ? encodeReplayLink(matchLog) : null;
   const hlRow = matchGoals.length
@@ -1445,7 +1477,7 @@ function onNet(msg) {
       if (dec.captureFirst && settling) settling.capture?.();
       repair();
     }
-    forms = msg.forms; kickoffPlay();
+    forms = msg.forms; kickoffPlay(dec.keepOverlay);
     return;
   }
   if (msg.type === 'power') {
@@ -1463,18 +1495,10 @@ function onNet(msg) {
     if (dec.action !== 'apply') return;
     if (phase === 'replay' && film) { cutFilm(); return; }
     if (phase === 'rest') {
-      if (dec.captureFirst && settling) {
-        settling.capture?.();
-        const fn = settling.next;
-        settling = null; goalMark = null; then = null; wait = 0;
-        fn?.();
-        return;
-      }
-      if (goalMark?.next) {
-        const fn = goalMark.next;
-        goalMark = null; then = null; wait = 0;
-        fn();
-      }
+      if (dec.captureFirst && settling) settling.capture?.();
+      const fn = settling?.next || goalMark?.next;
+      setPhase('rest', { scored: true });
+      fn?.();
     }
     return;
   }
@@ -1996,17 +2020,19 @@ function settingsModal(back) {
 }
 
 function itemsModal(back, netRoom = false) {
+  const readOnly = netRoom && online() && !net.isHost;
   const groups = [
     ['field', 'Pitch items', ALL_POWER_KEYS.filter(k => POWERS[k].use === 'field')],
     ['bobble', 'Car items', ALL_POWER_KEYS.filter(k => POWERS[k].use === 'bobble')],
     ['now', 'Match items', ALL_POWER_KEYS.filter(k => POWERS[k].use === 'now')],
   ];
   const curOn = () => {
-    if (netRoom && online() && Array.isArray(net.room?.pool)) return new Set(net.room.pool);
+    if (netRoom && online()) return new Set(Array.isArray(net.room?.pool) ? net.room.pool : ALL_POWER_KEYS);
     return new Set(ALL_POWER_KEYS.filter(k => !set.offItems.includes(k)));
   };
   let enabled = curOn();
   const commit = () => {
+    if (readOnly) return;
     const off = ALL_POWER_KEYS.filter(k => !enabled.has(k));
     const pool = off.length ? ALL_POWER_KEYS.filter(k => enabled.has(k)) : null;
     if (netRoom && online()) {
@@ -2028,28 +2054,33 @@ function itemsModal(back, netRoom = false) {
     }
   };
   const body = groups.map(([gid, title, keys]) => `<section class="igroup">
-    <div class="ighead"><h3>${title}</h3><button data-ig="${gid}">None</button></div>
-    <div class="igrid">${keys.map(k => `<button class="ibtn" data-ik="${k}" aria-pressed="${enabled.has(k)}" data-tip="${POWERS[k].name}|${POWERS[k].text}">${icon(k)}<span>${POWERS[k].name}</span></button>`).join('')}</div>
+    <div class="ighead"><h3>${title}</h3>${readOnly ? '' : `<button data-ig="${gid}">None</button>`}</div>
+    <div class="igrid">${keys.map(k => `<button class="ibtn" data-ik="${k}" aria-pressed="${enabled.has(k)}"${readOnly ? ' aria-disabled="true"' : ''} data-tip="${POWERS[k].name}|${POWERS[k].text}">${icon(k)}<span>${POWERS[k].name}</span></button>`).join('')}</div>
   </section>`).join('');
-  menu(`<div class="ihead"><h2>Match Items</h2><div class="itools"><span class="icount" id="icount"></span><button id="iall">All on</button><button id="inone">All off</button></div></div>
+  const tools = readOnly
+    ? `<span class="icount" id="icount"></span><span class="muted">Host controls</span>`
+    : `<span class="icount" id="icount"></span><button id="iall">All on</button><button id="inone">All off</button>`;
+  menu(`<div class="ihead"><h2>Match Items</h2><div class="itools">${tools}</div></div>
     ${body}
-    <div class="acts end"><button id="done">Done</button></div>`, 'items', back);
+    <div class="acts end"><button id="done">${readOnly ? 'Close' : 'Done'}</button></div>`, 'items', back);
   sync();
-  $('#menu').querySelectorAll('[data-ik]').forEach(b => b.onclick = () => {
-    snd.ui('click');
-    const k = b.dataset.ik;
-    if (enabled.has(k)) enabled.delete(k); else enabled.add(k);
-    commit();
-  });
-  $('#menu').querySelectorAll('[data-ig]').forEach(b => b.onclick = () => {
-    snd.ui('click');
-    const keys = groups.find(([gid]) => gid === b.dataset.ig)[2];
-    const allOn = keys.every(k => enabled.has(k));
-    for (const k of keys) { if (allOn) enabled.delete(k); else enabled.add(k); }
-    commit();
-  });
-  $('#iall').onclick = () => { snd.ui('click'); enabled = new Set(ALL_POWER_KEYS); commit(); };
-  $('#inone').onclick = () => { snd.ui('click'); enabled = new Set(); commit(); };
+  if (!readOnly) {
+    $('#menu').querySelectorAll('[data-ik]').forEach(b => b.onclick = () => {
+      snd.ui('click');
+      const k = b.dataset.ik;
+      if (enabled.has(k)) enabled.delete(k); else enabled.add(k);
+      commit();
+    });
+    $('#menu').querySelectorAll('[data-ig]').forEach(b => b.onclick = () => {
+      snd.ui('click');
+      const keys = groups.find(([gid]) => gid === b.dataset.ig)[2];
+      const allOn = keys.every(k => enabled.has(k));
+      for (const k of keys) { if (allOn) enabled.delete(k); else enabled.add(k); }
+      commit();
+    });
+    $('#iall').onclick = () => { snd.ui('click'); enabled = new Set(ALL_POWER_KEYS); commit(); };
+    $('#inone').onclick = () => { snd.ui('click'); enabled = new Set(); commit(); };
+  }
   $('#done').onclick = () => { snd.ui('click'); back(); };
 }
 
@@ -2058,7 +2089,7 @@ function startTraining() {
   setVenue(set.venue); challenge = null;
   offSeat = 0; training = { tool: 'aim', line: true, bench: null, base: null }; inSeason = false; activeFx = null;
   kitPrefs = [0, 0]; myCars = [0, 1, 2, 3]; kinds = [set.side, set.oppSide]; names = ['You', 'Opponents']; atk = 0;
-  m = new Match('qualifier', 1); matchCarStats = Array.from({ length: 4 }, () => ({ goals: 0, saves: 0 })); paused = false; boxAges = {}; snap = null; foePlan = foePromise = null;
+  m = new Match('qualifier', 1); matchCarStats = Array.from({ length: 4 }, () => ({ goals: 0, saves: 0 })); setPhase('menu', { scored: true }); paused = false; overlayOpen = false; formChoices = null; boxAges = {}; snap = null; foePlan = foePromise = null;
   initLog(); listen(); repair(); m.kickoff('forward', 'zone'); fresh(); setupBoard(); snd.setAmbient(true); close(); trainPlan();
 }
 function trainPlan() { m.scored = null; plans = [[], []]; pre = []; aim(0); }
@@ -2112,7 +2143,7 @@ function trainDrop(d) {
 // --- Tutorial: a real first-to-2 match against Barry with a guide on top (src/tutorial.js). Never counts towards any record.
 function startTutorial() {
   setVenue(set.venue); training = challenge = null; tutorial = new Tutorial(); inSeason = false; activeFx = null;
-  paused = false; then = null; wait = 0; asked++; foeAsk++; boxAges = {}; snap = null; foePlan = foePromise = null; latePowers = []; $('#shout').replaceChildren();
+  setPhase('menu', { scored: true }); paused = false; overlayOpen = false; formChoices = null; asked++; foeAsk++; boxAges = {}; snap = null; foePlan = foePromise = null; latePowers = []; $('#shout').replaceChildren();
   offSeat = 0; kitPrefs = [0, 0]; myCars = [0, 1, 2, 3]; kinds = [set.side, set.oppSide]; names = ['You', 'Barry']; atk = 0; formSecond = null;
   m = new Match('tutorial', Math.random() * 2 ** 32, activePool()); matchCarStats = Array.from({ length: 4 }, () => ({ goals: 0, saves: 0 }));
   initLog(); listen(); repair(); forms = lineUp(atk); m.kickoff(...forms); fresh(); setupBoard(); snd.setAmbient(true); kickoffPlay();
@@ -2132,7 +2163,7 @@ function challengesMenu() {
 // again: another go at the same one, so last time's first arrows are still there to tweak.
 function startChallenge(ch, again = false) {
   const old = again && challenge?.ch === ch ? challenge : null;
-  inSeason = false; activeFx = null; training = null; paused = false; then = null; wait = 0; asked++; boxAges = {}; snap = null; foePlan = foePromise = null;
+  inSeason = false; activeFx = null; training = null; setPhase('menu', { scored: true }); paused = false; overlayOpen = false; formChoices = null; asked++; boxAges = {}; snap = null; foePlan = foePromise = null;
   challenge = { ch, turn: 1, tracker: track(ch), first: old?.first || [], fails: old?.fails || 0 };
   offSeat = 0; kitPrefs = [0, 0]; myCars = [0, 1, 2, 3]; kinds = [...ch.clubs]; names = ['You', 'Opponents']; atk = 0;
   matchCarStats = Array.from({ length: 4 }, () => ({ goals: 0, saves: 0 })); setVenue('stadium');
@@ -2176,6 +2207,8 @@ function pauseMenu() {
   const mainMenuBtn = inSeason ? `<button id="pmenu">Main menu (save match)</button>` : '';
   const leaveLabel = challenge ? 'All set pieces' : training ? 'Leave training' : tutorial ? 'Leave tutorial' : inSeason ? 'Abandon match (Forfeit)' : 'Back to lobby';
   const leaveCls = inSeason ? ' class="danger"' : '';
+  const showLeave = !online() || net.isHost;
+  const leaveBtn = showLeave ? `<button id="pleave"${leaveCls}>${leaveLabel}</button>` : '';
   const leaveRoomBtn = online() ? `<button class="danger" id="pleaveroom">Leave room</button>` : '';
   menu(`<h2>${challenge ? challenge.ch.name : training ? 'Training' : tutorial ? 'Tutorial' : online() ? 'Match Menu' : 'Match Paused'}</h2>${challenge ? `<p>${challenge.ch.brief}</p>` : ''}
     <div class="stack">
@@ -2184,7 +2217,7 @@ function pauseMenu() {
       <button id="prules">How to Play</button>
       ${restartBtn}
       ${mainMenuBtn}
-      <button id="pleave"${leaveCls}>${leaveLabel}</button>
+      ${leaveBtn}
       ${leaveRoomBtn}
     </div>`, 'pause', resumeMatch);
   $('#presume').onclick = () => { snd.ui('click'); resumeMatch(); };
@@ -2198,7 +2231,7 @@ function pauseMenu() {
     paused = false; overlayOpen = false; snd.setAmbient(false);
     title();
   };
-  $('#pleave').onclick = () => {
+  if ($('#pleave')) $('#pleave').onclick = () => {
     snd.ui('click');
     if (inSeason) {
       menu(`<h2>Abandon Match?</h2><p>Leaving a League or Cup match counts as a 0–3 forfeit loss.</p>
@@ -2319,7 +2352,10 @@ function lobby() {
   };
 
   const curPool = isNet ? (Array.isArray(r.pool) ? r.pool : null) : activePool();
-  const itemsBtn = `<button id="litems"${isNet && !net.isHost ? ' disabled' : ''} data-tip="Match items|Choose which power-ups can drop from supply crates.">Items: ${itemsLabel(curPool)}</button>`;
+  const itemsTip = isNet && !net.isHost
+    ? 'Match items|View which power-ups are enabled for this room.'
+    : 'Match items|Choose which power-ups can drop from supply crates.';
+  const itemsBtn = `<button id="litems" data-tip="${itemsTip}">Items: ${itemsLabel(curPool)}</button>`;
   const head = isNet
     ? `<div class="lhead"><h2>Match Lobby</h2><div class="roombar">${crownBtnHtml()}${itemsBtn}<span class="code">Room <b>${r.code}</b></span><button id="copy">Copy link</button></div></div>`
     : `<div class="lhead"><h2>Match Lobby</h2><div class="modebar">${crownBtnHtml()}${itemsBtn}<button data-offmode="bot" aria-pressed="${!friend()}">vs CPU</button><button data-offmode="friend" aria-pressed="${friend()}">Local 2P</button></div></div>`;
@@ -2771,7 +2807,9 @@ canvas.onpointerup = e => {
 };
 canvas.onpointercancel = e => { spot = null; if (drag && e.pointerId === drag.id) { if (drag.shift) { if (training) trainDrop(drag); drag = null; } else drop(); } };
 
-function debugFlip() { DBG.on = !DBG.on; $tip(); if (!DBG.on) { viewerShut(); DBG.freeze = DBG.move = false; DBG.speed = 1; $('#tune').innerHTML = ''; } else tunePanel($('#tune'), { theatre, again, shut: debugFlip, changed: () => m?.resize(), give: k => { if (!m || phase !== 'plan' || online()) return; m.hand[who] = k; if (snap) snap.hand[who] = k; if (matchLog) matchLog.edited = 1; placing = false; spot = null; hud(); } }); $('#tune').hidden = !DBG.on; document.body.classList.toggle('tuning', DBG.on); }
+const isLocalHost = () => /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+const canDebug = () => isLocalHost() || isAdminAccount();
+function debugFlip() { if (!DBG.on && !canDebug()) return; DBG.on = !DBG.on; $tip(); if (!DBG.on) { viewerShut(); DBG.freeze = DBG.move = false; DBG.speed = 1; $('#tune').innerHTML = ''; } else tunePanel($('#tune'), { theatre, again, shut: debugFlip, changed: () => m?.resize(), give: k => { if (!m || phase !== 'plan' || online()) return; m.hand[who] = k; if (snap) snap.hand[who] = k; if (matchLog) matchLog.edited = 1; placing = false; spot = null; hud(); } }); $('#tune').hidden = !DBG.on; document.body.classList.toggle('tuning', DBG.on); }
 $('#fps').onclick = debugFlip;
 
 let bars = null; document.fonts?.ready.then(() => { bars = null; });

@@ -117,6 +117,7 @@ async function link(env, guestId, { sub, name }, now) {
 // --- Requests ---
 const configured = env => !!env.DB && typeof env.SESSION_SECRET === 'string' && env.SESSION_SECRET.length >= 32;
 const hasGoogle = env => !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
+const isAdmin = (env, sub) => !!(sub && typeof env.ADMIN_SUBS === 'string' && env.ADMIN_SUBS.split(/[\s,]+/).includes(sub));
 
 function sameOrigin(req, url) { if (req.headers.get('Origin') !== url.origin) throw new Refused(403, 'wrong origin'); }
 
@@ -132,7 +133,7 @@ async function me({ req, env, now }) {
   const who = await session(req, env, now), id = who?.id || crypto.randomUUID(), row = who && await byId(env, id);
   const fresh = !who || now / 1000 - who.iat > RENEW_AFTER ? { 'Set-Cookie': await sessionCookie(env, id, now) } : {};
   const { career, season, cosmetics } = progressOfRow(row);
-  return json({ account: { guest: !row?.google_sub, name: row?.google_sub ? row.name : null }, stats: row ? statsOf(row) : emptyStats(), career, season, cosmetics, google: hasGoogle(env) }, 200, fresh);
+  return json({ account: { guest: !row?.google_sub, name: row?.google_sub ? row.name : null, admin: isAdmin(env, row?.google_sub) }, stats: row ? statsOf(row) : emptyStats(), career, season, cosmetics, google: hasGoogle(env) }, 200, fresh);
 }
 
 async function progress({ req, env, url, now }) {

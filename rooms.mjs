@@ -463,7 +463,7 @@ export function handleMsg(client, msg) {
     return;
   }
 
-  if (type === 'lobby') {
+  if (type === 'lobby' && client.id === r.host) {
     toLobby(r);
     broadcast(r, roomView(r));
   }

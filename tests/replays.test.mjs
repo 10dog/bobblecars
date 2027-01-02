@@ -93,8 +93,8 @@ test('a log replays to the same score, winner and length, including a turn with 
 
 test('a turn with its own crate pool only draws from it for that turn', () => {
   const idle = { p: [[], []] }, kinds = turns => readLog({ v: 1, mode: 'qualifier', seed: 9, clubs: ['van', 'bus'], pool: ['oil'], kicks: [{ forms: ['forward', 'zone'], turns }] }).turns.at(-1).before.boxes.map(b => b.kind);
-  assert.deepEqual(kinds([idle, { ...idle, o: ['goo'] }, idle, idle, idle]), ['goo', 'oil']);
-  assert.deepEqual(kinds([idle, idle, idle, idle, idle]), ['oil', 'oil']);
+  assert.deepEqual(kinds([idle, { ...idle, o: ['goo'] }, idle, idle, idle, idle]), ['goo', 'oil']);
+  assert.deepEqual(kinds([idle, idle, idle, idle, idle, idle]), ['oil', 'oil']);
 });
 
 test('tidied arrows survive JSON exactly, so launching them matches the log', () => {

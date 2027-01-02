@@ -76,7 +76,7 @@ test('Only account routes are claimed, and the rest of them are 404 or 405', asy
 
 test('A first visit gets a guest cookie, no database row, and stays the same guest', async () => {
   const env = makeEnv(), b = browser(env), me = await b.me();
-  assert.deepEqual(me.account, { guest: true, name: null }); assert.equal(me.google, true); assert.equal(me.stats.played, 0);
+  assert.deepEqual(me.account, { guest: true, name: null, admin: false }); assert.equal(me.google, true); assert.equal(me.stats.played, 0);
   const set = b.last.headers.get('Set-Cookie');
   for (const part of ['HttpOnly', 'Secure', 'SameSite=Lax', `Path=${BASE}`, 'Max-Age=34560000']) assert.ok(set.includes(part), part);
   assert.equal(b.last.headers.get('Cache-Control'), 'no-store');
@@ -162,13 +162,22 @@ test('Signing in with Google keeps the guest record and changes the cookie', asy
   assert.equal(token.url, 'https://oauth2.googleapis.com/token'); assert.equal(token.body.get('code'), 'abc');
   const rows = env.DB.rows(); assert.equal(rows.length, 1); assert.equal(rows[0].google_sub, '1001'); assert.notEqual(rows[0].id, guest);
   assert.ok(!JSON.stringify(rows).includes('never-kept'));
-  const me = await b.me(); assert.deepEqual(me.account, { guest: false, name: 'Dave Smith' }); assert.equal(me.stats.played, 1); assert.ok(!b.jar.has('pcf_oauth'));
+  const me = await b.me(); assert.deepEqual(me.account, { guest: false, name: 'Dave Smith', admin: false }); assert.equal(me.stats.played, 1); assert.ok(!b.jar.has('pcf_oauth'));
   const stale = browser(env); stale.jar.set('pcf_session', old); assert.equal((await stale.me()).account.guest, true); // the old cookie opens nothing
 });
 
 test('Signing in before playing makes an empty account', async () => {
   const env = makeEnv(), b = browser(env); await b.me(); await signIn(b);
-  assert.equal(env.DB.rows().length, 1); assert.deepEqual((await b.me()).account, { guest: false, name: 'Dave Smith' });
+  assert.equal(env.DB.rows().length, 1); assert.deepEqual((await b.me()).account, { guest: false, name: 'Dave Smith', admin: false });
+});
+
+test('ADMIN_SUBS marks only listed Google accounts as admin', async () => {
+  const env = makeEnv({ ADMIN_SUBS: '1001, 9999' }), b = browser(env);
+  assert.equal((await b.me()).account.admin, false);
+  await signIn(b, { sub: '1001', name: 'Admin' });
+  assert.equal((await b.me()).account.admin, true);
+  await signIn(b, { sub: '2002', name: 'Player' });
+  assert.equal((await b.me()).account.admin, false);
 });
 
 test('A second device merges its guest into the account, once', async () => {
@@ -232,7 +241,7 @@ test('Deleting removes the row and the cookie, for guests and accounts', async (
   for (const withGoogle of [false, true]) {
     const env = makeEnv(), b = browser(env), other = browser(env); await b.me(); await b.save(win()); if (withGoogle) await signIn(b); other.jar.set('pcf_session', b.jar.get('pcf_session'));
     assert.equal((await b.go('/api/delete', { method: 'POST' })).status, 200); assert.equal(env.DB.rows().length, 0); assert.ok(!b.jar.has('pcf_session'));
-    assert.deepEqual((await other.me()).account, { guest: true, name: null }); // another device that was signed in
+    assert.deepEqual((await other.me()).account, { guest: true, name: null, admin: false }); // another device that was signed in
   }
 });
 

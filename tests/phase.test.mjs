@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { teardownFor, decideNetEvent } from '../src/phase.js';
+import { teardownFor, decideNetEvent, dealFormations } from '../src/phase.js';
 
 test('teardownFor preserves pre-aiming across play -> rest -> plan only when no goal was scored', () => {
   const playToRest = teardownFor('play', 'rest', { scored: false });
@@ -66,4 +66,21 @@ test('decideNetEvent: replay_done during settling, during replay, after formatio
   ]) {
     assert.deepEqual(decideNetEvent(st, { type: 'replay_done' }), { action: 'ignore' });
   }
+});
+
+test('dealFormations is deterministic per seed, kickoff index, and side without mutating input', () => {
+  const pool = ['a', 'b', 'c', 'd', 'e', 'f'];
+  const first = dealFormations(pool, 123456789, 0, 0, 3);
+  const repeat = dealFormations(pool, 123456789, 0, 0, 3);
+  assert.deepEqual(first, repeat);
+  assert.equal(first.length, 3);
+  assert.equal(new Set(first).size, 3);
+  assert.deepEqual(pool, ['a', 'b', 'c', 'd', 'e', 'f']);
+
+  // Across several kickoffs and sides, the deterministic deal varies instead of repeating one fixed slice
+  const seen = new Set();
+  for (let k = 0; k < 6; k++) for (const side of [0, 1]) {
+    seen.add(dealFormations(pool, 123456789, k, side, 3).join(','));
+  }
+  assert.ok(seen.size > 3);
 });

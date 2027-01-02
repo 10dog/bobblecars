@@ -24,10 +24,19 @@ export class Net {
     this.verdict = null;  // settles the rejoin being tried
     const doc = env.document || globalThis.document;
     const win = env.window || globalThis.window;
+    this._doc = doc;
+    this._win = win;
     this._onWake = () => this.wake();
     doc?.addEventListener?.('visibilitychange', this._onWake);
     win?.addEventListener?.('focus', this._onWake);
     win?.addEventListener?.('online', this._onWake);
+  }
+
+  destroy() {
+    this._doc?.removeEventListener?.('visibilitychange', this._onWake);
+    this._win?.removeEventListener?.('focus', this._onWake);
+    this._win?.removeEventListener?.('online', this._onWake);
+    this.quit();
   }
 
   isHidden() { return !!(this.env.document || globalThis.document)?.hidden; }
@@ -98,7 +107,11 @@ export class Net {
     const { type } = msg;
     if (type === 'pong') { this.remember(); return; }
     if (type === 'you') { this.id = msg.id; this.token = msg.token || null; return; }
-    if (type === 'rejoin_failed') { this.verdict?.(msg.live ? 'live' : 'no'); return; }
+    if (type === 'rejoin_failed') {
+      if (this.verdict) { this.verdict(msg.live ? 'live' : 'no'); return; }
+      if (this.room && !this.away) { this.forget(); this.quit({ type: 'disconnected', text: msg.text }); }
+      return;
+    }
     if (type === 'resume') { this.held = msg; return; } // side, isHost and online only make sense once the room is in
     if (type === 'replaced') { this.forget(true); this.quit({ type: 'disconnected', text: 'This match was opened in another tab' }); return; }
     if (type === 'room') {

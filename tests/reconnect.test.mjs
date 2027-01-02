@@ -566,6 +566,22 @@ test('net: hidden tab pauses miss-counting and wake-up ping detects dead line in
   a.n.leave();
 });
 
+test('net: failed live resync disconnects cleanly and destroy removes wake listeners', async () => {
+  const removed = [];
+  const doc = { hidden: false, addEventListener() {}, removeEventListener: k => removed.push(`doc:${k}`) };
+  const win = { addEventListener() {}, removeEventListener: k => removed.push(`win:${k}`) };
+  const b = browser(), a = await hosting(b, b.tab(shelf(), { document: doc, window: win }));
+
+  // If the room disappears before a live resync, rejoin_failed must emit disconnected instead of hanging
+  rooms.clear();
+  assert.equal(a.n.resync(), true);
+  await flush();
+  assert.deepEqual(a.types(), ['disconnected']);
+
+  a.n.destroy();
+  assert.deepEqual(removed, ['doc:visibilitychange', 'win:focus', 'win:online']);
+});
+
 test('net: leaving is heard by the room and stops the retries', async t => {
   clocked(t);
   const b = browser(), a = await hosting(b), other = b.tab();

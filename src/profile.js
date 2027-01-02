@@ -114,6 +114,7 @@ export async function initProfile() {
   return serverProgress ? { ...serverProgress, hadPending } : null;
 }
 export function getServerProgress() { return serverProgress; }
+export function isAdminAccount() { return !!account?.admin; }
 export function syncProgress(body) {
   progSeq++;
   storeProgress(body);

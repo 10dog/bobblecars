@@ -240,6 +240,7 @@ legend{padding:0;margin-bottom:6px;font:700 11px/1 var(--ui);letter-spacing:.8px
 .ibtn svg{width:24px;height:24px;padding:3px;border-radius:3px;background:rgba(20,24,28,.14);color:var(--faded);flex:none}
 .ibtn span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ibtn[aria-pressed=true] svg{background:var(--ink);color:var(--glow)}
+.ibtn[aria-disabled=true]{cursor:default}
 .volrow{display:grid;grid-template-columns:92px 1fr 44px;gap:10px;align-items:center;padding:6px 10px;background:var(--shade);border:2px solid var(--ink)}
 .volrow:first-of-type{border-radius:5px 5px 0 0}
 .volrow:last-of-type{border-radius:0 0 5px 5px}

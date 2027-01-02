@@ -39,8 +39,8 @@ test('the first two crates are Boost then Big Lad whatever Match Items says', ()
   for (const pool of [null, [], ['goo'], ['bighead']]) for (let seed = 1; seed < 9; seed++) {
     const t = begin(pool, seed), seen = [], forced = [];
     for (let n = 0; n < 8; n++) { if (t.m.fresh.length) seen.push([t.m.turn, t.m.boxes.at(-1).kind]); forced.push(t.g.forced); assert.deepEqual(t.m.pool, pool); turn(t, all, { grab: t.m.boxes.length ? YOU : null }); }
-    assert.deepEqual(seen.slice(0, 2), [[2, CRATES[0]], [4, CRATES[1]]]);
-    assert.deepEqual(forced.slice(0, 5), [['boost'], ['boost'], ['bighead'], ['bighead'], null]);
+    assert.deepEqual(seen.slice(0, 2), [[2, CRATES[0]], [5, CRATES[1]]]);
+    assert.deepEqual(forced.slice(0, 6), [['boost'], ['boost'], ['bighead'], ['bighead'], ['bighead'], null]);
     if (pool) assert.ok(seen.slice(2).every(([, k]) => pool.includes(k))); if (pool?.length === 0) assert.equal(seen.length, 2);
   }
 });
@@ -82,6 +82,7 @@ test('a power-up Barry plays is seen working when nobody gets in the way', () =>
 test('an ungrabbed crate stays, through a goal too', () => {
   const t = begin(); turn(t); assert.ok(t.g.say(t.m).includes(LINES.crate));
   turn(t, all, { goal: YOU }); assert.equal(t.m.boxes[0].kind, 'boost'); assert.ok(t.g.say(t.m).includes(LINES.crateLeft));
+  turn(t); assert.equal(t.m.boxes.length, 1);
   turn(t); assert.equal(t.m.boxes.length, 2);
 });
 

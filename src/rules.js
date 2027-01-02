@@ -1,7 +1,7 @@
 // The rules and deterministic physics. No drawing, no sound, no Math.random.
 export const TUNE = {
   planTime: 15,            // seconds to aim
-  boxEvery: [2],           // turns between boxes, repeating
+  boxEvery: [3],           // turns between boxes, repeating
   launch: 600,             // top launch speed
   bobble: { r: 17.5, mass: 1, drag: .8, rub: 170, bounce: .5 },
   ball: { r: 13.5, mass: .42, drag: .62, rub: 18, bounce: .82 },

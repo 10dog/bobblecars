@@ -4,6 +4,25 @@ export const PHASES = new Set([
   'menu', 'form', 'wait_form', 'plan', 'wait_net', 'pass', 'think', 'show', 'play', 'rest', 'replay',
 ]);
 
+// Deterministically deals `count` formations from `all` for a given match seed, kickoff index, and team side.
+// Same inputs always produce the exact same offered choices (even after refresh, reconnect, or save/resume).
+export function dealFormations(all, seed, kick = 0, side = 0, count = 3) {
+  const list = all.slice();
+  let s = ((Number(seed) >>> 0) ^ Math.imul((Number(kick) + 1) >>> 0, 0x9e3779b1) ^ Math.imul((Number(side) + 1) >>> 0, 0x85ebca6b)) >>> 0;
+  if (!s) s = 0x6d2b79f5;
+  const nextRand = () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = Math.floor(nextRand() * (i + 1));
+    [list[i], list[j]] = [list[j], list[i]];
+  }
+  return list.slice(0, count);
+}
+
 // What teardown should run when leaving `prev` for `next`.
 // Pre-aiming (`pre`, `sel`, live `drag`/`undo`) is preserved across `play -> rest -> plan` when no goal was scored.
 export function teardownFor(prev, next, { scored = false } = {}) {
