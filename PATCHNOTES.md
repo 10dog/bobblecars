@@ -1,5 +1,9 @@
 # Patch Notes
 
+## v0.2.18 (2027-01-02) — Fullscreen PWA bars fix and Go sideways button
+- Restored fullscreen PWA display so top and bottom green system bars are hidden in the installed app.
+- Restored the `Go sideways` button when a phone opens upright, locking sideways directly without forcing Web Fullscreen unless needed, and never unlocking orientation when minimizing.
+
 ## v0.2.17 (2027-01-02) — Landscape-only lock without fullscreen warnings
 - Kept the game strictly landscape-only (never rotates the pitch into portrait) while keeping Web Fullscreen requests and orientation-unlock-on-minimize removed so the PWA stays in landscape without fullscreen warnings or repeat prompts.
 

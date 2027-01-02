@@ -156,6 +156,20 @@ function tryLockLandscape() {
   if (!isTouch()) return;
   try { screen.orientation?.lock?.('landscape')?.catch?.(() => {}); } catch {}
 }
+async function lockLandscape() {
+  if (!isTouch()) return;
+  try {
+    await screen.orientation?.lock?.('landscape');
+    return;
+  } catch {}
+  try {
+    const el = document.documentElement;
+    if (!document.fullscreenElement && el.requestFullscreen) {
+      await el.requestFullscreen({ navigationUI: 'hide' }).catch(() => el.requestFullscreen());
+    }
+    await screen.orientation?.lock?.('landscape');
+  } catch {}
+}
 tryLockLandscape();
 const aimedCount = () => { const list = phase === 'plan' ? plans[who] : pre, cars = online() ? myCars : [0, 1, 2, 3]; let n = 0; for (const i of cars) if (list[i] && Math.hypot(...list[i]) > .04) n++; return n; };
 
@@ -2693,6 +2707,7 @@ $('#qset').onclick = () => {
   settingsModal(resumeMatch);
 };
 $('#quit').onclick = () => { snd.wake(); snd.ui('click'); if (overlayOpen) resumeMatch(); else pauseMenu(); };
+$('#goland').onclick = () => { snd.wake(); snd.ui('click'); lockLandscape(); };
 
 let wasTurned = turned(), resyncTimer = 0, resyncTimer2 = 0;
 function resyncView(force = false) {
